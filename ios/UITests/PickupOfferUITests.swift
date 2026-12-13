@@ -19,8 +19,8 @@ import XCTest
         tap(app.buttons["ledgerReviewImport"]); tap(app.buttons["ledgerCommitImport"])
         shopRoot()
         tap(app.shopToolButton("Review checkout"))
-        tap(app.buttons["Continue to checkout review"])
-        let apply = app.buttons["Apply reviewed checkout copy"]
+        tap(app.buttons["checkoutReview.prepare"])
+        let apply = app.buttons["checkoutReview.save"]
         reveal(apply)
         // XCTest can report a partly clipped row as hittable and tap its edge.
         // Scroll the action's center above the bottom tab bar before applying.
@@ -43,7 +43,7 @@ import XCTest
             }
             field.typeText(value)
         }
-        tap(app.buttons["Done"])
+        tap(app.buttons["pickup.checkout.keyboardDone"])
         // End editing before checking the committed fields. XCTest previously
         // read an incomplete value while the failure screenshot showed the full
         // input. Each field is still entered once and checked exactly; no retyping.
@@ -357,6 +357,36 @@ import XCTest
         XCTAssertFalse(app.buttons["pickup.amendment.open"].exists)
     }
 
+    func testCancellationOfLastOrderLineAllowsUndoAndLeavesNoEmptyOfferRoute() {
+        freezeReviewedPickup()
+        tap(app.buttons["I placed this order"])
+        tap(app.buttons["pickup.amendment.open"])
+        let edit = app.buttons["Edit wraps"]
+        let remove = app.buttons["Remove from the amended order"]
+        tap(edit)
+        tap(remove)
+        let undo = app.buttons["pickup.amendment.undoRemoval"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 8))
+        XCTAssertEqual(undo.label, "Undo removal of wraps")
+        capture("Shop - Undo removing the last ordered item")
+        tap(undo)
+        XCTAssertTrue(edit.waitForExistence(timeout: 8))
+        XCTAssertFalse(undo.exists)
+        tap(edit)
+        tap(remove)
+        fill("Market cancellation DEF-52", into: "pickup.amendment.reference")
+        tap(app.buttons["pickup.amendment.preview"])
+        let confirm = app.buttons["pickup.amendment.confirm"]
+        tap(confirm)
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 10))
+        back(to: "Record what came home")
+        assertText("All ordered items were cancelled.")
+        XCTAssertFalse(app.buttons["Review a store offer"].exists)
+        XCTAssertFalse(app.buttons["pickup.offer.new"].exists)
+        XCTAssertTrue(app.buttons["Close the pickup"].exists)
+        capture("Shop - Order cancelled without a new offer")
+    }
+
     func testSavedOfferReopensAndUpdatesResponseAfterRestart() throws {
         freezeReviewedPickup()
         tap(app.buttons["I placed this order"])
@@ -384,8 +414,11 @@ import XCTest
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         tap(app.buttons["pickup.offer.review"])
         assertElementContains("pickup.offer.forecast.combined", "$7.00")
-        assertElementContains("pickup.offer.forecast.checkout", "exceeds")
+        let warning = element("pickup.offer.forecast.checkout")
+        reveal(warning)
+        XCTAssertEqual(warning.label, "The combined forecast exceeds the reviewed whole-checkout allowance.")
         assertElementContains("pickup.offer.forecast.overage", "$1.00")
+        capture("Shop - Full offer warning beside the overage")
         assertElementContains("pickup.offer.forecast.noteCeiling", "$3.00")
         capture("Offer-reviewed-joint-cost-overage")
         let shortfall = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pickup.offer.forecast.shortfall.")).firstMatch
@@ -548,7 +581,9 @@ import XCTest
                 let frame = target.frame
                 upward = frame.isEmpty ? searchUpward : frame.midY > area.midY
             } else { upward = searchUpward }
-            scrollContent(upward: upward, area: area)
+            // A drag starting on the active text field can move its caret
+            // instead of the form. Keep the next gesture beside the inputs.
+            scrollContent(upward: upward, area: area, alongMargin: requireVisibleCenter && attempt > 0)
         }
         XCTFail("Missing actionable UI element: \(target.debugDescription)")
     }
@@ -572,14 +607,15 @@ import XCTest
         let bottom = min(bounds.maxY - 100, keyboardTop - 16)
         return CGRect(x: bounds.minX + 24, y: top, width: bounds.width - 48, height: max(80, bottom - top))
     }
-    private func scrollContent(upward: Bool, area: CGRect? = nil) {
+    private func scrollContent(upward: Bool, area: CGRect? = nil, alongMargin: Bool = false) {
         // Whole-app swipes can start on the software keyboard. Drag only in
         // the observed unobscured content, and still require real hittability.
         let area = area ?? scrollableArea(), bounds = app.frame
         let high = area.minY + area.height * 0.2, low = area.minY + area.height * 0.8
+        let x = alongMargin ? area.maxX : area.midX
         let origin = app.coordinate(withNormalizedOffset: .zero)
-        let start = origin.withOffset(CGVector(dx: area.midX - bounds.minX, dy: (upward ? low : high) - bounds.minY))
-        let end = origin.withOffset(CGVector(dx: area.midX - bounds.minX, dy: (upward ? high : low) - bounds.minY))
+        let start = origin.withOffset(CGVector(dx: x - bounds.minX, dy: (upward ? low : high) - bounds.minY))
+        let end = origin.withOffset(CGVector(dx: x - bounds.minX, dy: (upward ? high : low) - bounds.minY))
         start.press(forDuration: 0.05, thenDragTo: end)
     }
     private func assertText(_ text: String, hasPrefix: Bool = false) {

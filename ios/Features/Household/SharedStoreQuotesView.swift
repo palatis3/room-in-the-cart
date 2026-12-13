@@ -41,6 +41,7 @@ private struct SharedStoreQuoteDraft {
 private struct SharedStoreQuotesContent: View {
     @ObservedObject var model: SharedStoreQuotesModel
     @EnvironmentObject private var membership: MembershipCoordinator
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ObservedObject var household: HouseholdModel
     @State private var first = SharedStoreQuoteDraft()
     @State private var second = SharedStoreQuoteDraft()
@@ -67,9 +68,9 @@ private struct SharedStoreQuotesContent: View {
         WorkingForm {
             if let page = model.page, let currency = Currency(rawValue: page.currency) {
                 Section {
-                    WorkingRecordHeading(StoreQuoteCopy.text("Compare the same shopping list"),
+                    ShopHeading(StoreQuoteCopy.text("Compare the same shopping list"),
                         detail: StoreQuoteCopy.text("Enter prices for the full list at each store. No store is contacted and no order is placed."),
-                        systemImage: "storefront")
+                        pose: .math)
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("sharedQuotes.scope")
                     LabeledContent(ht("Revision"), value: page.shopRevision.formatted())
@@ -84,8 +85,10 @@ private struct SharedStoreQuotesContent: View {
                     if page.phase != "draft" { Text(StoreQuoteCopy.text("This shop is frozen or placed. Saved proof is read-only; it cannot change the order.")) }
                     if let basis = page.currentBasis {
                         LabeledContent(StoreQuoteCopy.text("Adopted store"), value: basis.store)
+                            .font(.headline)
                         LabeledContent(dinnerText("Branch"), value: basis.branch)
                         Text(StoreQuoteCopy.text("Prices from the former store are invalid. Review a fresh checkout quote before freezing."))
+                            .font(.subheadline.weight(.medium)).foregroundStyle(Theme.warning)
                         if page.shopper { NavigationLink(StoreQuoteCopy.text("Review shared checkout after store choice")) { HouseholdShopView(model: household) }.accessibilityIdentifier("sharedQuotes.reviewCheckout") }
                     }
                 }
@@ -99,6 +102,7 @@ private struct SharedStoreQuotesContent: View {
                     if entering && page.phase == "draft" { editor(page, currency: currency) }
                     else if page.phase == "draft" {
                         Button(StoreQuoteCopy.text("Enter two store quotes")) { entering = true; entryNotice = nil }
+                            .buttonStyle(PrimaryAction())
                             .disabled(page.commitments.isEmpty).accessibilityIdentifier("sharedQuotes.enter")
                     }
                 }
@@ -170,19 +174,28 @@ private struct SharedStoreQuotesContent: View {
                             }
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(verbatim: pair.options.first.label + " / " + pair.options.second.label).font(.headline)
+                                Text(verbatim: pair.options.first.label + " / " + pair.options.second.label)
+                                    .font(Theme.editorialFont(.title3))
                                 ForEach(StoreQuoteChoice.allCases, id: \.self) { choice in
                                     let option = pair.options[choice]
                                     let comparison = pair.comparison
                                     let total = choice == .first ? comparison.firstTrip : comparison.secondTrip
                                     Text(verbatim: StoreQuoteCopy.optionSummary(option, tripTotal: total))
+                                        .font(.subheadline).monospacedDigit()
                                     if pair.proposals.contains(where: { $0.choice == choice }) {
                                         Text(StoreQuoteCopy.format("Proposed branch · %@", option.branch))
+                                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
                                     }
                                 }
-                                if pair.own && pair.proposals.isEmpty { Text(StoreQuoteCopy.text("Saved privately by you")) }
-                                if !pair.current(in: page) { Text(StoreQuoteCopy.text("Earlier comparison · read only")) }
+                                if pair.own && pair.proposals.isEmpty {
+                                    BrandScopeLabel(StoreQuoteCopy.text("Saved privately by you"), systemImage: "lock")
+                                }
+                                if !pair.current(in: page) {
+                                    Text(StoreQuoteCopy.text("Earlier comparison · read only"))
+                                        .font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
+                                }
                             }
+                            .fixedSize(horizontal: false, vertical: true)
                             .accessibilityElement(children: .combine)
                             .accessibilityFocused($pairFocus, equals: pair.id)
                         }
@@ -195,11 +208,16 @@ private struct SharedStoreQuotesContent: View {
                     Section(StoreQuoteCopy.text("Named adult budget access for this shop")) {
                         Text(StoreQuoteCopy.text("Granting access shares this shop's budget and allows private comparisons and proposals. It does not grant meal planning, household administration, a paid seat, or shopper authority."))
                         ForEach(page.adults) { adult in
-                            HStack {
-                                Text(verbatim: adult.label); Spacer()
+                            let layout = typeSize.isAccessibilitySize
+                                ? AnyLayout(VStackLayout(alignment: .leading))
+                                : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                            layout {
+                                Text(verbatim: adult.label).font(.headline).fixedSize(horizontal: false, vertical: true)
+                                if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                                 Button(adult.enabled ? StoreQuoteCopy.text("Review revoking access") : StoreQuoteCopy.text("Review granting access")) {
                                     Task { acknowledgedReviewID = nil; await model.prepareGrant(adult, enabled: !adult.enabled) }
-                                }.accessibilityIdentifier("sharedQuotes.grant." + adult.id.uuidString.lowercased())
+                                }.multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityIdentifier("sharedQuotes.grant." + adult.id.uuidString.lowercased())
                                     .accessibilityLabel(String(format: StoreQuoteCopy.text(adult.enabled ? "Review revoking budget access from %@" : "Review granting budget access to %@"), adult.label))
                             }
                         }
@@ -209,6 +227,7 @@ private struct SharedStoreQuotesContent: View {
             if model.hasPending {
                 Section(StoreQuoteCopy.text("Exact saved retry")) {
                     Text(StoreQuoteCopy.text("The result is unconfirmed. Retrying keeps the original identifier and reviewed revision through reconnect or app restart."))
+                        .foregroundStyle(Theme.warning)
                     if let pending = model.pending {
                         Text(actionLabel(pending))
                         LabeledContent(StoreQuoteCopy.text("Originally reviewed revision"), value: pending.request.shopRevision.formatted())
@@ -397,10 +416,12 @@ private struct SharedStoreQuotesContent: View {
         if let options = review.request.options {
             SharedStoreQuoteFacts(options: options, commitments: review.reviewedCommitments, shopID: page.shopId)
             Text(StoreQuoteCopy.text("Saving creates private proof only. It leaves the shared basket, prices, and store unchanged."))
+                .font(.body.weight(.medium))
         } else if let pair = model.pairs.first(where: { $0.id == review.request.pairId }), let choice = review.request.choice {
             SharedStoreQuoteFacts(options: pair.options, commitments: pair.commitments, shopID: page.shopId)
             let option = pair.options[choice]
             LabeledContent(StoreQuoteCopy.text("Chosen store"), value: option.store + " · " + option.branch)
+                .font(.headline)
             if let slot = serviceDate(option.slot) { Text(slot.formatted(date: .complete, time: .shortened)) }
             if review.action == .adoptions { Text(StoreQuoteCopy.text("Adopting revises the open shared draft and clears former store prices and checkout charges. It preserves the original quote proof and requires fresh checkout review.")) }
             else { Text(StoreQuoteCopy.text("Sending this proposal shares the comparison with the assigned shopper. It does not change the basket.")) }
@@ -440,10 +461,12 @@ private struct SharedStoreQuoteFacts: View {
                 let higher = preferred == SharedStoreQuoteMath.firstID ? options.second : options.first
                 let difference = Money(minorUnits: abs(delta.minorUnits), currency: delta.currency)
                 Text(StoreQuoteCopy.format("%@ costs %@ more with this trip.", higher.branch, dinnerMoney(difference)))
+                    .font(.headline).foregroundStyle(Theme.action).monospacedDigit()
                     .accessibilityIdentifier("sharedQuotes.cashDelta")
             } else if let breakEven = result.firstTripCashBreakEven ?? result.secondTripCashBreakEven {
                 let branch = result.firstTripCashBreakEven == nil ? options.second.branch : options.first.branch
                 Text(StoreQuoteCopy.format("Extra travel of %@ for %@ breaks even.", dinnerMoney(breakEven), branch))
+                    .font(.headline).monospacedDigit()
                     .accessibilityIdentifier("sharedQuotes.breakEven")
             } else if result.comparable && result.first.coverageConfirmed && result.second.coverageConfirmed && result.tripCashChange?.minorUnits == 0 {
                 Text(StoreQuoteCopy.text("Both trips have the same confirmed total."))
@@ -460,16 +483,18 @@ private struct SharedStoreQuoteFacts: View {
     }
     private func summary(_ value: EnteredStoreQuote, result: StoreQuoteResult) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: value.store + " · " + value.branch).font(.headline)
-            Text(verbatim: StoreQuoteCopy.fulfillmentWindow(value))
+            Text(verbatim: value.store + " · " + value.branch).font(Theme.editorialFont(.title3))
+            Text(verbatim: StoreQuoteCopy.fulfillmentWindow(value)).font(.subheadline).foregroundStyle(Theme.secondary)
             Text(StoreQuoteCopy.format("Total with travel · %@", dinnerMoney(result.tripInclusive.total.exact)))
-                .font(.headline).monospacedDigit()
+                .font(.headline).foregroundStyle(result.tripInclusive.total.exact == nil ? Theme.warning : Theme.ink)
             Text(dinnerFormat("Checkout: %@", dinnerMoney(result.checkout.total.exact)))
             if value.tripMinor == nil { Text(StoreQuoteCopy.text("Trip cost unknown")) }
             else { Text(dinnerFormat("Incremental trip cash: %@", householdMoney(value.tripMinor, currency: value.currency))) }
             if let minutes = value.extraMinutes { Text(dinnerFormat("Extra minutes: %d", minutes)) }
             else { Text(StoreQuoteCopy.text("Extra minutes unknown")) }
-        }.accessibilityElement(children: .combine)
+        }
+        .fixedSize(horizontal: false, vertical: true).monospacedDigit()
+        .accessibilityElement(children: .combine)
     }
     private func facts(_ value: EnteredStoreQuote, result: StoreQuoteResult) -> some View {
         VStack(alignment: .leading, spacing: 6) {

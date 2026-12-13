@@ -69,6 +69,27 @@ private struct PickupOfferDraft: Equatable {
     }
 }
 
+/// Price and quantity names stay visible while the shopper checks a replacement.
+struct PickupOfferField: View {
+    let title: String
+    @Binding var text: String
+    let focused: FocusState<String?>.Binding
+    let identifier: String
+    var keyboard: UIKeyboardType = .default
+
+    var body: some View {
+        WorkingField(title, onTitleTap: { focused.wrappedValue = identifier }) {
+            TextField("", text: $text)
+                .textFieldStyle(WorkingInputStyle())
+                .keyboardType(keyboard)
+                .focused(focused, equals: identifier)
+                .submitLabel(.done)
+                .onSubmit { focused.wrappedValue = nil }
+                .accessibilityIdentifier(identifier)
+        }
+    }
+}
+
 struct PickupOfferEditorView: View {
     @ObservedObject var model: PickupModel
     let journey: PickupJourney
@@ -80,7 +101,7 @@ struct PickupOfferEditorView: View {
     @State private var reviewed: PickupOffer?
     @State private var approved = false
     @State private var formError: String?
-    @FocusState private var zoneFocused: Bool
+    @FocusState private var focused: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
@@ -100,28 +121,36 @@ struct PickupOfferEditorView: View {
             } else if let reviewed {
                 Section(pTr("Review this saved offer change")) {
                     Text(pTr(original == nil ? "This creates a separate store-offer record." : "This updates only the selected saved offer."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                    PickupOfferSummary(offer: reviewed, journey: journey)
                     PickupOfferFacts(offer: reviewed, journey: journey)
                     Toggle(pTr("I reviewed this offer evidence and the separate retailer response."), isOn: $approved)
                         .accessibilityIdentifier("pickup.offer.approve")
                     Button(pTr("Save offer for review")) { Task {
                         if await model.saveReviewedOffer(reviewed, journeyID: journey.id, original: original, authorize: authorize) { dismiss() }
                     } }
+                    .buttonStyle(PrimaryAction())
                     .accessibilityIdentifier("pickup.offer.save")
                     .disabled(!approved || model.saving || model.hasPendingSave)
                     Button(pTr("Return to offer draft")) { self.reviewed = nil; approved = false }
                         .frame(minHeight: 44)
                 }
             } else {
-                if original != nil { retailerResponseFields }
+                if original != nil {
+                    replacementField
+                    retailerResponseFields
+                }
                 draftFields
                 if original == nil {
                     retailerResponseFields
-                    reviewChangesButton
+                    reviewChangesButton.buttonStyle(PrimaryAction())
                 }
             }
-            if let formError { Text(formError).foregroundStyle(.red).accessibilityIdentifier("pickup.offer.error") }
+            if let formError { Text(formError).foregroundStyle(Theme.error).accessibilityIdentifier("pickup.offer.error") }
         }
-        .keyboardDoneAction(visible: zoneFocused, title: pTr("Done"), identifier: "pickup.offer.zoneDone") { zoneFocused = false }
+        .scrollDismissesKeyboard(.interactively)
+        .keyboardDoneAction(visible: focused != nil, title: pTr("Done"),
+                            identifier: focused == "zone" ? "pickup.offer.zoneDone" : "pickup.offer.keyboardDone") { focused = nil }
         .navigationTitle(pTr(original == nil ? "New store offer" : "Review or edit saved offer"))
         .toolbar {
             if original != nil, scopeMatches, reviewed == nil {
@@ -131,13 +160,13 @@ struct PickupOfferEditorView: View {
                 Button(pTr("Cancel")) { dismiss() }.accessibilityIdentifier("pickup.offer.cancel")
             }
         }
-         .onChange(of: draft) { old, new in
+        .onChange(of: draft) { old, new in
             reviewed = nil; approved = false; formError = nil
             if old.replacement != new.replacement || old.required != new.required || old.remaining != new.remaining || old.lineID != new.lineID {
                 forecast.decisions.removeAll(); forecast.exclusionsConfirmed.removeAll()
             }
         }
-         .onChange(of: forecast) { old, new in
+        .onChange(of: forecast) { old, new in
             reviewed = nil; approved = false; formError = nil
             if old.usable != new.usable || old.usableUnit != new.usableUnit {
                 forecast.decisions.removeAll(); forecast.exclusionsConfirmed.removeAll()
@@ -150,31 +179,23 @@ struct PickupOfferEditorView: View {
         .onChange(of: scenePhase) { _, phase in if phase != .active { approved = false } }
     }
     @ViewBuilder private var draftFields: some View {
-        Section(pTr("Store offer")) {
+        Section {
             Picker(pTr("Original line"), selection: $draft.lineID) {
                 Text(pTr("Choose a line")).tag(UUID?.none)
                 ForEach(original == nil ? journey.retailerOrderLines : journey.pickup?.orderLines ?? []) { Text($0.name).tag(Optional($0.id)) }
             }.accessibilityIdentifier("pickup.offer.line").disabled(original != nil)
-            WorkingField(pTr("Replacement and offered pack")) {
-                TextField("", text: $draft.replacement)
-                    .textFieldStyle(WorkingInputStyle())
-                    .accessibilityIdentifier("pickup.offer.replacement")
+            let line = journey.pickup?.orderLines.first(where: { $0.id == draft.lineID })
+            if let line {
+                PickupAmountRow(pTr("Original order quantity"), pQuantity(line.ordered))
             }
-            WorkingField(pTr("Required usable amount")) {
-                TextField("", text: $draft.required)
-                    .textFieldStyle(WorkingInputStyle())
-                    .accessibilityIdentifier("pickup.offer.required")
-            }
-            WorkingField(pTr("Original amount still expected")) {
-                TextField("", text: $draft.remaining)
-                    .textFieldStyle(WorkingInputStyle())
-                    .accessibilityIdentifier("pickup.offer.remaining")
-            }
-            if let line = journey.pickup?.orderLines.first(where: { $0.id == draft.lineID }) {
-                Text("\(pTr("Original order quantity")): \(pQuantity(line.ordered))")
-                Text("\(pTr("Required amount unit")): \(pTr((original?.required.unit ?? line.ordered.unit).rawValue))")
-                Text("\(pTr("Remaining amount unit")): \(pTr((original?.remainingOriginal.unit ?? line.ordered.unit).rawValue))")
-            }
+            if original == nil { replacementField }
+            amountField(pTr("Required usable amount"), text: $draft.required,
+                        unit: original?.required.unit ?? line?.ordered.unit, identifier: "pickup.offer.required")
+            amountField(pTr("Original amount still expected"), text: $draft.remaining,
+                        unit: original?.remainingOriginal.unit ?? line?.ordered.unit, identifier: "pickup.offer.remaining")
+        } header: {
+            Text(pTr("Store offer"))
+        } footer: {
             Text(pTr("Use original units. Exact fractions such as 1/3 are accepted; no unit conversion is assumed."))
         }
         Section(pTr("Offered price")) {
@@ -184,19 +205,37 @@ struct PickupOfferEditorView: View {
                 Text(pTr("Unknown price")).tag("unknown")
             }.accessibilityIdentifier("pickup.offer.price.kind")
             if draft.priceKind != "unknown" {
-                TextField(String(format: pTr(draft.priceKind == "bounded" ? "Lower offered price (%@)" : "Offered price (%@)"), journey.currency.rawValue), text: $draft.price)
-                    .keyboardType(.decimalPad).accessibilityIdentifier(draft.priceKind == "bounded" ? "pickup.offer.price.lower" : "pickup.offer.price")
+                let bounded = draft.priceKind == "bounded"
+                let key = bounded ? "Lower offered price (%@)" : "Offered price (%@)"
+                PickupOfferField(title: String(format: pTr(key), journey.currency.rawValue), text: $draft.price,
+                                 focused: $focused, identifier: bounded ? "pickup.offer.price.lower" : "pickup.offer.price",
+                                 keyboard: .decimalPad)
             }
             if draft.priceKind == "bounded" {
-                TextField(String(format: pTr("Upper offered price (%@)"), journey.currency.rawValue), text: $draft.upper).keyboardType(.decimalPad).accessibilityIdentifier("pickup.offer.price.upper")
+                PickupOfferField(title: String(format: pTr("Upper offered price (%@)"), journey.currency.rawValue),
+                                 text: $draft.upper, focused: $focused, identifier: "pickup.offer.price.upper", keyboard: .decimalPad)
             }
             if draft.priceKind != "exact" {
-                TextField(pTr("Why the offered price is unresolved"), text: $draft.reason).accessibilityIdentifier("pickup.offer.price.reason")
+                PickupOfferField(title: pTr("Why the offered price is unresolved"), text: $draft.reason,
+                                 focused: $focused, identifier: "pickup.offer.price.reason")
             }
-            TextField(pTr("Reviewed offer-specific maximum price"), text: $draft.ceiling).keyboardType(.decimalPad).accessibilityIdentifier("pickup.offer.ceiling")
+            PickupOfferField(title: pTr("Reviewed offer-specific maximum price"), text: $draft.ceiling,
+                             focused: $focused, identifier: "pickup.offer.ceiling", keyboard: .decimalPad)
             Text(pTr("A line ceiling does not establish that the whole checkout fits. Review combined charges separately."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
         }
-        PickupOfferForecastEditor(draft: $forecast, journey: journey, lineID: draft.lineID, offerID: offerID, replacement: draft.replacement)
+        PickupOfferForecastEditor(draft: $forecast, journey: journey, lineID: draft.lineID,
+                                  offerID: offerID, replacement: draft.replacement, focused: $focused)
+    }
+
+    private var replacementField: some View {
+        PickupOfferField(title: pTr("Replacement and offered pack"), text: $draft.replacement,
+                         focused: $focused, identifier: "pickup.offer.replacement")
+    }
+
+    private func amountField(_ title: String, text: Binding<String>, unit: UnitOfMeasure?, identifier: String) -> some View {
+        let label = unit.map { title + " · " + pTr($0.rawValue) } ?? title
+        return PickupOfferField(title: label, text: text, focused: $focused, identifier: identifier, keyboard: .numbersAndPunctuation)
     }
 
     private var reviewChangesButton: some View {
@@ -210,16 +249,24 @@ struct PickupOfferEditorView: View {
             DatePicker(pTr("Retailer response cutoff"), selection: $draft.deadline)
                 .environment(\.timeZone, TimeZone(identifier: draft.zone) ?? .current)
                 .accessibilityIdentifier("pickup.offer.cutoff")
-            TextField(pTr("Time zone"), text: $draft.zone)
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .focused($zoneFocused).submitLabel(.done).onSubmit { zoneFocused = false }
-            TextField(pTr("Fallback if short"), text: $draft.fallback)
-            TextField(pTr("Household preference (not retailer acceptance)"), text: $draft.preference).accessibilityIdentifier("pickup.offer.preference")
-            TextField(pTr("Retailer response (leave blank if pending)"), text: $draft.response).accessibilityIdentifier("pickup.offer.response")
+            WorkingField(pTr("Time zone"), onTitleTap: { focused = "zone" }) {
+                TextField("", text: $draft.zone)
+                    .textFieldStyle(WorkingInputStyle())
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .focused($focused, equals: "zone").submitLabel(.done).onSubmit { focused = nil }
+            }
+            PickupOfferField(title: pTr("Fallback if short"), text: $draft.fallback,
+                             focused: $focused, identifier: "pickup.offer.fallback")
+            PickupOfferField(title: pTr("Household preference (not retailer acceptance)"), text: $draft.preference,
+                             focused: $focused, identifier: "pickup.offer.preference")
+            PickupOfferField(title: pTr("Retailer response (leave blank if pending)"), text: $draft.response,
+                             focused: $focused, identifier: "pickup.offer.response")
             Text(pTr("Saving or copying an offer does not confirm retailer acceptance, received food, or usable meal portions."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
         }
     }
     private func review() {
+        focused = nil
         do {
             var offer = try draft.offer(id: offerID, journey: journey, original: original)
             guard let line = journey.pickup?.orderLines.first(where: { $0.id == offer.lineID }) else { throw PickupError.unknownOrderLine }
@@ -232,44 +279,70 @@ struct PickupOfferEditorView: View {
     }
 }
 
+struct PickupOfferSummary: View {
+    let offer: PickupOffer
+    let journey: PickupJourney
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: offer.replacement).marketJournalTitle(.title2)
+            if let line = journey.pickup?.orderLines.first(where: { $0.id == offer.lineID }) {
+                Text("\(pTr("Original line")): \(line.name)").font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+            TimelineView(.explicit([Date(), offer.deadline.cutoff].sorted())) { context in
+                if offer.awaitingRetailerResponse,
+                   journey.unobservedRetailerLines(at: context.date).contains(where: { $0.id == offer.lineID }) {
+                    let expired = (try? offer.deadline.status(at: context.date)) == .awaitPickup
+                    Text(pTr(expired ? "Await pickup · fill still unknown" : "Decision pending before cutoff"))
+                        .font(.headline)
+                }
+            }
+            Label {
+                Text("\(pTr("Cutoff")) · \(pickupOfferCutoffText(offer)) · \(offer.deadline.timeZoneID)")
+                    .monospacedDigit()
+            } icon: {
+                Image(systemName: "clock").foregroundStyle(Theme.action).accessibilityHidden(true)
+            }
+            .font(.subheadline.weight(.medium))
+            Text("\(pTr("Retailer response")): \(offer.awaitingRetailerResponse ? pTr("Pending") : offer.retailerResponse)")
+            Text("\(pTr("Household preference")): \(offer.householdPreference.isEmpty ? pTr("Unresolved") : offer.householdPreference)")
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+            Divider()
+            PickupAmountRow(pTr("Required usable"), pQuantity(offer.required))
+            PickupAmountRow(pTr("Original amount still expected"), pQuantity(offer.remainingOriginal))
+            PickupAmountRow(pTr("Offered price"), pickupOfferPriceText(offer.price))
+            PickupAmountRow(pTr("Maximum price"), offer.ceiling.map(pMoney) ?? pTr("Unresolved"))
+            Text(pickupOfferAssessmentText(offer)).font(.headline).accessibilityIdentifier("pickup.offer.assessment")
+            Text(pTr("A line ceiling does not establish that the whole checkout fits. Review combined charges separately."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+            Text("\(pTr("If short")): \(pickupOfferFallbackText(offer))")
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .shopPaper()
+    }
+}
+
 struct PickupOfferFacts: View {
     let offer: PickupOffer
     let journey: PickupJourney
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let line = journey.pickup?.orderLines.first(where: { $0.id == offer.lineID }) {
-                WorkingRecordHeading(offer.replacement, detail: "\(pTr("Original line")): \(line.name)", systemImage: "tag")
-            } else {
-                Text(offer.replacement).marketJournalTitle(.title2)
-            }
-            Text("\(pTr("Required usable")): \(pQuantity(offer.required))")
-            Text("\(pTr("Original amount still expected")): \(pQuantity(offer.remainingOriginal))")
-            Text("\(pTr("Offered price")): \(pickupOfferPriceText(offer.price))")
-            Text("\(pTr("Maximum price")): \(offer.ceiling.map(pMoney) ?? pTr("Unresolved"))")
-            Text(pickupOfferAssessmentText(offer)).accessibilityIdentifier("pickup.offer.assessment")
-            Text(pTr("A line ceiling does not establish that the whole checkout fits. Review combined charges separately."))
-            TimelineView(.periodic(from: .now, by: 30)) { context in
-                if offer.awaitingRetailerResponse {
-                    Text(pTr((try? offer.deadline.status(at: context.date)) == .awaitPickup ? "Await pickup · fill still unknown" : "Decision pending before cutoff"))
-                }
-            }
-            Text("\(pickupOfferCutoffText(offer)) · \(offer.deadline.timeZoneID)")
-            Text("\(pTr("Household preference")): \(offer.householdPreference.isEmpty ? pTr("Unresolved") : offer.householdPreference)")
-            Text("\(pTr("Retailer response")): \(offer.retailerResponse.isEmpty ? pTr("Pending") : offer.retailerResponse)")
-            Text("\(pTr("If short")): \(pickupOfferFallbackText(offer))")
             PickupOfferForecastResults(offer: offer, journey: journey)
+            Divider()
             let needs = journey.needs.filter { $0.orderLineID == offer.lineID }
-            Text(pTr("Linked meal needs to review")).font(.headline)
+            Text(pTr("Linked meal needs to review")).marketJournalTitle(.title3)
             if needs.isEmpty { Text(pTr("No linked meal needs are saved for this line. Meal suitability remains unresolved.")) }
             ForEach(needs) { need in
-                Text("\(need.name): \(pQuantity(need.amount))")
-                if need.priority == .protected { Text(pTr("Protected")) }
+                PickupAmountRow(need.name, pQuantity(need.amount))
+                if need.priority == .protected { Text(pTr("Protected")).font(.headline) }
                 if let detail = journey.needDetails.first(where: { $0.id == need.id }) {
                     Text(detail.mealName)
                     if !detail.exclusions.isEmpty { Text("\(pTr("Keep these exclusions")): \(detail.exclusions.joined(separator: ", "))") }
                 }
             }
             Text(pTr("Saving or copying an offer does not confirm retailer acceptance, received food, or usable meal portions."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
         }
     }
 }

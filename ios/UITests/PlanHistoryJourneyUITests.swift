@@ -18,10 +18,12 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         app.terminate()
     }
 
+    @MainActor
     func testEnglishFreeBasketReturnsToTheSameTwoDinnerExample() {
         exerciseFreeBasket(spanish: false, accessibilitySize: false)
     }
 
+    @MainActor
     func testSpanishLargeTypeFreeBasketReturnsToTheSameTwoDinnerExample() {
         exerciseFreeBasket(spanish: true, accessibilitySize: true)
     }
@@ -166,6 +168,7 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         XCTFail("Visible text: " + readings.joined(separator: " / "), file: file, line: line)
     }
 
+    @MainActor
     private func exerciseFreeBasket(spanish: Bool, accessibilitySize: Bool) {
         continueAfterFailure = false
         app.launchArguments = ["--ui-testing", "--reset-test-workspace",
@@ -182,7 +185,7 @@ final class PlanHistoryJourneyUITests: XCTestCase {
                                                                XCUIElement.ElementType.textView.rawValue])).firstMatch
         tap(name)
         name.typeText("Mercado Sol")
-        tap(app.buttons["ledger.shopName.done"])
+        app.finishKeyboardEntry(name, expected: "Mercado Sol", doneID: "ledger.shopName.done")
         tap(app.buttons["ledgerCreateShop"])
         tap(app.buttons["dinner.threeNightBasket"])
         tap(app.buttons["membership.sample"])

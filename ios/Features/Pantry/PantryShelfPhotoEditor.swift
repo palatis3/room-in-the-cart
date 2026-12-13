@@ -38,7 +38,7 @@ private struct ShelfPhotoReview: View {
         WorkingForm {
             Section {
                 PhotosPicker(selection: $item, matching: .images, preferredItemEncoding: .current) {
-                    Label(shelfPhotoText("Choose a photo"), systemImage: "photo.on.rectangle").frame(minHeight: 44)
+                    PantryRouteLabel(shelfPhotoText("Choose a photo"), systemImage: "photo.on.rectangle")
                 }
                 .accessibilityIdentifier("shelfPhotos.choose")
                 .onChange(of: item) { _, selection in
@@ -52,7 +52,7 @@ private struct ShelfPhotoReview: View {
                     }
                 }
                 Button { requestCamera() } label: {
-                    Label(shelfPhotoText("Take a photo"), systemImage: "camera").frame(minHeight: 44)
+                    PantryRouteLabel(shelfPhotoText("Take a photo"), systemImage: "camera")
                 }.accessibilityIdentifier("shelfPhotos.camera")
             } footer: {
                 Text(shelfPhotoText("Only the display copy and the date you confirm are kept on this iPhone."))
@@ -62,12 +62,15 @@ private struct ShelfPhotoReview: View {
             if let image, let preview = UIImage(data: image.jpeg) {
                 Section {
                     Image(uiImage: preview).resizable().scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: 300)
                         .accessibilityLabel(shelfPhotoText("Selected shelf photo"))
                     if let date {
                         DatePicker(shelfPhotoText("Date taken"), selection: Binding(
                             get: { date }, set: { self.date = $0 }), in: ...Date(), displayedComponents: .date)
                     } else {
                         Text(shelfPhotoText("This photo has no capture date. Choose the day it was taken."))
+                            .font(.subheadline).foregroundStyle(Theme.warning)
+                            .pantryPaper()
                         Button(shelfPhotoText("Set date taken")) { date = Date() }.frame(minHeight: 44)
                     }
                     Button(shelfPhotoText("Save shelf photo")) { save(image) }

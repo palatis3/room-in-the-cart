@@ -29,7 +29,7 @@ struct PrivateDeliveryReceiptsView: View {
         WorkingForm {
             if let status { Text(status).accessibilityIdentifier("deliveryReceipt.status") }
             if authorized {
-                if busy { ProgressView() }
+                if busy { ProgressView(pantryText("Working…")) }
                 if let current = draft {
                     let binding = Binding(get: { draft ?? current }, set: { draft = $0; confirmed = false })
                     edit(binding)
@@ -37,22 +37,26 @@ struct PrivateDeliveryReceiptsView: View {
                     detail(head)
                 } else {
                     Section {
-                        Button(pantryText("Choose a final Uber Eats PDF")) { picking = true }
-                            .accessibilityIdentifier("deliveryReceipt.pick")
+                        Button { picking = true } label: {
+                            Label(pantryText("Choose a final Uber Eats PDF"), systemImage: "folder")
+                        }
+                        .buttonStyle(PrimaryAction())
+                        .accessibilityIdentifier("deliveryReceipt.pick")
                         Text(pantryText("Choose one PDF from Files. Reviewed purchase details stay private to your profile on this device."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
                     }
-                    Section(pantryText("My delivery receipts")) {
+                    Section {
                         ForEach(purchases) { purchase in
                             Button {
                                 Task { await open(purchase) }
                             } label: {
-                                VStack(alignment: .leading) {
-                                    Text(purchase.latest.merchant + " · " + purchase.latest.order)
-                                    Text(amount(purchase.latest)).font(.subheadline)
-                                }
+                                PantryRouteLabel(purchase.latest.merchant,
+                                                  detail: purchase.latest.order + " · " + amount(purchase.latest), systemImage: "bag")
                             }
                         }
-                        if purchases.isEmpty { Text(pantryText("No saved delivery purchases.")) }
+                        if !busy, purchases.isEmpty { Text(pantryText("No saved delivery purchases.")).foregroundStyle(Theme.secondary) }
+                    } header: {
+                        Text(pantryText("My delivery receipts")).marketJournalTitle(.title3)
                     }
                 }
             }
@@ -85,7 +89,10 @@ struct PrivateDeliveryReceiptsView: View {
         let record = value.wrappedValue.record(at: .now)
         let previous = purchases.first { $0.id == record.orderKey }
         Section(pantryText("Purchase details")) {
-            TextField(pantryText("Merchant on receipt"), text: value.merchant)
+            WorkingField(pantryText("Merchant on receipt")) {
+                TextField(pantryText("Merchant on receipt"), text: value.merchant, prompt: Text(""))
+                    .receiptInputChrome()
+            }
             Picker(pantryText("Type of merchant"), selection: Binding(get: { value.wrappedValue.merchantType }, set: { type in
                 var next = value.wrappedValue
                 next.changeMerchantType(type)
@@ -93,7 +100,10 @@ struct PrivateDeliveryReceiptsView: View {
             })) {
                 ForEach(DeliveryPDFReview.MerchantType.allCases, id: \.self) { Text($0.title).tag($0) }
             }
-            TextField(pantryText("Uber Eats order reference"), text: value.order).textInputAutocapitalization(.never).autocorrectionDisabled()
+            WorkingField(pantryText("Uber Eats order reference")) {
+                TextField(pantryText("Uber Eats order reference"), text: value.order, prompt: Text(""))
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().receiptInputChrome()
+            }
             Picker(pantryText("Document type"), selection: value.kind) {
                 ForEach(PrivateDeliveryRevision.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
             }
@@ -112,10 +122,14 @@ struct PrivateDeliveryReceiptsView: View {
                     Text(pantryText("This clears the entered amounts and reads the printed prices again. Your food selections and quantities are kept."))
                 }
                 .accessibilityIdentifier("deliveryReceipt.currency")
-            TextField(pantryFormat("Final charge in %@", value.wrappedValue.currency.rawValue), text: value.total).keyboardType(.decimalPad)
-                .disabled(!value.wrappedValue.permitsTotal)
+            let totalTitle = pantryFormat("Final charge in %@", value.wrappedValue.currency.rawValue)
+            WorkingField(totalTitle) {
+                TextField(totalTitle, text: value.total, prompt: Text(""))
+                    .keyboardType(.decimalPad).monospacedDigit().receiptInputChrome()
+                    .disabled(!value.wrappedValue.permitsTotal)
+            }
             if !value.wrappedValue.permitsTotal {
-                Text(pantryText("Check the currency printed beside the final total."))
+                Text(pantryText("Check the currency printed beside the final total.")).foregroundStyle(Theme.warning)
             }
             optionalDate(pantryText("Purchase date on receipt"), identifier: "deliveryReceipt.purchaseDate", value.purchaseDate)
                 .environment(\.timeZone, value.wrappedValue.receiptTimeZone)
@@ -126,16 +140,18 @@ struct PrivateDeliveryReceiptsView: View {
             }
             if value.wrappedValue.possibleConfirmation {
                 Text(pantryText("This PDF mentions an estimate or order confirmation. Check for a final charge before saving."))
+                    .foregroundStyle(Theme.warning)
             }
             if value.wrappedValue.incomplete {
                 Text(pantryText("Some PDF lines could not be read. Review the charge and save only the evidence you can confirm."))
+                    .foregroundStyle(Theme.warning)
             }
         }
         Section(pantryText("Included receipt lines")) {
             ForEach(value.rows) { row in
                 if row.wrappedValue.included {
-                    VStack(alignment: .leading) {
-                        Text(row.wrappedValue.evidence.wording)
+                    VStack(alignment: .leading, spacing: 8) {
+                        ReceiptPaperLine(wording: row.wrappedValue.evidence.wording)
                         Picker(pantryText("Line treatment"), selection: row.evidence.disposition) {
                             ForEach(PrivateDeliveryRevision.Disposition.allCases, id: \.self) { Text($0.title).tag($0) }
                         }
@@ -146,7 +162,8 @@ struct PrivateDeliveryReceiptsView: View {
                         } else {
                             quantity(row.wrappedValue.evidence)
                         }
-                        Button(pantryText("Exclude line")) { row.included.wrappedValue = false }.buttonStyle(.borderless)
+                        Button(pantryText("Exclude line")) { row.included.wrappedValue = false }
+                            .buttonStyle(.borderless).frame(minHeight: 44)
                     }
                 }
             }
@@ -167,7 +184,9 @@ struct PrivateDeliveryReceiptsView: View {
             Toggle(pantryText("I checked the order, final charge or adjustment, and included lines against this PDF."), isOn: $confirmed)
             Button(pantryText(previous == nil ? "Save private purchase" : "Update this private purchase")) {
                 Task { await save(record, expected: previous?.revision ?? 0) }
-            }.disabled(!confirmed || record.order.isEmpty || record.merchant.isEmpty ||
+            }
+            .buttonStyle(PrimaryAction())
+            .disabled(!confirmed || record.order.isEmpty || record.merchant.isEmpty ||
                        (record.kind != .finalReceipt && previous == nil) ||
                        (!value.wrappedValue.total.isEmpty && record.finalCents == nil) ||
                        (record.kind == .finalReceipt && record.finalCents == nil) ||
@@ -188,8 +207,15 @@ struct PrivateDeliveryReceiptsView: View {
     @ViewBuilder private func detail(_ head: PrivateDeliveryPurchase) -> some View {
         let original = history.last { $0.latest.kind == .finalReceipt && $0.latest.lines.contains { !$0.disposition.financial } }
         Section {
-            Text(head.latest.merchant + " · " + head.latest.order)
-            LabeledContent(pantryFormat("Final charge in %@", head.latest.currencyCode), value: amount(head.latest))
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: head.latest.merchant).marketJournalTitle(.title2)
+                Text(verbatim: head.latest.order).font(.system(.footnote, design: .monospaced)).foregroundStyle(Theme.secondary)
+                ReceiptPerforation()
+                LabeledContent(pantryFormat("Final charge in %@", head.latest.currencyCode)) {
+                    Text(verbatim: amount(head.latest)).font(.headline).monospacedDigit().foregroundStyle(Theme.ink)
+                }
+            }
+            .receiptSlip()
         }
         ForEach(history, id: \.revision) { entry in
             Section(entry.latest.kind.title) {
@@ -204,8 +230,8 @@ struct PrivateDeliveryReceiptsView: View {
                 Text(amount(entry.latest))
                 if entry.latest.lines.isEmpty { Text(pantryText("Total only")) }
                 ForEach(entry.latest.lines) { line in
-                    VStack(alignment: .leading) {
-                        Text(line.wording)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(verbatim: line.wording).font(.system(.body, design: .monospaced))
                         if line.disposition.financial {
                             Text(line.disposition.title).font(.subheadline)
                         } else {
@@ -218,7 +244,10 @@ struct PrivateDeliveryReceiptsView: View {
                             }.accessibilityHint(pantryText("Line treatment"))
                             quantity(line)
                         }
-                        if let cents = line.cents { Text(receiptMoney(Int64(cents), currencyCode: entry.latest.currencyCode)).font(.caption) }
+                        if let cents = line.cents {
+                            Text(receiptMoney(Int64(cents), currencyCode: entry.latest.currencyCode))
+                                .font(.subheadline.weight(.semibold)).monospacedDigit()
+                        }
                         if entry.revision == original?.revision, !line.disposition.financial, line.disposition != .unresolved {
                             Toggle(pantryText(line.disposition.storage == nil ? "Save leftovers" : "Select for putaway"),
                                    isOn: Binding(get: { selected.contains(line.id) }, set: { include in
@@ -239,6 +268,7 @@ struct PrivateDeliveryReceiptsView: View {
                         dismiss()
                     } catch { status = pantryText("Check the selected receipt lines and try again.") }
                 }
+                .buttonStyle(PrimaryAction())
             }
             Button(pantryText("All delivery receipts")) { history = []; selected = []; status = nil }
             Button(pantryText("Delete private purchase"), role: .destructive) { deleting = true }

@@ -595,6 +595,41 @@ final class AppModelTests: XCTestCase {
     }
 
     @MainActor
+    func testShopSummaryUsesTheKeptPackNotTheLowestUnitPrice() async throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try ComparisonStore(url: directory.appendingPathComponent("local.sqlite"))
+        var draft = ComparisonDraft(currency: .usd)
+        draft.item = "Tortillas"
+        draft.needed = "12"
+        draft.aQuantity = "6"
+        draft.aPrice = "2"
+        draft.bQuantity = "10"
+        draft.bPrice = "2.60"
+        let model = ComparisonModel(draft: draft)
+        func saveChoice(_ exclusion: ComparisonExclusion?) async throws -> String? {
+            model.setAside(exclusion)
+            await model.save(in: store)
+            XCTAssertNil(model.error)
+            let record = try await store.load(id: draft.id)
+            let saved = try XCTUnwrap(record)
+            XCTAssertEqual(try AppModel().decode(saved).setAsidePack, exclusion)
+            return AppModel.savedPackSummary(saved)
+        }
+        let alternatives = try await saveChoice(nil)
+        XCTAssertNil(alternatives)
+        let sixes = try await saveChoice(.keeping(.a))
+        XCTAssertEqual(ComparisonExclusion.keeping(.a), .b)
+        XCTAssertTrue(sixes?.contains("2 × 6 ") == true)
+        XCTAssertTrue(sixes?.contains("4.00") == true)
+        let tens = try await saveChoice(.keeping(.b))
+        XCTAssertTrue(tens?.contains("2 × 10 ") == true)
+        XCTAssertTrue(tens?.contains("5.20") == true)
+        let neither = try await saveChoice(.both)
+        XCTAssertNil(neither)
+    }
+
+    @MainActor
     func testEditingTwoCopiesOfAComparisonPreservesTheNewerSavedPrice() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

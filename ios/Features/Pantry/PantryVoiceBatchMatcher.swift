@@ -41,7 +41,7 @@ enum PantryVoiceBatchMatcher {
     static func storageQualifier(in value: String) -> (food: String, location: InventoryLocation, phrase: String)? {
         let suffixes: [(InventoryLocation, [String])] = [
             (.fridge, ["from the refrigerator", "from the fridge", "in the refrigerator", "in the fridge",
-                       "del refrigerador", "de la nevera", "del frigorífico", "en el refrigerador", "en la nevera", "en el frigorífico"]),
+                       "del refrigerador", "del refri", "en el refri", "de la nevera", "del frigorífico", "en el refrigerador", "en la nevera", "en el frigorífico"]),
             (.freezer, ["from the freezer", "in the freezer", "del congelador", "en el congelador"]),
             (.cupboard, ["from the cupboard", "from the pantry", "in the cupboard", "in the pantry",
                          "de la alacena", "de la despensa", "en la alacena", "en la despensa"])

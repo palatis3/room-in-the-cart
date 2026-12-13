@@ -61,18 +61,32 @@ struct FoodKeeperMatchLot {
             } else if choices.isEmpty {
                 Text(pantryText("Search the guide for a food or category to choose possible entries."))
             } else {
-                Section(pantryText("Selected wording")) {
-                    TextField(pantryText("Wording to send"), text: $selected, axis: .vertical)
-                        .focused($editing).accessibilityIdentifier("foodKeeper.assistance.wording")
+                Section {
+                    WorkingField(pantryText("Wording to send"), onTitleTap: { editing = true }) {
+                        TextField(pantryText("Wording to send"), text: $selected, axis: .vertical)
+                            .autocorrectionDisabled().textFieldStyle(WorkingInputStyle())
+                            .focused($editing).accessibilityIdentifier("foodKeeper.assistance.wording")
+                    }
                     Text(pantryText("If you send, OpenAI receives your selected wording, the language, the FoodKeeper edition and the names and IDs of the guide entries shown here through Room in the Cart."))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .pantryPaper()
+                } header: {
+                    Text(pantryText("Selected wording")).marketJournalTitle(.title3)
                 }
                 Section(pantryText("USDA FoodKeeper entries to consider")) {
                     ForEach(choices) { choice in
-                        Text(verbatim: "#" + String(choice.id) + " · " + choice.label)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(verbatim: choice.label).font(.headline)
+                            Text(verbatim: "#" + String(choice.id)).font(.subheadline).monospacedDigit()
+                                .foregroundStyle(Theme.secondary)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityElement(children: .combine)
                     }
                 }
                 if ready {
                     Button(pantryText("Send selected wording for a match")) { send() }
+                        .buttonStyle(PrimaryAction())
                         .disabled(sending || !ReceiptLineAssistanceRequest.accepts(wording))
                         .accessibilityIdentifier("foodKeeper.assistance.send")
                 } else {
@@ -83,7 +97,7 @@ struct FoodKeeperMatchLot {
                 if let consent, let reply, let id = try? reply.match(for: consent, current: basis, wording: wording),
                    let product = reference.products.first(where: { $0.id == id }) {
                     Section(pantryText("Suggested USDA entry")) {
-                        Text(verbatim: product.name(language))
+                        Text(verbatim: product.name(language)).marketJournalTitle(.title3)
                         NavigationLink(pantryText("Confirm this entry and review storage")) {
                             ConfirmedFoodKeeperMatch(reference: reference, product: product, language: language, context: context,
                                 validate: {

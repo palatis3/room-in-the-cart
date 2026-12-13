@@ -1,6 +1,17 @@
 import CoreDomain
 import SwiftUI
 
+private struct PickupStockMatchChoice: View {
+    @Binding var selection: UUID?
+    let matches: [PickupStockMatch]
+
+    var body: some View {
+        PickupChoiceRow(title: pTr("Reviewed matching food need"), selection: $selection,
+                        options: [(nil, pTr("Keep unassigned until a meal is reviewed"))]
+                            + matches.map { (Optional($0.id), $0.name) })
+    }
+}
+
 struct PickupSavedStockSection: View {
     @ObservedObject var model: PickupModel
     let journey: PickupJourney
@@ -41,11 +52,13 @@ struct PickupSavedStockSection: View {
                         PickupBatchReview(model: model, journeyID: journey.id, lot: lot, carrying: false)
                     } label: {
                         VStack(alignment: .leading) {
-                            Text(lot.name)
+                            Text(lot.name).font(.headline)
                             Text("\(pQuantity(lot.usable)) · \(lot.confirmedAt.formatted())")
-                                .font(.subheadline)
-                            if lot.useFirst == true { Text(pTr("Use this batch first")) }
+                                .font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
+                            if lot.useFirst == true { Text(pTr("Use this batch first")).font(.subheadline.weight(.medium)) }
                         }
+                        .frame(minHeight: 44, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
                     }.accessibilityIdentifier("stockBatch-" + lot.id.uuidString)
                 }
             }
@@ -233,9 +246,10 @@ private struct PickupBatchReview: View {
         WorkingForm {
             if !model.pantryIsActive || presentation.scope(presentationID: UUID()) != nil {
                 PickupSaveStatus(model: model)
-                Section(lot.name) {
-                    Text(pTr(lot.source == .freezer ? "Freezer" : "Pantry"))
-                    Text("\(pQuantity(lot.usable)) · \(lot.confirmedAt.formatted())")
+                Section {
+                    WorkingRecordHeading(lot.name,
+                        detail: pQuantity(lot.usable) + " · " + pTr(lot.source == .freezer ? "Freezer" : "Pantry") + " · " + lot.confirmedAt.formatted(),
+                        systemImage: lot.source == .freezer ? "snowflake" : "cabinet")
                     if !carrying, let allocation = displayedAllocation {
                         let reservations = allocation.allocations.filter { $0.lotID == lot.id }
                         ForEach(reservations, id: \.needID) { edge in
@@ -250,6 +264,7 @@ private struct PickupBatchReview: View {
                         if let balance = allocation.remainingLots.first(where: { $0.lotID == lot.id }) {
                             if balance.issues.isEmpty {
                                 Text("\(pTr("Unreserved")): \(pQuantity(balance.remainingUnallocated, unit: balance.unit))")
+                                    .font(.headline).monospacedDigit()
                             } else {
                                 Text(pTr("Unresolved"))
                             }
@@ -259,18 +274,14 @@ private struct PickupBatchReview: View {
                 if !model.pantryIsActive, model.journey?.id == journeyID, model.journey?.closedAt == nil {
                     Section(pTr(carrying ? "Confirm for this shop" : "Correct the observed batch")) {
                         if carrying || lot.id == lot.foodID {
-                            Picker(pTr("Reviewed matching food need"), selection: $foodID) {
-                                Text(pTr("Keep unassigned until a meal is reviewed")).tag(UUID?.none)
-                                ForEach(model.journey?.reviewedStockMatches ?? []) { Text($0.name).tag(Optional($0.id)) }
-                            }
+                            PickupStockMatchChoice(selection: $foodID, matches: model.journey?.reviewedStockMatches ?? [])
                         }
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(pTr("Confirmed usable amount"))
-                            TextField(pTr("Confirmed usable amount"), text: $amount)
+                        WorkingField(pTr("Confirmed usable amount"), onTitleTap: { amountFocused = true }) {
+                            TextField("", text: $amount).textFieldStyle(WorkingInputStyle())
                                 .keyboardType(.numbersAndPunctuation).focused($amountFocused)
                                 .accessibilityIdentifier("stockReview.amount")
                         }
-                        Text(pTr(lot.usable.unit.rawValue))
+                        LabeledContent(pTr("Unit"), value: pTr(lot.usable.unit.rawValue))
                         DatePicker(pTr("Batch observed at"), selection: $observedAt, in: ...Date())
                         Toggle(pTr("Use this batch first"), isOn: $useFirst)
                         Toggle(pTr("I reviewed identity, exclusions and usable quantity"), isOn: $checked)
@@ -282,10 +293,13 @@ private struct PickupBatchReview: View {
                 }
                 if let review, !model.pantryIsActive {
                     Section {
-                        Text(pTr("Review dependent meals")).font(.headline).accessibilityAddTraits(.isHeader)
+                        Text(pTr("Review dependent meals")).marketJournalTitle(.title3)
                             .accessibilityFocused($previewFocused)
-                        Text("\(pTr("Confirmed usable amount")): \(pQuantity(review.lot.usable))")
-                        Text(review.lot.confirmedAt.formatted())
+                        VStack(alignment: .leading, spacing: 6) {
+                            PickupAmountRow(pTr("Saved usable amount"), pQuantity(lot.usable))
+                            PickupAmountRow(pTr("Confirmed usable amount"), pQuantity(review.lot.usable))
+                            Text(review.lot.confirmedAt.formatted()).font(.subheadline).foregroundStyle(Theme.secondary)
+                        }
                         if review.lot.useFirst == true { Text(pTr("Use this batch first")) }
                         if review.meals.isEmpty { Text(pTr("No reviewed meal depends on this batch.")) }
                         ForEach(review.meals) { effect in
@@ -302,9 +316,12 @@ private struct PickupBatchReview: View {
                             Task {
                                 if await model.applyStockLotReview(review, scope: currentScope, confirmed: effectsConfirmed) { dismiss() }
                             }
-                        }.disabled(!effectsConfirmed || !model.isCurrentStockLotReview(review, scope: currentScope))
-                            .accessibilityIdentifier("stockReview.apply")
+                        }
+                        .buttonStyle(PrimaryAction())
+                        .disabled(!effectsConfirmed || !model.isCurrentStockLotReview(review, scope: currentScope))
+                        .accessibilityIdentifier("stockReview.apply")
                         Button(pTr("Cancel batch preview"), role: .cancel) { cancelPreview() }
+                            .frame(minHeight: 44)
                             .disabled(model.saving).accessibilityIdentifier("stockReview.cancel")
                     }
                 }
@@ -363,13 +380,18 @@ struct PickupStockMealEffectRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(effect.need.name).font(.headline)
-            if effect.need.priority == .protected { Text(pTr("set aside first")) }
+            if effect.need.priority == .protected { Text(pTr("set aside first")).font(.subheadline.weight(.semibold)) }
             Text("\(pTr("Required")): \(pQuantity(effect.need.amount))")
-            Text("\(pTr("Before this change")): \(coverage(effect.before))")
-            Text("\(pTr("After this change")): \(coverage(effect.after))")
+            Text("\(pTr("Before this change")): \(coverage(effect.before))").foregroundStyle(Theme.secondary)
+            Text("\(pTr("After this change")): \(coverage(effect.after))").font(.headline)
+            Divider()
             Text("\(pTr("Allocation change")): \(delta(effect.before?.allocated, effect.after?.allocated, unit: effect.after?.unit ?? effect.need.amount.unit))")
             Text("\(pTr("Shortfall change")): \(delta(effect.before?.shortfall, effect.after?.shortfall, unit: effect.after?.unit ?? effect.need.amount.unit))")
-        }.accessibilityElement(children: .combine)
+        }
+        .monospacedDigit()
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
     }
     private func coverage(_ value: StockDemandCoverage?) -> String {
         let allocated = value.flatMap { value in value.allocated.map { pQuantity($0, unit: value.unit) } } ?? pTr("Unresolved")
@@ -390,15 +412,24 @@ struct PickupStockEntryView: View {
     @FocusState private var field: PickupNewStockSection.Field?
 
     var body: some View {
-        WorkingForm {
-            PickupSaveStatus(model: model)
-            if canShowStock {
-                if model.journey?.closedAt == nil {
-                    PickupNewStockSection(model: model, ingredientID: ingredientID, field: $field).id(model.selectedID)
+        ScrollViewReader { scroll in
+            WorkingForm {
+                PickupSaveStatus(model: model)
+                if canShowStock {
+                    if model.journey?.closedAt == nil {
+                        PickupNewStockSection(model: model, ingredientID: ingredientID, field: $field).id(model.selectedID)
+                    }
+                    if let journey = model.journey {
+                        PickupSavedStockSection(model: model, journey: journey, onlyFoodID: ingredientID)
+                    }
                 }
-                if let journey = model.journey {
-                    PickupSavedStockSection(model: model, journey: journey, onlyFoodID: ingredientID)
-                }
+            }
+            // A failed save locks the draft. Show the reason and the recovery
+            // actions together, even when the shopper submitted from the bottom.
+            .onChange(of: model.hasPendingSave && !model.saving && model.error != nil) { _, failed in
+                guard failed else { return }
+                field = nil
+                scroll.scrollTo(PickupSaveStatus.errorAnchor, anchor: .top)
             }
         }.navigationTitle(title)
             .scrollDismissesKeyboard(.interactively)
@@ -446,18 +477,15 @@ struct PickupNewStockSection: View {
                let match = model.journey?.reviewedStockMatches.first(where: { $0.id == ingredientID }) {
                 LabeledContent(pTr("Reviewed matching food need"), value: match.name)
             } else {
-                Picker(pTr("Reviewed matching food need"), selection: $stockFoodID) {
-                    Text(pTr("Keep unassigned until a meal is reviewed")).tag(UUID?.none)
-                    ForEach(model.journey?.reviewedStockMatches ?? []) { Text($0.name).tag(Optional($0.id)) }
-                }
+                PickupStockMatchChoice(selection: $stockFoodID, matches: model.journey?.reviewedStockMatches ?? [])
             }
-            VStack(alignment: .leading, spacing: 6) {
-                Text(pTr("Actual food or freezer batch"))
-                TextField(pTr("Actual food or freezer batch"), text: $stockName).focused(field, equals: .stockName)
+            WorkingField(pTr("Actual food or freezer batch"), onTitleTap: { field.wrappedValue = .stockName }) {
+                TextField("", text: $stockName).textFieldStyle(WorkingInputStyle())
+                    .focused(field, equals: .stockName).submitLabel(.next)
+                    .onSubmit { field.wrappedValue = .stockAmount }
             }
-            VStack(alignment: .leading, spacing: 6) {
-                Text(pTr("Confirmed usable amount"))
-                TextField(pTr("Confirmed usable amount"), text: $stockAmount)
+            WorkingField(pTr("Confirmed usable amount"), onTitleTap: { field.wrappedValue = .stockAmount }) {
+                TextField("", text: $stockAmount).textFieldStyle(WorkingInputStyle())
                     .keyboardType(.numbersAndPunctuation).focused(field, equals: .stockAmount)
             }
             Picker(pTr("Unit"), selection: $stockUnit) { ForEach(UnitOfMeasure.allCases, id: \.self) { Text(pTr($0.rawValue)).tag($0) } }
@@ -468,8 +496,10 @@ struct PickupNewStockSection: View {
             DatePicker(pTr("Batch observed at"), selection: $stockObservedAt, in: ...Date())
             Toggle(pTr("Use this batch first"), isOn: $useFirst)
             Toggle(pTr("I reviewed identity, exclusions and usable quantity"), isOn: $stockConfirmed)
-            Button(pTr("Confirm this separate stock lot")) { addStock() }.disabled(!stockConfirmed)
+            Button(pTr("Confirm this separate stock lot")) { addStock() }
+                .frame(minHeight: 44).disabled(!stockConfirmed)
             Text(pTr("Only confirmed matching food enters allocation. Do not enter the same batch twice."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
         }
             .disabled(model.saving || model.hasPendingSave)
             .onChange(of: savedDraft) { _, saved in
@@ -562,15 +592,14 @@ private struct PickupCanonicalAddSection: View {
                 Text(pantryText("Unlock the authorized private workspace to view pantry food."))
             } else {
                 if ingredientID == nil, model.pantryReadIsCurrent {
-                    Picker(pTr("Reviewed matching food need"), selection: $selectedFoodID) {
-                        Text(pTr("Keep unassigned until a meal is reviewed")).tag(UUID?.none)
-                        ForEach(model.journey?.reviewedStockMatches ?? []) { Text($0.name).tag(Optional($0.id)) }
-                    }
+                    PickupStockMatchChoice(selection: $selectedFoodID, matches: model.journey?.reviewedStockMatches ?? [])
                 }
                 NavigationLink {
                     PickupPantryAddDestination(model: model, ingredientID: ingredientID ?? selectedFoodID)
-                } label: { Text(pantryText("Add food")).frame(minHeight: 44) }
+                } label: { ShopActionLabel(pantryText("Add food"), systemImage: "plus") }
+                .accessibilityLabel(pantryText("Add food"))
                 Text(pTr("Only confirmed matching food enters allocation. Do not enter the same batch twice."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
             }
         }
         .privacySensitive()

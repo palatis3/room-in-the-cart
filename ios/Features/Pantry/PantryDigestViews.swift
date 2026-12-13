@@ -190,6 +190,7 @@ extension PantryDigestAccess {
 
 struct PantryDigestList: View {
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scene
     @Environment(\.pantryDigestPermissionPrompt) private var notificationPrompt
     @ObservedObject var model: PantryModel
@@ -271,38 +272,68 @@ struct PantryDigestList: View {
                 batchDinnerLink(.init(lot: lot, rule: rule), distinguishesBatch: false, identifier: "pantry.digest.selectedBatchMeals")
             }
         }
-        Section(pantryText("Foods to check")) {
+        Section {
             let filtered = lots.filter(filter.includes)
             if !doc.rules.contains(where: { rule in filtered.contains { $0.id == rule.lotID } }) {
-                Text(pantryText("Choose a batch in My Pantry and set a check date."))
+                HStack(spacing: 12) {
+                    if !typeSize.isAccessibilitySize { PantryPear(pose: .dates, size: 72) }
+                    Text(pantryText("Choose a batch in My Pantry and set a check date."))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .pantryPaper()
             }
             ForEach(doc.rules.sorted { $0.day.iso8601 < $1.day.iso8601 }, id: \.lotID) { rule in
                 if let lot = filtered.first(where: { $0.id == rule.lotID }) {
                     NavigationLink { PantryDigestDayEditor(model: model, access: access, lot: lot, offersMealIdeas: true) } label: {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(verbatim: lot.name).font(.body.weight(.medium))
-                            if let today, rule.day.hasSameCivilDate(as: today) {
-                                Text(pantryText("Check today"))
-                                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
-                            }
-                            Text(verbatim: [pantryPlacePath(lot.location, lot.namedPlace), PantryDigestDocument.HomeCheck(lot: lot, rule: rule).caption]
-                                .joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.secondary)
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityElement(children: .combine)
+                        checkRow(.init(lot: lot, rule: rule))
                     }
                     .accessibilityIdentifier("pantry.digest.day.\(lot.id)")
                 }
             }
+        } header: {
+            Text(pantryText("Foods to check")).marketJournalTitle(.title3)
         }
-        Section(pantryText("Daily notification")) {
+        Section {
             notificationSettings(doc)
+        } header: {
+            Text(pantryText("Daily notification")).marketJournalTitle(.title3)
         }.disabled(busy)
         AdultHomeSummaryPreference(kind: .useSoon, access: access)
         Section {
-            NavigationLink(tonightText("Tonight")) { TonightEntry() }
-                .accessibilityIdentifier("pantry.digest.tonight")
+            NavigationLink { TonightEntry() } label: {
+                Label(tonightText("Tonight"), systemImage: "fork.knife")
+            }
+            .accessibilityIdentifier("pantry.digest.tonight")
         }
+    }
+
+    private func checkRow(_ check: PantryDigestDocument.HomeCheck) -> some View {
+        let day = check.rule.day
+        let isToday = today.map { day.hasSameCivilDate(as: $0) } == true
+        return HStack(alignment: .top, spacing: 12) {
+            if !typeSize.isAccessibilitySize, let date = day.date, let zone = TimeZone(identifier: day.timeZoneIdentifier) {
+                let format = Date.FormatStyle(locale: locale, timeZone: zone)
+                VStack(spacing: 0) {
+                    Text(verbatim: date.formatted(format.month(.abbreviated))).font(.caption.weight(.semibold))
+                    Text(verbatim: date.formatted(format.day())).font(.title2.weight(.bold)).monospacedDigit()
+                }
+                .fixedSize().padding(.horizontal, 5).frame(minWidth: 46, minHeight: 52)
+                .foregroundStyle(isToday ? Theme.onAction : Theme.onSelection)
+                .background(isToday ? Theme.action : Theme.selection, in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: check.lot.name).font(.headline)
+                if isToday {
+                    Text(pantryText("Check today")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                }
+                Text(verbatim: check.location).font(.subheadline)
+                Text(verbatim: check.caption).font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
     }
 
     private func batchDinnerLink(_ check: PantryDigestDocument.HomeCheck, distinguishesBatch: Bool, identifier: String) -> some View {
@@ -318,14 +349,21 @@ struct PantryDigestList: View {
                 Text(pantryText("This food is unavailable. Return to My Pantry and refresh."))
             }
         } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(pantryFormat("Find dinners with %@", check.lot.name)).marketJournalTitle(.headline)
-                Text(verbatim: pantryCount(check.lot.count, estimate: check.lot.countWording) + " · " + check.location)
-                    .font(.subheadline)
-                Text(verbatim: check.caption).font(.subheadline).foregroundStyle(Theme.secondary)
-                if distinguishesBatch { Text(verbatim: check.lot.packageBatchLabel).font(.caption) }
+            HStack(alignment: .top, spacing: 10) {
+                if !typeSize.isAccessibilitySize {
+                    PantrySectionIcon("fork.knife")
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(pantryFormat("Find dinners with %@", check.lot.name))
+                        .font(Theme.editorialFont(.title3)).foregroundStyle(Theme.action)
+                    Text(verbatim: pantryBatchCount(check.lot.count, estimate: check.lot.countWording) + " · " + check.location)
+                        .font(.subheadline.weight(.medium)).monospacedDigit()
+                    Text(verbatim: check.caption).font(.subheadline).foregroundStyle(Theme.secondary)
+                    if distinguishesBatch { Text(verbatim: check.lot.packageBatchLabel).font(.caption) }
+                }
             }
             .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
         }
         .accessibilityFocused($focusedBatch, equals: check.lot.id)
@@ -334,11 +372,15 @@ struct PantryDigestList: View {
 
     @ViewBuilder private func notificationSettings(_ doc: PantryDigestDocument) -> some View {
         if doc.enabled {
-            Button(pantryText("Turn off daily notifications")) { update(enabled: false) }
-                .accessibilityIdentifier("pantry.digest.disable")
+            Button { update(enabled: false) } label: {
+                Label(pantryText("Turn off daily notifications"), systemImage: "bell.slash")
+            }
+            .accessibilityIdentifier("pantry.digest.disable")
         } else {
-            Button(pantryText("Turn on daily notifications")) { update(enabled: true) }
-                .accessibilityIdentifier("pantry.digest.enable")
+            Button { update(enabled: true) } label: {
+                Label(pantryText("Turn on daily notifications"), systemImage: "bell")
+            }
+            .accessibilityIdentifier("pantry.digest.enable")
         }
         if let message {
             Text(message).accessibilityIdentifier("pantry.digest.status")
@@ -407,13 +449,11 @@ struct PantryCheckDayLink: View {
         NavigationLink {
             PantryDigestDayEditor(model: model, access: access, lot: lot)
         } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(pantryText("My check day"))
-                if access.authorized(), let rule = try? store.document(access.scope).rules.first(where: { $0.lotID == lot.id }) {
-                    Text(dinnerDay(rule.day)).font(.subheadline).foregroundStyle(Theme.secondary)
-                } else {
-                    Text(pantryText("Choose when to check this food.")).font(.subheadline).foregroundStyle(Theme.secondary)
-                }
+            if access.authorized(), let rule = try? store.document(access.scope).rules.first(where: { $0.lotID == lot.id }) {
+                PantryRouteLabel(pantryText(rule.source == .foodKeeper ? "Storage guide estimate" : "My check day"),
+                                 detail: dinnerDay(rule.day), systemImage: "calendar")
+            } else {
+                PantryRouteLabel(pantryText("My check day"), detail: pantryText("Choose when to check this food."), systemImage: "calendar")
             }
         }.accessibilityIdentifier("pantry.digest.checkDate")
     }
@@ -425,6 +465,7 @@ struct PantryDigestDayEditor: View {
     let lot: InventoryLot
     var offersMealIdeas = false
     @Environment(\.scenePhase) private var scene
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.openURL) private var openURL
     @State private var alertStatus: PantryDailyAlertStatus?
     @State private var recheck = UUID()
@@ -438,17 +479,33 @@ struct PantryDigestDayEditor: View {
         WorkingForm {
             if access.authorized(), model.snapshot?.state.workspaceID == access.scope.origin,
                model.snapshot?.lots.first(where: { $0.id == lot.id }) == lot {
-                PantryBatchHeading(lot: lot)
-                DatePicker(pantryText("Check this food on"), selection: $date, displayedComponents: .date)
-                    .environment(\.timeZone, zone)
-                Text(verbatim: zone.identifier).font(.subheadline).foregroundStyle(Theme.secondary)
-                Text(pantryText("Choose a day to check the batch. A check date does not indicate food safety."))
-                    .font(.subheadline).foregroundStyle(Theme.secondary)
-                Button(pantryText("Save check date")) { save(remove: false) }
-                    .buttonStyle(PrimaryAction())
-                    .accessibilityIdentifier("pantry.digest.saveDate")
-                if let message { Text(message).accessibilityIdentifier("pantry.digest.dateStatus") }
-                if (try? store.document(access.scope).rules.contains { $0.lotID == lot.id }) == true {
+                let savedRule = try? store.document(access.scope).rules.first { $0.lotID == lot.id }
+                Section {
+                    PantryBatchHeading(lot: lot)
+                    if let savedRule, savedRule.source == .foodKeeper {
+                        let check = PantryDigestDocument.HomeCheck(lot: lot, rule: savedRule)
+                        LabeledContent(check.sourceTitle, value: check.dateLabel)
+                    }
+                    DatePicker(pantryText("Check this food on"), selection: $date, displayedComponents: .date)
+                        .environment(\.timeZone, zone)
+                        .onChange(of: date) { _, _ in message = nil }
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label(zone.identifier, systemImage: "globe").font(.footnote.weight(.medium))
+                            Text(pantryText("Choose a day to check the batch. A check date does not indicate food safety."))
+                                .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                        }
+                        if !typeSize.isAccessibilitySize { PantryPear(pose: .dates, size: 76) }
+                    }
+                    .pantryPaper()
+                    Button(pantryText("Save check date")) { save(remove: false) }
+                        .buttonStyle(PrimaryAction())
+                        .accessibilityIdentifier("pantry.digest.saveDate")
+                    if let message {
+                        Text(message).font(.body.weight(.medium)).accessibilityIdentifier("pantry.digest.dateStatus")
+                    }
+                }
+                if savedRule != nil {
                     dailyAlert
 
                     Button(pantryText("Remove check date"), role: .destructive) { save(remove: true) }
