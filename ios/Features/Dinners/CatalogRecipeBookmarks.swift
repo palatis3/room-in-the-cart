@@ -26,6 +26,11 @@ private struct BookmarkScope: Equatable {
               let adult = CapturePrivateIdentity.current(access: access, household: household) else { return nil }
         return BookmarkScope(adult: adult, workspace: workspace, generation: access.generation)
     }
+
+    func bookmarks(for origin: BookmarkScope) -> [CatalogRecipeBookmark] {
+        guard scope == origin else { return [] }
+        return ledger.workspace.catalogRecipeBookmarks.filter { $0.owner == origin.adult.mealFeedbackOwner }
+    }
 }
 
 struct CatalogRecipeBookmarkButton: View {
@@ -55,15 +60,21 @@ struct CatalogRecipeBookmarkButton: View {
                             if typeSize.isAccessibilitySize {
                                 Text(verbatim: action)
                             } else {
-                                Label(action, systemImage: saved ? "bookmark.fill" : "bookmark")
+                                HStack(spacing: 7) {
+                                    Image(systemName: saved ? "bookmark.fill" : removed == reference ? "arrow.uturn.backward" : "bookmark")
+                                        .accessibilityHidden(true)
+                                    Text(verbatim: action)
+                                }
                             }
                         }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
                         .lineLimit(nil).multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
                     }.buttonStyle(.borderless)
                         .accessibilityAddTraits(saved ? [.isSelected] : [])
+                        .accessibilityValue(Text(verbatim: recipe.title))
                         .accessibilityHint(saved ? bookmarkText("Remove this idea from Bookmarked ideas.") : bookmarkText("Keep the original recipe privately without planning a dinner or using your Free recipe slot."))
                         .accessibilityIdentifier("dinner.bookmark." + recipe.id.uuidString)
                         .disabled(saving || access.ledger.saving || access.ledger.hasPendingSave)
@@ -77,6 +88,7 @@ struct CatalogRecipeBookmarkButton: View {
                         }
                     if let notice {
                         Text(verbatim: notice).font(.footnote).foregroundStyle(Theme.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     if notice != nil && access.ledger.hasPendingSave {
                         LedgerSaveStatus(model: access.ledger, showsLastSave: false)
@@ -109,13 +121,24 @@ struct CatalogRecipeBookmarkButton: View {
 
 struct SavedCatalogRecipesLink: View {
     private var access = BookmarkAccess()
+
+    private func detail(_ count: Int) -> String {
+        switch count {
+        case 0: bookmarkText("Keep dinner ideas here for later.")
+        case 1: bookmarkText("1 dinner idea saved privately")
+        default: String(format: bookmarkText("%lld dinner ideas saved privately"), locale: .current, Int64(count))
+        }
+    }
+
     var body: some View {
         if let origin = access.scope {
+            let count = access.ledger.saving || access.ledger.hasPendingSave ? 0 : access.bookmarks(for: origin).count
             NavigationLink {
                 SavedCatalogRecipesView(origin: origin)
             } label: {
-                WorkingRouteLabel(bookmarkText("Bookmarked ideas"), detail: bookmarkText("Original recipes kept privately, without using your Free recipe slot."), systemImage: "bookmark")
-            }.accessibilityIdentifier("dinner.savedRecipes")
+                WorkingRouteLabel(bookmarkText("Bookmarked ideas"), detail: detail(count),
+                                  systemImage: count > 0 ? "bookmark.fill" : "bookmark")
+            }.privacySensitive().accessibilityIdentifier("dinner.savedRecipes")
         }
     }
 }
@@ -125,33 +148,54 @@ private struct SavedCatalogRecipesView: View {
     private var access = BookmarkAccess()
     @State private var removeUnavailable: CatalogRecipeBookmark?
     @State private var opened: CatalogRecipeBookmark?
+    @State private var query = ""
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(origin: BookmarkScope) { self.origin = origin }
 
     var body: some View {
         Group {
             if access.scope == origin {
-                let rows = access.ledger.workspace.catalogRecipeBookmarks.filter { $0.owner == origin.adult.mealFeedbackOwner }
+                let rows = access.bookmarks(for: origin)
+                let visible = rows.filter { reference in
+                    query.isEmpty || reference.recipe(in: DinnerPatternCatalog.readableEditions, workspace: access.ledger.workspace)?
+                        .matchesRecipeSearch(query) == true
+                }
                 JournalList {
                     if rows.isEmpty {
                         Section {
-                            Text(bookmarkText("Bookmark an idea to keep the original ingredients and steps here."))
-                                .marketJournalTitle(.title2)
-                            NavigationLink(bookmarkText("Browse dinner ideas")) { TonightEntry(pantryDiscovery: true) }
+                            DinnerBanner(bookmarkText("Your recipe shelf"),
+                                         detail: bookmarkText("Bookmark an idea to keep the original ingredients and steps here."), pose: .book)
+                                .listRowInsets(EdgeInsets())
                         }
                     } else {
-                        Section(bookmarkText("Saved privately")) {
-                            ForEach(rows.reversed(), id: \.self) { reference in
+                        if rows.count > 1 || !query.isEmpty {
+                            Section {
+                                PrivateRecipeSearchField(query: $query, identifier: "dinner.bookmarkSearch")
+                                    .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 8))
+                            }
+                        }
+                        Section {
+                            if visible.isEmpty {
+                                Text(tonightText("No matching recipes")).foregroundStyle(Theme.secondary)
+                                Button(pantryMealText("Clear search")) { query = "" }
+                            }
+                            ForEach(visible.reversed(), id: \.self) { reference in
                                 if let recipe = reference.recipe(in: DinnerPatternCatalog.readableEditions, workspace: access.ledger.workspace) {
                                     Button { opened = reference } label: {
-                                        HStack {
-                                            VStack(alignment: .leading, spacing: 4) {
-                                                Text(verbatim: recipe.title).font(.headline)
-                                                Text(dinnerFormat("Servings: %@", amountText(recipe.servings))).font(.subheadline)
+                                        HStack(spacing: 12) {
+                                            if !typeSize.isAccessibilitySize, pantryMealHasPhoto(recipe, bundled: true) {
+                                                MealPhoto(height: 72).frame(width: 72)
                                             }
-                                            Spacer()
-                                            Image(systemName: "chevron.right").foregroundStyle(Theme.secondary).accessibilityHidden(true)
-                                        }.frame(minHeight: 44).contentShape(Rectangle())
+                                            VStack(alignment: .leading, spacing: 6) {
+                                                Text(verbatim: recipe.title).font(Theme.editorialFont(.title3))
+                                                    .fixedSize(horizontal: false, vertical: true)
+                                                MealFacts(recipe: recipe)
+                                            }.frame(maxWidth: .infinity, alignment: .leading)
+                                            Image(systemName: "chevron.forward").font(.footnote.bold())
+                                                .foregroundStyle(Theme.action).accessibilityHidden(true)
+                                        }.multilineTextAlignment(.leading).padding(.vertical, 5)
+                                            .frame(minHeight: 44).contentShape(Rectangle())
                                     }.buttonStyle(.plain).accessibilityIdentifier("dinner.savedRecipe." + recipe.id.uuidString)
                                 } else {
                                     VStack(alignment: .leading) {
@@ -161,16 +205,23 @@ private struct SavedCatalogRecipesView: View {
                                     }
                                 }
                             }
+                        } header: {
+                            DinnerSectionTitle(bookmarkText("Saved privately"), symbol: "bookmark.fill")
                         }
                     }
                     Section {
+                        NavigationLink { TonightEntry(pantryDiscovery: true) } label: {
+                            WorkingRouteLabel(bookmarkText("Browse dinner ideas"), systemImage: "fork.knife")
+                        }
+                    } footer: {
                         Text(bookmarkText("A bookmark leaves your Free recipe, dinner dates and shopping list unchanged."))
-                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     if access.ledger.hasPendingSave || access.ledger.error != nil {
                         LedgerSaveStatus(model: access.ledger, showsLastSave: false)
                     }
                 }
+                    .scrollDismissesKeyboard(.interactively)
                     .confirmationDialog(bookmarkText("Remove this bookmark?"), isPresented: Binding(
                         get: { removeUnavailable != nil }, set: { if !$0 { removeUnavailable = nil } }
                     ), titleVisibility: .visible, presenting: removeUnavailable) { reference in
@@ -186,6 +237,7 @@ private struct SavedCatalogRecipesView: View {
                     }
             } else { Text(bookmarkText("Reopen Bookmarked ideas in your private workspace.")) }
         }.navigationTitle(bookmarkText("Bookmarked ideas")).privacySensitive()
+            .onChange(of: access.scope) { _, _ in query = "" }
             .navigationDestination(item: $opened) { reference in
                 SavedCatalogRecipeDestination(origin: origin, reference: reference)
             }
@@ -217,54 +269,86 @@ struct SavedCatalogRecipeDetail: View {
     let checkPantry: () -> Void
     @EnvironmentObject private var ledger: LedgerModel
     @State private var planning = false
+    @State private var checkedSteps = Set<Int>()
+    @AccessibilityFocusState private var focusedStep: Int?
+    @AccessibilityFocusState private var titleFocused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var heightClass
+
+    private var pinPlan: Bool { !typeSize.isAccessibilitySize && heightClass != .compact }
+    private var plan: some View {
+        Button(dinnerText("Plan this dinner")) { planning = true }
+            .buttonStyle(PrimaryAction()).accessibilityIdentifier("dinner.bookmark.plan")
+    }
 
     var body: some View {
+        ScrollViewReader { scroll in
+            recipeContent(scroll)
+        }
+    }
+
+    private func recipeContent(_ scroll: ScrollViewProxy) -> some View {
         let preferences = MealEligibilityPolicy.evaluate(profile: ledger.workspace.dinnerPlanning.privateMealPreferences, template: recipe)
-        JournalList {
+        let steps = recipe.recipeSteps ?? []
+        return JournalList(sectionSpacing: 14) {
             Section {
-                Text(verbatim: recipe.title).marketJournalTitle(.title).accessibilityAddTraits(.isHeader)
-                if pantryMealHasPhoto(recipe, bundled: currentEdition) {
-                    Image(decorative: "PantryRiceBowls").resizable().scaledToFill()
-                        .frame(maxWidth: .infinity).frame(height: 135).clipped().accessibilityHidden(true)
-                }
-                Text(dinnerFormat("Servings: %@", amountText(recipe.servings)))
-                CatalogRecipeBookmarkButton(recipe: recipe)
-            }
-            Section(pantryMealText("Ingredients")) {
-                ForEach(recipe.ingredients) { ingredient in
-                    LabeledContent(ingredient.name, value: ingredient.reviewedAmountLabel)
-                }
-                if !preferences.blocked.isEmpty {
-                    Text(dinnerText("Review ingredient and appliance details against your meal preferences."))
-                        .foregroundStyle(Theme.secondary)
-                } else {
-                    PantryMealStatusView(idea: idea)
-                }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(verbatim: recipe.title).marketJournalTitle(.title).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityFocused($titleFocused)
+                    MealFacts(recipe: recipe)
+                    if pantryMealHasPhoto(recipe, bundled: currentEdition) {
+                        MealPhoto(height: 132)
+                    }
+                    if !preferences.blocked.isEmpty {
+                        Text(dinnerText("Review ingredient and appliance details against your meal preferences."))
+                            .foregroundStyle(Theme.secondary)
+                    } else {
+                        PantryMealStatusView(idea: idea)
+                    }
+                    MealReadingActions(recipe: recipe, showsBookmark: true, hasSteps: !steps.isEmpty,
+                                       scroll: scroll, identifier: "dinner.bookmark.viewMethod") { focusedStep = 0 }
+                }.id(MealReadingAnchor.summary)
                 if idea != nil {
                     Button(bookmarkText("Review pantry amounts"), action: checkPantry)
                         .frame(minHeight: 44)
                 }
             }
-            Section(pantryMealText("Method")) {
-                ForEach(Array((recipe.recipeSteps ?? []).enumerated()), id: \.offset) { index, step in
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("\(index + 1)").bold()
-                        Text(verbatim: step.instruction)
-                    }.accessibilityElement(children: .combine)
+            Section {
+                ForEach(recipe.ingredients) { ingredient in
+                    MealIngredientLine(ingredient: ingredient)
+                }
+            } header: {
+                DinnerSectionTitle(pantryMealText("Ingredients"), symbol: "list.bullet")
+            }
+            Section {
+                ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                    MealInstructionRow(index: index, instruction: step.instruction, checked: $checkedSteps)
+                        .id(MealReadingAnchor.step(index))
+                        .accessibilityFocused($focusedStep, equals: index)
                         .accessibilityIdentifier("dinner.bookmark.step." + String(index))
                 }
+                if !steps.isEmpty {
+                    MealReturnToRecipe(scroll: scroll, complete: checkedSteps.count == steps.count) { titleFocused = true }
+                }
+            } header: {
+                MealMethodHeading(total: steps.count, checked: checkedSteps.count)
             }
             Section {
                 if currentEdition && !preferences.eligible {
                     NavigationLink(tonightText("Private meal preferences")) { PrivateMealPreferencesEntry(ledger: ledger) }
                 } else if currentEdition {
-                    Button(dinnerText("Plan this dinner")) { planning = true }
-                        .buttonStyle(PrimaryAction()).accessibilityIdentifier("dinner.bookmark.plan")
+                    if !pinPlan { plan }
                 } else {
                     Text(bookmarkText("You can read this edition. Open the latest version in What can I make? to plan it."))
                 }
             }
         }.navigationTitle(bookmarkText("Bookmarked ideas"))
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if pinPlan && currentEdition && preferences.eligible {
+                    plan.padding(.horizontal).padding(.vertical, 8).background(.bar)
+                }
+            }
+            .onChange(of: recipe) { _, _ in checkedSteps = [] }
             .sheet(isPresented: $planning) { NavigationStack { SavedDinnerHandoffView(recipe: recipe, isCatalog: true) } }
     }
 }

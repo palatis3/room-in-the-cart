@@ -1,6 +1,74 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Keep dinner ideas here for later.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep dinner ideas here for later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda aquí ideas para cenar otro día."
+          }
+        }
+      }
+    },
+    "1 dinner idea saved privately": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 dinner idea saved privately"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 idea para cenar guardada en privado"
+          }
+        }
+      }
+    },
+    "%lld dinner ideas saved privately": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld dinner ideas saved privately"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ideas para cenar guardadas en privado"
+          }
+        }
+      }
+    },
+    "Your recipe shelf": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your recipe shelf"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu recetario"
+          }
+        }
+      }
+    },
     "A bookmark leaves your Free recipe, dinner dates and shopping list unchanged.": {
       "extractionState": "manual",
       "localizations": {

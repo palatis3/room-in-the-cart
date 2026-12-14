@@ -15,7 +15,7 @@ struct DinnerCookingPage: Equatable, Encodable {
         var label: String {
             var parts = [name]
             if checkedWithoutAmount == true { parts.append(tonightText("Checked by hand · unmeasured")) }
-            else if amount != nil || group != nil { parts.append(dinnerQuantity(amount)) }
+            else if amount != nil || group != nil { parts.append(dinnerQuantity(amount, named: name)) }
             if let group { parts.append(group) }
             if protected { parts.append(ledgerText("Protected")) }
             return parts.joined(separator: " · ")

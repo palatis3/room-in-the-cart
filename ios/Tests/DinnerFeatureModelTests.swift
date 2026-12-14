@@ -20,6 +20,38 @@ import CoreDomain
     }
 }
 @MainActor final class DinnerFeatureModelTests: XCTestCase {
+    func testDinnerStepBodyOnlyRemovesMatchingNumberedPrefixes() {
+        XCTAssertEqual(dinnerStepBody("1. Toast the bread.", number: 1), "Toast the bread.")
+        XCTAssertEqual(dinnerStepBody("2)  Añade el tomate.", number: 2), "Añade el tomate.")
+        for step in ["1.5 cups of rice", "1 cup of rice", "2. Toast the bread.", "1. ", "1)"] {
+            XCTAssertEqual(dinnerStepBody(step, number: 1), step)
+        }
+    }
+
+    func testBatchCookingInstructionsUseOnlyUncoveredDinnerAndPromisedLunchPortions() {
+        func action(day: Int = 1, diners: Int, lunches: Int = 0, covered: Int? = 0) -> BatchCookingDayAction {
+            BatchCookingDayAction(day: day, offsets: [0, 3], diners: diners, lunches: lunches, covered: covered)
+        }
+        XCTAssertEqual(action(diners: 0), .none)
+        XCTAssertEqual(action(diners: 2, covered: 2), .none)
+        XCTAssertEqual(action(diners: 2, covered: 1), .reheat(0))
+        XCTAssertEqual(action(diners: 2, lunches: 1, covered: 2), .reheat(0))
+        XCTAssertEqual(action(day: 4, diners: 0, lunches: 1), .reheat(1))
+        XCTAssertEqual(action(day: 0, diners: 0), .cook(0))
+        XCTAssertEqual(action(day: 3, diners: 2, covered: 2), .cook(1))
+        XCTAssertEqual(action(diners: 2, covered: nil), .none)
+    }
+
+    func testBatchCookingOnlyWarnsBeforeFirstSessionWhenPortionsAreNeeded() {
+        func action(diners: Int, lunches: Int = 0, covered: Int = 0) -> BatchCookingDayAction {
+            BatchCookingDayAction(day: 0, offsets: [1, 3], diners: diners, lunches: lunches, covered: covered)
+        }
+        XCTAssertEqual(action(diners: 0), .none)
+        XCTAssertEqual(action(diners: 2, covered: 2), .none)
+        XCTAssertEqual(action(diners: 2, covered: 1), .noSession)
+        XCTAssertEqual(action(diners: 2, lunches: 1, covered: 2), .noSession)
+    }
+
     func testDinnerShoppingCheckKeepsTheRecipeWhenAGroceryIsInTrash() throws {
         let amount = Quantity(amount: try Rational(1), unit: .count, originalLiteral: "1")
         let recipe = MealTemplate(title: "Tacos", ingredients: [

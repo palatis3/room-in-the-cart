@@ -128,7 +128,7 @@ struct DinnerTemplateDraft: Equatable {
         if validate { try value.validate() }; return value
     }
 }
-struct DinnerBindingDraft: Identifiable {
+struct DinnerBindingDraft: Identifiable, Equatable {
     let id: UUID; let contributionID: UUID; let groupID: UUID; let product: String; let group: ServingGroup
     var amount: String; var unit: UnitOfMeasure
     private let original: DinnerPortionBinding?

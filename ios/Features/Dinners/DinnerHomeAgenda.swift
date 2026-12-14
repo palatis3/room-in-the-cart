@@ -122,13 +122,14 @@ struct DinnerHomeTonight: View {
                     manualButton(origin, primary: night.meals.isEmpty && night.cooked.isEmpty && !night.away && !night.hasOtherPlans)
                 }
                 .multilineTextAlignment(.leading)
+                .dinnerPaper(night.meals.isEmpty && night.cooked.isEmpty ? DinnerTint.honey : DinnerTint.sage)
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(currentDinnerText("Current dinners could not be verified. Reopen the same pickup and review its saved changes."))
                     if let origin = model.chosenMealsOrigin {
                         manualButton(origin, primary: false)
                     }
-                }
+                }.padding(16)
             }
         }
     }
@@ -168,7 +169,7 @@ struct DinnerHomeTonight: View {
     private var listName: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: "list.bullet").accessibilityHidden(true)
-            Text(verbatim: shop.title).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: dinnerListCaption(shop.title)).fixedSize(horizontal: false, vertical: true)
         }
         .font(.subheadline).foregroundStyle(Theme.secondary)
         .accessibilityElement(children: .combine)
@@ -262,7 +263,11 @@ struct DinnerUpcomingNights: View {
                             .weekday(.abbreviated)) ?? "").textCase(.uppercase)
                             .font(.caption2.bold()).foregroundStyle(Theme.secondary)
                         Text(night.day.day, format: .number).font(.title3.weight(.semibold))
-                    }.frame(minWidth: 32)
+                    }
+                    .frame(minWidth: 46, minHeight: 52)
+                    .padding(.horizontal, 3)
+                    .background(night.meals.isEmpty && night.cooked.isEmpty ? DinnerTint.lavender : DinnerTint.sage,
+                                in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 }
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
@@ -270,7 +275,7 @@ struct DinnerUpcomingNights: View {
                         Text(verbatim: detail).font(.subheadline).foregroundStyle(Theme.secondary)
                     }.fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 4)
-                    Image(systemName: "chevron.forward").foregroundStyle(Theme.action).accessibilityHidden(true)
+                    Image(systemName: canPlan && action == .add(night.day) ? "plus.circle" : "chevron.forward").foregroundStyle(Theme.action).accessibilityHidden(true)
                 }
             }.multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

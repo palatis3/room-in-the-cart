@@ -160,17 +160,22 @@ struct MembershipDinnerSampleView: View {
                 else { dinnerPicker.pickerStyle(.segmented) }
                 if let options = try? DinnerBasketSample.compare(currency: currency) {
                     let basket = soup ? options.soup : options.tacos
-                    VStack(alignment: .leading, spacing: 5) {
-                        resultLine(mtr("Known grocery subtotal"), value: moneyText(basket.result.checkout.total.lowerBound))
-                            .font(.title3.weight(.semibold)).monospacedDigit().accessibilityIdentifier("membership.sample.subtotal")
-                        resultLine(mtr("Beans"), value: mtr("Price missing"))
-                            .font(.subheadline).foregroundStyle(Theme.onSelection)
-                            .accessibilityIdentifier("membership.sample.unpriced")
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            resultLine(mtr("Known grocery subtotal"), value: moneyText(basket.result.checkout.total.lowerBound))
+                                .font(Theme.editorialFont(.title3)).monospacedDigit()
+                                .accessibilityIdentifier("membership.sample.subtotal")
+                            resultLine(mtr("Beans"), value: mtr("Price missing"))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                                .accessibilityIdentifier("membership.sample.unpriced")
+                        }
+                        if !typeSize.isAccessibilitySize {
+                            DinnerPear(.math, size: 56, acknowledgement: soup ? 1 : 0)
+                        }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(Theme.selection, in: RoundedRectangle(cornerRadius: 12))
-                    .foregroundStyle(Theme.onSelection)
+                    .foregroundStyle(Theme.ink)
+                    .dinnerPaper(DinnerTint.sage)
+                    .listRowInsets(EdgeInsets())
                     Text(soup ? mtr("Soup uses four tortillas and a carton of broth.") : mtr("Tacos use eight tortillas."))
                     LabeledContent(mtr("Tortilla packs of four"),
                         value: String(format: mtr("%lld × %@"), basket.tortillaPacks, moneyText(basket.tortillaPackPrice)))

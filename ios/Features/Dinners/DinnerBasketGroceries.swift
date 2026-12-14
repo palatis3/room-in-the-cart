@@ -51,6 +51,10 @@ struct DinnerBasketGroceryDraft: Identifiable {
     var observed = Date()
     var selectedOffer: PackOffer?
 
+    var hasMultipleNeeds: Bool { members.count + (existingLine == nil ? 0 : 1) > 1 }
+    private var split: Bool { !combine && hasMultipleNeeds }
+    var canEnterPack: Bool { !split || existingLine != nil }
+
     var reviewPriority: Int {
         if needsPriceReview { return 0 }
         if price.isEmpty || amount.isEmpty { return 1 }
@@ -121,8 +125,7 @@ struct DinnerBasketGroceryDraft: Identifiable {
     }
 
     func resolved(currency: Currency = .usd) throws -> [ThreeDinnerBasket.Food] {
-        let split = !combine && members.count + (existingLine == nil ? 0 : 1) > 1
-        if split && existingLine == nil {
+        if !canEnterPack {
             return members.map { .init(name: label.name, members: [$0.id]) }
         }
         let quantity = try DinnerEntry.quantity(amount, unit: unit)
@@ -136,10 +139,8 @@ struct DinnerBasketGroceryDraft: Identifiable {
             confirmedConversion: selectedOffer?.usableQuantity?.amount == quantity?.amount && selectedOffer?.usableQuantity?.unit == unit
                 ? selectedOffer?.confirmedConversion : nil) : nil
         var result: [ThreeDinnerBasket.Food] = []
-        if !split || existingLine != nil {
-            result.append(.init(id: id, name: label.name, existingLine: existingLine, existingQuantity: existingQuantity,
-                members: split ? [] : Set(members.map(\.id)), offer: offer, source: source, observedAt: observed))
-        }
+        result.append(.init(id: id, name: label.name, existingLine: existingLine, existingQuantity: existingQuantity,
+            members: split ? [] : Set(members.map(\.id)), offer: offer, source: source, observedAt: observed))
         if split {
             result += members.map { .init(name: label.name, members: [$0.id]) }
         }

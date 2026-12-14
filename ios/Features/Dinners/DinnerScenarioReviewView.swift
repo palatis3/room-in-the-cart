@@ -26,18 +26,19 @@ struct DinnerScenarioReviewView: View {
     var body: some View {
         JournalList {
             Section {
-                WorkingRecordHeading(dinnerText("Compare the cost of dinner"),
+                DinnerBanner(dinnerText("Compare the cost of dinner"),
                     detail: dinnerText(model.paid
                         ? "Check the current plan or compare alternatives. You’ll review any replacement separately before changing groceries."
                         : "The Free preview leaves your list alone. To add a dinner, choose a recipe or enter it by hand below."),
-                    systemImage: "chart.bar")
+                    pose: .math)
+                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 Button(dinnerText("Price the current dinner plan")) {
                     do {
                         currentCost = try model.cost(of: current, cap: cap)
                         pairing = nil; recovery = nil; suggestedPair = nil
                     }
                     catch { currentCost = nil; model.report(error) }
-                }.accessibilityIdentifier("dinnerCurrentCost")
+                }.buttonStyle(PrimaryAction(journal: true)).accessibilityIdentifier("dinnerCurrentCost")
                 Button(model.paid ? dinnerText("Compare dinner pairings") : dinnerText("Explore pairings without applying")) {
                     do { pairing = try model.pair(current: current, alternatives: alternatives, selected: selectedAcceptedDinnerIDs, cap: cap, isolated: !model.paid); recovery = nil }
                     catch { pairing = nil; suggestedPair = nil; model.report(error) }
@@ -48,7 +49,7 @@ struct DinnerScenarioReviewView: View {
                 Section { scenario(currentCost) }
             }
             if let pairing {
-                Section(dinnerText("Pairing review")) {
+                Section {
                     Text(pairingStatus(pairing.status)).font(.headline)
                     if !excludedByRules.isEmpty { Text(dinnerFormat("Excluded by the reviewed food rules: %@",excludedByRules.joined(separator: ", "))) }
                     if pairing.untestedCount > 0 { Text(dinnerFormat("Untested alternatives: %d", pairing.untestedCount)) }
@@ -57,6 +58,10 @@ struct DinnerScenarioReviewView: View {
                             MembershipEntryView(household: household, origin: .comparison)
                         }.accessibilityIdentifier("dinner.pairings.membership")
                     }
+                } header: {
+                    DinnerSectionTitle(dinnerText("Pairing review"), symbol: "arrow.left.arrow.right")
+                }
+                Section {
                     scenario(pairing.baseline)
                     if model.paid, model.localIdeaWorkspaceID != nil, let library,
                        pairing.alternatives.contains(where: { $0.feasible && $0.checkout.total.exact != nil }) {
@@ -65,8 +70,10 @@ struct DinnerScenarioReviewView: View {
                             return pickup.ready
                         }, makeSource: { try wordingPairings(library, pairing: pairing) })
                     }
-                    let ordered = pairing.alternatives.sorted { $0.scenarioID == suggestedPair && $1.scenarioID != suggestedPair }
-                    ForEach(ordered, id: \.scenarioID) { result in
+                }
+                let ordered = pairing.alternatives.sorted { $0.scenarioID == suggestedPair && $1.scenarioID != suggestedPair }
+                ForEach(ordered, id: \.scenarioID) { result in
+                    Section {
                         if result.scenarioID == suggestedPair { Text(mealExplanationText("Selected for local review")) }
                         scenario(result)
                         if let library, result.feasible, result.checkout.total.exact != nil, let shop = model.shop,
@@ -85,7 +92,8 @@ struct DinnerScenarioReviewView: View {
                                         }
                                     } catch { model.report(error) }
                                 }
-                                .accessibilityLabel(dinnerFormat("Preview %@ for %@",library.candidates.first(where: { $0.id == candidate.id })?.title ?? dinnerText("Candidate plan"),
+                                .buttonStyle(PrimaryAction(journal: true))
+                                .accessibilityLabel(dinnerFormat("Preview %@ for %@",library.candidateTitle(for: candidate.id) ?? dinnerText("Candidate plan"),
                                     candidate.commitments.commitments.first(where: { $0.id == library.target })?.name ?? dinnerText("Current plan")))
                                 .accessibilityIdentifier("dinnerReplacement-\(candidate.id)")
                             } else { Text(dinnerText("This comparison changes a serving group or a linked recipe. Review a manual edit to keep the other portions.")) }
@@ -94,7 +102,7 @@ struct DinnerScenarioReviewView: View {
                 }
             }
             if model.paid {
-                Section(dinnerText("Fallback options")) {
+                Section {
                     Text(dinnerText("Compare accepted backup dinners against the budget and available time. This check leaves the current dinner in place."))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                     Toggle(dinnerText("I accept an extra trip for a fallback"), isOn: $acceptsExtraTrip)
@@ -106,17 +114,23 @@ struct DinnerScenarioReviewView: View {
                             pairing = nil; suggestedPair = nil
                         } catch { recovery = nil; model.report(error) }
                     }
+                } header: {
+                    DinnerSectionTitle(dinnerText("Fallback options"), symbol: "clock.arrow.circlepath")
                 }
             }
             if let recovery, model.paid {
-                Section(dinnerText("Fallback review")) {
+                Section {
                     if recovery.needsExtraTripConfirmation { Text(dinnerText("The preferred fallback requires an extra trip. Review that choice explicitly.")) }
                     if recovery.unresolved { Text(dinnerText("A complete feasible fallback has not been confirmed.")) }
                     if recovery.alternatives.isEmpty {
                         Text(dinnerText("Every recipe in a backup plan must be accepted as a fallback. Check the recipes in your dinner library."))
                             .foregroundStyle(Theme.secondary)
                     }
-                    ForEach(recovery.alternatives, id: \.scenarioID) { scenario($0) }
+                } header: {
+                    DinnerSectionTitle(dinnerText("Fallback review"), symbol: "checklist")
+                }
+                ForEach(recovery.alternatives, id: \.scenarioID) { result in
+                    Section { scenario(result) }
                 }
             }
             Section {
@@ -127,6 +141,7 @@ struct DinnerScenarioReviewView: View {
             }
             DinnerFeedback(model: model)
         }.navigationTitle(dinnerText("Dinner scenarios")).dinnerAccess(model, budget: true, keepsOrigin: true)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if let closeDecision {
                     ToolbarItem(placement: .cancellationAction) {
@@ -170,10 +185,17 @@ struct DinnerScenarioReviewView: View {
     }
 
     private func scenario(_ result: DinnerScenarioResult) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 10) {
             let source = ([current] + alternatives).first { $0.id == result.scenarioID }
             Text(result.scenarioID == current.id ? dinnerText("Current plan") : dinnerText("Candidate plan"))
                 .marketJournalTitle(.title2)
+            if let source {
+                ForEach(source.acceptedDinnerIDs, id: \.self) { id in
+                    if let dinner = model.state.acceptedDinners.first(where: { $0.id == id }) {
+                        Text(verbatim: dinner.template.title).font(.headline)
+                    }
+                }
+            }
             if model.paid, let recovery, !recovery.unresolved,
                recovery.preferredScenarioIDs.contains(result.scenarioID) {
                 Label(dinnerText("Fewest packs to buy, then lowest checkout among the reviewed options that fit."),
@@ -184,69 +206,102 @@ struct DinnerScenarioReviewView: View {
                       systemImage: "fork.knife")
                     .font(.subheadline.weight(.medium)).foregroundStyle(Theme.action)
             }
+            checkout(result)
+            Text(result.foodCoverageComplete ? dinnerText("Reviewed food coverage is complete") : dinnerText("Food coverage is unresolved"))
+                .foregroundStyle(result.foodCoverageComplete ? Theme.secondary : Theme.warning)
+            Text(result.timingFeasible == true ? dinnerText("Reviewed preparation fits the available time") : dinnerText("Preparation timing is unresolved or does not fit"))
+                .foregroundStyle(result.timingFeasible == true ? Theme.secondary : Theme.warning)
+            if let source {
+                Text(dinnerFormat("Price evidence: %@ · %@", source.context.source,
+                    source.context.observedAt.formatted(date: .abbreviated, time: .shortened))).font(.subheadline)
+                    .foregroundStyle(Theme.secondary)
+                Divider()
+                Text(dinnerText("Ingredient value by serving")).marketJournalTitle(.headline)
+                Text(dinnerText("Ingredient values include food on hand at the reviewed pack prices. Each estimate is rounded to the nearest cent."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                ForEach(source.commitments.commitments) { c in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(c.name) · \(c.portions.description) \(c.protected ? dinnerText("Protected commitment") : dinnerText("Required portions"))")
+                            .font(.headline)
+                        let value = result.ingredientValues[c.id]
+                        Text(dinnerFormat("Ingredients used at reviewed pack prices: %@", dinnerMoney(value?.total)))
+                        Text(dinnerFormat("Ingredient value per serving: %@", dinnerMoney(value?.perServing)))
+                            .fontWeight(.semibold).foregroundStyle(Theme.action)
+                    }.font(.subheadline)
+                }
+                purchaseDetails(source, result: result)
+            }
+            ForEach(Array(result.preferenceResults.enumerated()), id: \.offset) { match in
+                MealPreferenceIssues(result: match.element)
+            }
+            ForEach(result.issues, id: \.self) { Text(dinnerIssue($0)).foregroundStyle(Theme.warning) }
+        }.monospacedDigit().padding(.vertical, 6).accessibilityElement(children: .combine)
+            .accessibilityIdentifier("dinnerCost-\(result.scenarioID)")
+    }
+
+    private func checkout(_ result: DinnerScenarioResult) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
             if let total = result.checkout.total.exact {
-                Text(dinnerFormat("Checkout: %@", dinnerMoney(total))).font(.headline)
+                Text(dinnerFormat("Checkout: %@", dinnerMoney(total))).font(.title3.weight(.semibold))
             } else if let upper = result.checkout.total.upperBound {
                 Text(dinnerFormat("Estimated checkout range: %@ to %@", dinnerMoney(result.checkout.total.lowerBound), dinnerMoney(upper))).font(.headline)
             } else {
                 Text(dinnerFormat("Incomplete checkout · at least %@", dinnerMoney(result.checkout.total.lowerBound))).font(.headline)
             }
-            Text(dinnerCap(result.checkout.cap))
-            Text(result.foodCoverageComplete ? dinnerText("Reviewed food coverage is complete") : dinnerText("Food coverage is unresolved"))
-            Text(result.timingFeasible == true ? dinnerText("Reviewed preparation fits the available time") : dinnerText("Preparation timing is unresolved or does not fit"))
-            if let source {
-                Text(dinnerFormat("Price evidence: %@ · %@", source.context.source,
-                    source.context.observedAt.formatted(date: .abbreviated, time: .shortened))).font(.subheadline)
-                    .foregroundStyle(Theme.secondary)
-                ForEach(source.acceptedDinnerIDs, id: \.self) { id in
-                    if let dinner = model.state.acceptedDinners.first(where: { $0.id == id }) { Text(dinner.template.title).font(.headline) }
-                }
-                Text(dinnerText("Ingredient values include food on hand at the reviewed pack prices. Each estimate is rounded to the nearest cent."))
-                ForEach(source.commitments.commitments) { c in
-                    Text("\(c.name) · \(c.portions.description) \(c.protected ? dinnerText("Protected commitment") : dinnerText("Required portions"))")
-                    let value = result.ingredientValues[c.id]
-                    Text(dinnerFormat("Ingredients used at reviewed pack prices: %@", dinnerMoney(value?.total)))
-                    Text(dinnerFormat("Ingredient value per serving: %@", dinnerMoney(value?.perServing)))
-                }
-                if let baseline = pairing?.baseline, baseline.scenarioID != result.scenarioID,
-                   baseline.feasible && result.feasible {
-                    let changed = Set(baseline.packs.map(\.foodID) + result.packs.map(\.foodID))
-                    ForEach(changed.sorted(by: { $0.uuidString < $1.uuidString }), id: \.self) { id in
-                        if let old = packCount(for: id, in: baseline), let new = packCount(for: id, in: result), old != new {
-                            let name = (source.demands + current.demands).first { $0.foodID == id }?.name ?? dinnerText("Food name")
-                            Text(dinnerFormat("%@ · packages change from %lld to %lld",name,old,new))
-                        }
-                    }
-                }
-                ForEach(result.stockAllocation.demands) { need in
-                    let name = source.demands.first { $0.id == need.id }?.name ?? source.otherReservations.first { $0.id == need.id }?.name ?? dinnerText("Protected need")
-                    Text(dinnerFormat("%@ · confirmed stock allocated: %@ %@", name, need.allocated?.description ?? dinnerText("Unresolved"), dinnerUnit(need.unit)))
-                }
-                ForEach(source.baselineLines) { line in
-                    if case .exact(let cost) = line.cost {
-                        Text(dinnerFormat("Other basket item · %@ · %@", line.name, dinnerMoney(cost)))
-                    } else {
-                        Text(dinnerFormat("Other basket item · %@ · %@", line.name, dinnerText("Unresolved")))
-                    }
-                }
-                ForEach(result.packs, id: \.foodID) { pack in
-                    let demand = source.demands.first { $0.foodID == pack.foodID }
-                    let unit = demand?.quantity?.unit
-                    Text(demand?.name ?? dinnerText("Food name")).font(.headline)
-                    if let calculated = pack.result {
-                        Text(dinnerFormat("Packs to buy: %@", calculated.packsToBuy.map(String.init) ?? dinnerText("Unresolved")))
-                        Text(dinnerFormat("Pack purchase cost: %@", dinnerMoney(calculated.totalCost)))
-                        if let leftover = calculated.leftover, let unit { Text(dinnerFormat("Usable leftover: %@ %@", leftover.description, dinnerUnit(unit))) }
-                    } else { Text(pack.availabilityConfirmed ? dinnerText("Need covered by confirmed stock") : dinnerText("Pack amount or coverage is unresolved")) }
-                }
-            }
-            ForEach(Array(result.preferenceResults.enumerated()), id: \.offset) { match in
-                MealPreferenceIssues(result: match.element)
-            }
-            ForEach(result.issues, id: \.self) { Text(dinnerIssue($0)) }
-        }.padding(.vertical, 6).accessibilityElement(children: .combine)
-            .accessibilityIdentifier("dinnerCost-\(result.scenarioID)")
+            Text(dinnerCap(result.checkout.cap)).font(.subheadline)
+        }.dinnerPaper(result.checkout.total.exact == nil ? DinnerTint.honey : DinnerTint.lavender)
     }
+
+    @ViewBuilder private func purchaseDetails(_ source: DinnerScenario, result: DinnerScenarioResult) -> some View {
+        if let baseline = pairing?.baseline, baseline.scenarioID != result.scenarioID,
+           baseline.feasible && result.feasible {
+            let changed = Set(baseline.packs.map(\.foodID) + result.packs.map(\.foodID))
+            ForEach(changed.sorted(by: { $0.uuidString < $1.uuidString }), id: \.self) { id in
+                if let old = packCount(for: id, in: baseline), let new = packCount(for: id, in: result), old != new {
+                    let name = (source.demands + current.demands).first { $0.foodID == id }?.name ?? dinnerText("Food name")
+                    Text(dinnerFormat("%@ · packages change from %lld to %lld",name,old,new))
+                }
+            }
+        }
+        if !result.stockAllocation.demands.isEmpty {
+            Divider()
+            Text(dinnerText("Food at home")).marketJournalTitle(.headline)
+        }
+        ForEach(result.stockAllocation.demands) { need in
+            let name = source.demands.first { $0.id == need.id }?.name ?? source.otherReservations.first { $0.id == need.id }?.name ?? dinnerText("Protected need")
+            Text(dinnerFormat("%@ · confirmed stock allocated: %@ %@", name, need.allocated?.description ?? dinnerText("Unresolved"), dinnerUnit(need.unit)))
+        }
+        if !source.baselineLines.isEmpty {
+            Divider()
+            Text(dinnerText("Other items on the list")).marketJournalTitle(.headline)
+        }
+        ForEach(source.baselineLines) { line in
+            if case .exact(let cost) = line.cost {
+                Text(dinnerFormat("Other basket item · %@ · %@", line.name, dinnerMoney(cost)))
+            } else {
+                Text(dinnerFormat("Other basket item · %@ · %@", line.name, dinnerText("Unresolved")))
+            }
+        }
+        if !result.packs.isEmpty {
+            Divider()
+            Text(dinnerText("Whole packs to buy")).marketJournalTitle(.headline)
+        }
+        ForEach(result.packs, id: \.foodID) { pack in
+            let demand = source.demands.first { $0.foodID == pack.foodID }
+            let unit = demand?.quantity?.unit
+            Text(demand?.name ?? dinnerText("Food name")).font(.headline)
+            if let calculated = pack.result {
+                Text(dinnerFormat("Packs to buy: %@", calculated.packsToBuy.map(String.init) ?? dinnerText("Unresolved")))
+                Text(dinnerFormat("Pack purchase cost: %@", dinnerMoney(calculated.totalCost)))
+                    .fontWeight(.semibold).foregroundStyle(Theme.action)
+                if let leftover = calculated.leftover, let unit {
+                    Text(dinnerFormat("Usable leftover: %@ %@", leftover.description, dinnerUnit(unit)))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+            } else { Text(pack.availabilityConfirmed ? dinnerText("Need covered by confirmed stock") : dinnerText("Pack amount or coverage is unresolved")) }
+        }
+    }
+
     private func packCount(for foodID: UUID, in result: DinnerScenarioResult) -> Int64? {
         guard let pack = result.packs.first(where: { $0.foodID == foodID }) else { return 0 }
         if let offer = pack.result { return offer.packsToBuy }
@@ -275,14 +330,21 @@ private struct DinnerScenarioChoicesView: View {
                 if !model.paid { DinnerReuseExplanation(hasSeat: false) }
             }
             ForEach(model.state.acceptedDinners.filter { acceptedIDs.contains($0.id) }) { dinner in
-                Section(dinner.template.title) {
+                Section {
                     Text(dinnerFormat("Servings: %@", dinner.template.servings.description))
-                    ForEach(dinner.template.ingredients) { ingredient in Text(dinnerFormat("%@ · %@", ingredient.name, dinnerQuantity(ingredient.quantity))) }
+                        .font(.headline).monospacedDigit().listRowBackground(DinnerTint.lavender)
+                    ForEach(dinner.template.ingredients) { ingredient in
+                        DinnerAmountRow(ingredient.name, value: dinnerQuantity(ingredient.quantity))
+                            .accessibilityLabel(dinnerFormat("%@ · %@", ingredient.name, dinnerQuantity(ingredient.quantity)))
+                    }
                     if !model.paid && model.state.freeReusableDinnerID != dinner.id {
                         Button(dinnerText("Use as Free reusable dinner")) { Task { _ = await model.selectFree(dinner.id) } }
                     }
                     Button(dinnerText("Choose for this pickup")) { showPreview = model.choose(dinner, day: nil) }
+                        .buttonStyle(PrimaryAction(journal: true))
                         .disabled(!model.editable || (!model.paid && model.state.freeReusableDinnerID != dinner.id))
+                } header: {
+                    Text(verbatim: dinner.template.title).marketJournalTitle(.title3)
                 }
             }
             DinnerFeedback(model: model)

@@ -24,7 +24,7 @@ struct MembershipWeekSample: View {
                         .accessibilityIdentifier("membership.weekSample.packs")
                     LabeledContent(mtr("Known grocery subtotal"), value: moneyText(basket.riceCost))
                         .monospacedDigit().accessibilityIdentifier("membership.weekSample.subtotal")
-                    Text(mtr("The coffee you added stays on the list. Its price is still unknown."))
+                    Text(mtr("Coffee stays on the sample list. Its price is still unknown."))
                         .foregroundStyle(Theme.secondary)
                 } else {
                     Text(mtr("The sample could not be calculated."))

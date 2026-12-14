@@ -167,8 +167,8 @@ struct LedgerMealEditor: View {
         WorkingForm {
             if let reviewToSave {
                 let reviewed = reviewToSave.candidate
-                Section(ledgerText("Review dinner")) {
-                    dinnerSummary(reviewed)
+                dinnerSummary(reviewed)
+                Section {
                     Text(ledgerText(chooseNow ? "Choosing creates one undated dinner and its grocery needs. You can link them within existing list quantities afterward." : "Saving a usual dinner does not add groceries. Choosing it for a pickup creates a separate copy."))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                     Button(ledgerText(chooseNow ? "Choose for this pickup" : "Save usual dinner")) {
@@ -179,7 +179,7 @@ struct LedgerMealEditor: View {
                     Button(ledgerText("Keep editing")) { self.reviewToSave = nil }.disabled(model.saving || model.hasPendingSave)
                 }
             } else {
-                Section(ledgerText("Dinner")) {
+                Section {
                     WorkingField(ledgerText("Dinner title"), onTitleTap: { inputFocus = "title" }) {
                         TextField(ledgerText("Dinner title"), text: $title, prompt: Text(verbatim: ""), axis: .vertical)
                             .focused($inputFocus, equals: "title")
@@ -190,12 +190,10 @@ struct LedgerMealEditor: View {
                             .keyboardType(.numbersAndPunctuation).focused($inputFocus, equals: "servings")
                             .accessibilityIdentifier("ledgerDinnerServings")
                     }
-                    TextField(ledgerText("Source URL, optional"), text: $source).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .keyboardType(.URL).focused($inputFocus, equals: "source")
-                    TextField(ledgerText("Dinner notes"), text: $notes, axis: .vertical).focused($inputFocus, equals: "notes")
-                    TextField(ledgerText("Hard exclusions, separated by commas"), text: $exclusions, axis: .vertical).focused($inputFocus, equals: "exclusions")
+                } header: {
+                    DinnerSectionTitle(ledgerText("Dinner"), symbol: "fork.knife")
                 }.disabled(model.saving || model.hasPendingSave)
-                Section(ledgerText("Ingredients")) {
+                Section {
                     ForEach(ingredients) { ingredient in
                         let fields = dinnerDraftBinding(ingredient, in: $ingredients)
                         VStack(alignment: .leading, spacing: 10) {
@@ -205,18 +203,17 @@ struct LedgerMealEditor: View {
                                     .fixedSize(horizontal: false, vertical: true)
                                     .textSelection(.enabled)
                             }
-                            TextField(ledgerText("Ingredient name"), text: fields.name, axis: .vertical)
-                                .focused($inputFocus, equals: "ingredient.\(ingredient.id).name")
+                            editorField(ledgerText("Ingredient name"), text: fields.name, id: "ingredient.\(ingredient.id).name")
                             Toggle(tonightText("Use without a measured amount"), isOn: fields.checkedWithoutAmount)
                                 .toggleStyle(LabeledRowToggleStyle())
                             if !ingredient.checkedWithoutAmount {
                                 LedgerQuantityFields(amount: fields.amount, unit: fields.unit,
-                                                 amountFocus: ($inputFocus, "ingredient.\(ingredient.id).amount"))
+                                                     amountFocus: ($inputFocus, "ingredient.\(ingredient.id).amount"),
+                                                     amountLabel: ledgerText("Amount, unknown if blank"))
                             }
-                            TextField(ledgerText("Ingredient notes"), text: fields.notes, axis: .vertical)
-                                .focused($inputFocus, equals: "ingredient.\(ingredient.id).notes")
-                            TextField(ledgerText("Ingredient exclusions, separated by commas"), text: fields.exclusions, axis: .vertical)
-                                .focused($inputFocus, equals: "ingredient.\(ingredient.id).exclusions")
+                            editorField(ledgerText("Ingredient notes"), text: fields.notes, id: "ingredient.\(ingredient.id).notes")
+                            editorField(ledgerText("Ingredient exclusions, separated by commas"), text: fields.exclusions,
+                                        id: "ingredient.\(ingredient.id).exclusions")
                             Button(role: .destructive) {
                                 ingredients.removeAll { $0.id == ingredient.id }
                             } label: {
@@ -228,15 +225,16 @@ struct LedgerMealEditor: View {
                     Button { ingredients.append(IngredientDraft()) } label: {
                         ShopActionLabel(ledgerText("Add ingredient"), systemImage: "plus")
                     }
+                } header: {
+                    DinnerSectionTitle(ledgerText("Ingredients"), symbol: "basket")
                 }.disabled(model.saving || model.hasPendingSave)
-                Section(ledgerText("Named portions")) {
+                Section {
                     ForEach(portions) { portion in
                         let fields = dinnerDraftBinding(portion, in: $portions)
                         VStack(alignment: .leading, spacing: 8) {
-                            TextField(ledgerText("Who or what this is for"), text: fields.name, axis: .vertical)
-                                .focused($inputFocus, equals: "portion.\(portion.id).name")
-                            TextField(ledgerText("Portions"), text: fields.amount).keyboardType(.numbersAndPunctuation)
-                                .focused($inputFocus, equals: "portion.\(portion.id).amount")
+                            editorField(ledgerText("Who or what this is for"), text: fields.name, id: "portion.\(portion.id).name")
+                            editorField(ledgerText("Portions"), text: fields.amount, id: "portion.\(portion.id).amount", axis: .horizontal)
+                                .keyboardType(.numbersAndPunctuation)
                             Toggle(ledgerText("Protect these portions"), isOn: fields.protected)
                             Button(role: .destructive) {
                                 portions.removeAll { $0.id == portion.id }
@@ -249,12 +247,23 @@ struct LedgerMealEditor: View {
                     Button { portions.append(PortionDraft()) } label: {
                         ShopActionLabel(ledgerText("Add named portion"), systemImage: "person.badge.plus")
                     }
+                } header: {
+                    DinnerSectionTitle(ledgerText("Named portions"), symbol: "person.2")
                 }.disabled(model.saving || model.hasPendingSave)
-                Section(ledgerText("Optional preparation details")) {
-                    TextField(ledgerText("Known elapsed lead time, minutes"), text: $leadTime).keyboardType(.numberPad)
-                        .focused($inputFocus, equals: "leadTime")
-                    TextField(ledgerText("Already completed steps, one per line"), text: $completed, axis: .vertical)
-                        .focused($inputFocus, equals: "completed")
+                Section {
+                    editorField(ledgerText("Dinner notes"), text: $notes, id: "notes")
+                    editorField(ledgerText("Hard exclusions, separated by commas"), text: $exclusions, id: "exclusions")
+                    editorField(ledgerText("Source URL, optional"), text: $source, id: "source", axis: .horizontal)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                } header: {
+                    DinnerSectionTitle(dinnerText("Notes"), symbol: "note.text")
+                }.disabled(model.saving || model.hasPendingSave)
+                Section {
+                    editorField(ledgerText("Known elapsed lead time, minutes"), text: $leadTime, id: "leadTime", axis: .horizontal)
+                        .keyboardType(.numberPad)
+                    editorField(ledgerText("Already completed steps, one per line"), text: $completed, id: "completed")
+                } header: {
+                    DinnerSectionTitle(ledgerText("Optional preparation details"), symbol: "clock")
                 }.disabled(model.saving || model.hasPendingSave)
                 Button(ledgerText("Review dinner")) { review() }.buttonStyle(PrimaryAction())
                     .disabled(model.saving || model.hasPendingSave).accessibilityIdentifier("ledgerReviewDinner")
@@ -270,35 +279,40 @@ struct LedgerMealEditor: View {
             }.interactiveDismissDisabled(model.saving)
             .keyboardDoneAction(visible: inputFocus != nil, title: ledgerText("Done"), identifier: "ledgerMealKeyboardDone") { inputFocus = nil }
     }
+
+    private func editorField(_ title: String, text: Binding<String>, id: String, axis: Axis = .vertical) -> some View {
+        WorkingField(title, onTitleTap: { inputFocus = id }) {
+            TextField(title, text: text, prompt: Text(verbatim: ""), axis: axis)
+                .focused($inputFocus, equals: id)
+        }
+    }
+
     @ViewBuilder private func dinnerSummary(_ meal: MealTemplate) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(verbatim: meal.title).marketJournalTitle(.title3)
+        Section {
+            DinnerBanner(meal.title, detail: ledgerFormat("Servings: %@", amountText(meal.servings)), pose: .book)
+                .listRowInsets(EdgeInsets())
             if chooseNow, context.workspaceID == model.sourceWorkspaceID,
                let shop = model.shop, shop.id == context.shopID {
-                Text(ledgerFormat("For pickup: %@", shop.title)).font(.subheadline).foregroundStyle(Theme.secondary)
+                Text(ledgerFormat("For pickup: %@", shop.title)).font(.headline)
             }
-            Text(ledgerFormat("Servings: %@", amountText(meal.servings))).font(.headline).monospacedDigit()
             if !meal.notes.isEmpty { Text(verbatim: meal.notes) }
             if !meal.exclusions.isEmpty {
                 Text(ledgerFormat("Exclusions: %@", meal.exclusions.joined(separator: ", ")))
             }
+        } header: {
+            DinnerSectionTitle(ledgerText("Review dinner"), symbol: "checklist")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .shopPaper()
-        .listRowInsets(EdgeInsets())
-        ForEach(meal.ingredients) { ingredient in
-            VStack(alignment: .leading, spacing: 5) {
-                GroceryNameAndAmount(name: ingredient.name, amount: ingredient.reviewedAmountLabel)
-                if !ingredient.notes.isEmpty { Text(verbatim: ingredient.notes).font(.subheadline) }
-                if !ingredient.exclusions.isEmpty {
-                    Text(ledgerFormat("Exclusions: %@", ingredient.exclusions.joined(separator: ", ")))
-                        .font(.subheadline)
+        DinnerReviewedIngredients(ingredients: meal.ingredients)
+        if !meal.servingGroups.isEmpty {
+            Section {
+                ForEach(meal.servingGroups) { group in
+                    Text("\(group.name) · \(amountText(group.servings))\(group.isProtected ? " · " + ledgerText("Protected") : "")")
                 }
+            } header: {
+                DinnerSectionTitle(ledgerText("Named portions"), symbol: "person.2")
             }
         }
-        ForEach(meal.servingGroups) { group in
-            Text("\(group.name) · \(amountText(group.servings))\(group.isProtected ? " · " + ledgerText("Protected") : "")")
-        }
+        DinnerReviewedInstructions(steps: meal.recipeSteps)
     }
 
     private func separated(_ text: String) -> [String] {

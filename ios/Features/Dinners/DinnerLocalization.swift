@@ -8,6 +8,11 @@ func dinnerQuantity(_ quantity: Quantity?) -> String {
     let unit = quantity.unit == .count && quantity.amount != .one ? dinnerText("units") : dinnerUnit(quantity.unit, singular: quantity.amount == .one)
     return "\(quantity.amount.description) \(unit)"
 }
+/// Only the displayed quantity can establish a count measure, never the food name alone.
+func dinnerQuantity(_ quantity: Quantity?, named name: String) -> String {
+    quantity?.reviewedGroceryCountLabel(named: name) ?? dinnerQuantity(quantity)
+}
+
 func dinnerProtectedServings(_ group: ServingGroup) -> String {
     dinnerFormat(group.servings == .one ? "Protected: %@ · %@ serving" : "Protected: %@ · %@ servings",
                  group.name, group.servings.description)

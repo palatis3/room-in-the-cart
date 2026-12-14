@@ -2,6 +2,19 @@ import SwiftUI
 import CoreDomain
 import RecordArchive
 
+/// Show a pasted ordinal just once beside the review's own step number.
+/// Keep the source, decimal measurements and nonmatching numbers intact.
+func dinnerStepBody(_ instruction: String, number: Int) -> String {
+    for prefix in ["\(number).", "\(number))"] {
+        guard instruction.hasPrefix(prefix) else { continue }
+        let suffix = instruction.dropFirst(prefix.count)
+        guard suffix.first?.isWhitespace == true else { continue }
+        let body = suffix.drop(while: { $0.isWhitespace })
+        if !body.isEmpty { return String(body) }
+    }
+    return instruction
+}
+
 /// Explicitly approves numeric facts from a source. The original imported text
 /// remains in Records; this saves the existing Free reusable dinner slot.
 struct TonightRecipeReview: View {
@@ -17,6 +30,7 @@ struct TonightRecipeReview: View {
     @State private var lineReview = FamilyRecipeLineReview()
     let currentIdentity: @MainActor () -> CapturePrivateIdentity?
     var matchSavedRecipe: ((MealTemplate) -> Void)? = nil
+    var canCookSaved: (() -> Bool)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var identity: CapturePrivateIdentity?
     @State private var origin: UUID?
@@ -44,10 +58,13 @@ struct TonightRecipeReview: View {
     @State private var error: String?
     @State private var invalidServings = false
     @State private var invalidAmountID: UUID?
+    @State private var invalidInput: (field: String, message: String)?
     @FocusState private var focusedInput: String?
     @State private var busy = false
     @State private var confirmDiscard = false
-    private struct Ingredient: Identifiable {
+    @State private var initialDraft: RecipeDraft?
+
+    private struct Ingredient: Identifiable, Equatable {
         var id = UUID()
         var name = ""
         var amount = ""
@@ -68,14 +85,34 @@ struct TonightRecipeReview: View {
             return quantity
         }
     }
+
+    /// Compare the actual form values, including an unfinished amount like "1/".
+    /// Review, validation and keyboard state alone never change the draft.
+    private struct RecipeDraft: Equatable {
+        let title, servings, minutes, instructions: String
+        let ingredients: [Ingredient]
+        let details, appliances, brands: String
+        let detailsReviewed, appliancesReviewed, brandsReviewed: Bool
+        let effort: MealEffort?
+    }
+
+    private var draft: RecipeDraft {
+        RecipeDraft(title: title, servings: servings, minutes: minutes, instructions: sourceInstructions,
+                    ingredients: ingredients, details: details, appliances: appliances, brands: brands,
+                    detailsReviewed: detailsReviewed, appliancesReviewed: appliancesReviewed,
+                    brandsReviewed: brandsReviewed, effort: effort)
+    }
+
     private var authorized: Bool {
         identity != nil && currentIdentity() == identity && ledger.sourceWorkspaceID == origin
     }
     private var isNewManualRecipe: Bool { source == nil && template == nil && !pasteEntry }
+    private var editingExistingRecipe: Bool { template != nil || source != nil }
 
     private var hasUnsavedRecipe: Bool {
         guard savedRecipe == nil, authorized else { return false }
         if pasteEntry { return !sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        if let initialDraft { return draft != initialDraft }
         guard isNewManualRecipe else { return false }
         func hasText(_ text: String) -> Bool { text.contains { !$0.isWhitespace } }
         return [title, servings, minutes, sourceInstructions].contains(where: hasText)
@@ -121,232 +158,18 @@ struct TonightRecipeReview: View {
             else {
                 WorkingForm {
                     if let savedRecipe {
-                        Section {
-                            Label(ledgerText("Saved on this iPhone"), systemImage: "checkmark.circle.fill")
-                                .foregroundStyle(Theme.action)
-                                .accessibilityFocused($savedHeadingFocused)
-                                .accessibilityIdentifier("tonight.recipe.saved")
-                                .id("savedHeading")
-                            Text(verbatim: savedRecipe.title).font(Theme.editorialFont(.title, weight: .bold))
-                            fact(ledgerText("Servings"), amountText(savedRecipe.servings))
-                            if let notes = retainedNotes(savedRecipe) { recipeNotes(notes) }
-                            if let matchSavedRecipe {
-                                Button(tonightText("Check this recipe against My Pantry")) {
-                                    guard authorized, ledger.workspace.mealTemplates.contains(savedRecipe) else { return }
-                                    matchSavedRecipe(savedRecipe)
-                                    dismiss()
-                                }
-                                .accessibilityIdentifier("tonight.recipe.returnToMatches")
-                            }
-                            SavedDinnerHandoffLink.actions { savedDinnerDestination = $0 }
-                            Button(ledgerText("Done")) { dismiss() }.accessibilityIdentifier("tonight.recipe.done")
-                        }
-                        .onAppear {
-                            scroll.scrollTo("savedHeading", anchor: .top)
-                            savedHeadingFocused = true
-                        }
+                        savedSummary(savedRecipe, scroll: scroll)
                     } else if let candidate {
-                        Section {
-                            editableFact(ledgerText("Dinner title"), value: candidate.title, field: "title") {
-                                Text(verbatim: candidate.title).font(Theme.editorialFont(.title, weight: .bold))
-                            }
-                            if let template, original?.mealTemplates.contains(template) != true {
-                                Text(tonightText("This saves a reviewed Free copy. The accepted recipe and previously chosen dinners keep their original facts."))
-                            }
-                            reviewedFact(ledgerText("Servings"), amountText(candidate.servings), field: "servings")
-                            if let minutes = candidate.leadTimeMinutes {
-                                reviewedFact(tonightText("Preparation time"), Duration.seconds(minutes * 60).formatted(.units(allowed: [.minutes])),
-                                             field: "minutes", identifier: "tonight.recipe.reviewedMinutes")
-                            }
-                        }
-                        Section(ledgerText("Ingredients")) {
-                            ForEach(candidate.ingredients) { ingredient in
-                                let field = ingredient.quantity == nil ? "ingredient-\(ingredient.id)" : ingredient.id.uuidString
-                                reviewedFact(ingredient.name, ingredient.reviewedAmountLabel, field: field)
-                            }
-                        }
-                        if candidate.sourceEvidence != nil || (editsPlainSteps && !sourceInstructions.isEmpty) {
-                            Section {
-                                if let instructions = candidate.recipeSteps?.map(\.instruction).joined(separator: "\n"), !instructions.isEmpty {
-                                    if editsPlainSteps || familySource != nil {
-                                        let field = lineReview.rows.first(where: { $0.use == .step }).map { "source-step-\($0.id)" } ?? "instructions"
-                                        editableFact(dinnerText("Cooking instructions"), value: instructions, field: field) {
-                                            instructionSummary(instructions)
-                                        }
-                                    } else {
-                                        instructionSummary(instructions)
-                                    }
-                                }
-                                if let notes = retainedNotes(candidate) { recipeNotes(notes) }
-                                if !lineReview.undecided.isEmpty {
-                                    Text(verbatim: pendingLineCount)
-                                }
-                                if let evidence = candidate.sourceEvidence { RecipeSourceDisclosure(evidence: evidence) }
-                            }
-                        }
-                        Section {
-                            if let template, original?.mealTemplates.contains(template) == true {
-                                Text(tonightText("Saving updates this recipe in your library."))
-                            } else if let replacedRecipe {
-                                Text(String(format: tonightText("Saving replaces “%@” as your Free reusable dinner. Previously chosen dinners and imported recipes keep their saved details."), replacedRecipe.title))
-                            } else {
-                                Text(tonightText("Saving creates your Free reusable dinner. It does not start a pickup or add groceries."))
-                            }
-                            Button(tonightText(replacedRecipe == nil ? "Save reviewed recipe" : "Replace recipe")) { Task { await save(candidate) } }.buttonStyle(PrimaryAction())
-                                .disabled(busy || ledger.hasPendingSave).accessibilityIdentifier("tonight.recipe.save")
-                            Button(tonightText("Keep editing")) { self.candidate = nil }.disabled(busy)
-                        }
+                        reviewedRecipe(candidate)
                     } else if pasteEntry && familySource == nil {
-                        Section {
-                            Text(dinnerText("Recipe text"))
-                                .marketJournalTitle()
-                            PasteButton(payloadType: String.self) { strings in
-                                guard authorized, let text = strings.first else { return }
-                                pastedText = text
-                                sourceText = text
-                                error = nil
-                            }.accessibilityIdentifier("dinner.recipe.systemPaste")
-                            TextEditor(text: $sourceText)
-                                .font(.body)
-                                .scrollContentBackground(.hidden)
-                                .focused($focusedInput, equals: "pastedSource")
-                                .frame(minHeight: 144)
-                                .padding(8)
-                                .modifier(WorkingInputBorder(isFocused: focusedInput == "pastedSource"))
-                                .accessibilityLabel(dinnerText("Recipe text"))
-                                .accessibilityIdentifier("dinner.recipe.sourceText")
-                            if focusedInput != "pastedSource" { reviewPasteButton(scroll) }
-                        }
+                        pasteForm(scroll)
                     } else {
-                        if let evidence = familySource ?? template?.sourceEvidence {
-                            Section {
-                                RecipeSourceDisclosure(evidence: evidence)
-                                if let template, let notes = retainedNotes(template) { recipeNotes(notes) }
-                            }
-                        }
-                        if lineReview.rows.contains(where: { $0.suggestedUse == nil }) {
-                            Section(dinnerText("Choose how to use these lines")) {
-                                lineChoices
-                            }
-                        }
-                        if let source {
-                            Section(tonightText("Original saved source")) {
-                                Text(source.recipe.title)
-                                Text(source.recipe.yieldText)
-                                ForEach(Array(source.recipe.ingredients.enumerated()), id: \.offset) { _, line in Text(line) }
-                                Text(tonightText("Check the suggested amounts against the original recipe. Enter servings and review any unmeasured ingredients."))
-                            }
-                        }
-                        Section(tonightText("Recipe")) {
-                            if startsWithExample {
-                                Text(tonightText("Example recipe · Edit the ingredients and amounts for your kitchen."))
-                            }
-                            if isNewManualRecipe {
-                                Text(tonightText("Review the recipe, then save it on this iPhone. Closing the editor or restarting the app clears unsaved entries."))
-                                    .font(.subheadline)
-                                    .accessibilityIdentifier("tonight.recipe.saveNotice")
-                            }
-                            WorkingField(ledgerText("Dinner title")) {
-                                TextField(ledgerText("Dinner title"), text: $title, prompt: Text(verbatim: ""))
-                                    .focused($focusedInput, equals: "title")
-                                    .submitLabel(.next)
-                                    .onSubmit { advance(to: "servings", using: scroll) }
-                                    .accessibilityIdentifier("tonight.recipe.title")
-                            }
-                            .dinnerInputRow($focusedInput, field: "title")
-                            .id("title")
-                            WorkingField(tonightText("Servings (required)")) {
-                                TextField(ledgerText("Servings"), text: $servings, prompt: Text(verbatim: ""))
-                                    .keyboardType(.numbersAndPunctuation)
-                                    .focused($focusedInput, equals: "servings")
-                                    .submitLabel(.next)
-                                    .onSubmit { advance(to: "minutes", using: scroll) }
-                                    .accessibilityIdentifier("tonight.recipe.servings")
-                                    .onChange(of: servings) { _, _ in invalidServings = false }
-                            }
-                            .dinnerInputRow($focusedInput, field: "servings")
-                            .id("servings")
-                            if invalidServings {
-                                Label(tonightText("Enter how many people this recipe serves."), systemImage: "exclamationmark.circle")
-                                    .foregroundStyle(Theme.warning)
-                                    .accessibilityIdentifier("tonight.recipe.servingsError")
-                            }
-                            WorkingField(tonightText("Prep time in minutes (optional)")) {
-                                TextField(tonightText("Prep time in minutes (optional)"), text: $minutes, prompt: Text(verbatim: ""))
-                                    .keyboardType(.numberPad)
-                                    .focused($focusedInput, equals: "minutes")
-                                    .accessibilityIdentifier("tonight.recipe.minutes")
-                            }
-                            .dinnerInputRow($focusedInput, field: "minutes")
-                            .id("minutes")
-                        }
-                        Section(ledgerText("Ingredients")) {
-                            ForEach(visibleIngredients) { ingredient in
-                                let row = dinnerDraftBinding(ingredient, in: $ingredients)
-                                if let wording = ingredient.originalWording {
-                                    Text(verbatim: wording).font(.subheadline).foregroundStyle(Theme.secondary)
-                                }
-                                WorkingField(tonightText("Ingredient")) {
-                                    TextField(tonightText("Ingredient"), text: row.name, prompt: Text(verbatim: ""))
-                                        .focused($focusedInput, equals: "ingredient-\(ingredient.id)")
-                                        .submitLabel(ingredient.checkedWithoutAmount ? .done : .next)
-                                        .onSubmit {
-                                            if ingredient.checkedWithoutAmount { focusedInput = nil }
-                                            else { advance(to: ingredient.id.uuidString, using: scroll) }
-                                        }
-                                        .accessibilityIdentifier("tonight.recipe.ingredient")
-                                }
-                                .dinnerInputRow($focusedInput, field: "ingredient-\(ingredient.id)")
-                                .id("ingredient-\(ingredient.id)")
-                                if invalidAmountID == ingredient.id {
-                                    Label(amountError(for: ingredient), systemImage: "exclamationmark.circle")
-                                        .foregroundStyle(Theme.warning)
-                                        .accessibilityIdentifier("tonight.recipe.amountError")
-                                }
-                                Toggle(tonightText("Use without a measured amount"), isOn: row.checkedWithoutAmount)
-                                    .toggleStyle(LabeledRowToggleStyle())
-                                    .accessibilityLabel(ingredient.name.isEmpty ? tonightText("Use without a measured amount") :
-                                        ingredient.name + ", " + tonightText("Use without a measured amount"))
-                                    .accessibilityIdentifier("tonight.recipe.manual." + ingredient.id.uuidString)
-                                    .onChange(of: ingredient.checkedWithoutAmount) { _, checked in
-                                        if checked && invalidAmountID == ingredient.id { invalidAmountID = nil }
-                                    }
-                                if !ingredient.checkedWithoutAmount {
-                                    LedgerQuantityFields(amount: row.amount, unit: row.unit,
-                                    amountFocus: ($focusedInput, ingredient.id.uuidString), amountLabel: tonightText("Amount (required)"))
-                                    .onChange(of: ingredient.amount) { _, _ in
-                                        if invalidAmountID == ingredient.id, ingredient.positiveQuantity != nil { invalidAmountID = nil }
-                                    }
-                                }
-                            }
-                            .onDelete(perform: deleteIngredients)
-                            Button(tonightText("Add ingredient")) { ingredients.append(Ingredient()) }
-                        }
-                        if pasteEntry || editsPlainSteps {
-                            Section(dinnerText("Cooking instructions")) {
-                                ForEach($lineReview.rows) { $line in
-                                    if line.use == .step {
-                                        TextField(dinnerText("Cooking instructions"), text: $line.instruction, axis: .vertical)
-                                            .focused($focusedInput, equals: "source-step-\(line.id)")
-                                            .id("source-step-\(line.id)")
-                                    }
-                                }
-                                TextField(dinnerText("Cooking instructions"), text: $sourceInstructions, axis: .vertical)
-                                    .focused($focusedInput, equals: "instructions").id("instructions")
-                            }
-                        }
-                        Section {
-                            DisclosureGroup(isExpanded: $showRestrictions) {
-                                restrictionFields
-                            } label: { Text(tonightText("Ingredients, brands and equipment (optional)")) }
-                            .disclosureGroupStyle(LabeledFormDisclosureStyle(label: tonightText("Ingredients, brands and equipment (optional)"),
-                                identifier: "tonight.recipe.restrictions"))
-                        }
-                        Button(tonightText("Review recipe facts")) { review(scroll) }
-                            .buttonStyle(PrimaryAction())
-                            .accessibilityIdentifier("tonight.recipe.review")
+                        recipeEditor(scroll)
                     }
-                    if let error { Text(error) }
+                    if let error {
+                        Text(verbatim: error).foregroundStyle(Theme.error)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if ledger.saving || ledger.hasPendingSave || ledger.error != nil {
                         LedgerSaveStatus(model: ledger, showsLastSave: false) {
                             if let candidate { confirmSaved(candidate) }
@@ -406,10 +229,12 @@ struct TonightRecipeReview: View {
         }.navigationTitle(screenTitle)
             .navigationBarTitleDisplayMode(.inline)
             .privacySensitive()
-            .interactiveDismissDisabled(hasUnsavedRecipe || ((isNewManualRecipe || pasteEntry) && busy))
-            .alert(tonightText("Discard this unsaved recipe?"), isPresented: $confirmDiscard) {
+            .interactiveDismissDisabled(hasUnsavedRecipe || busy)
+            .alert(tonightText(editingExistingRecipe ? "Discard changes to this recipe?" : "Discard this unsaved recipe?"),
+                   isPresented: $confirmDiscard) {
                 Button(tonightText("Keep editing"), role: .cancel) {}
-                Button(tonightText("Discard recipe"), role: .destructive) { dismiss() }
+                Button(editingExistingRecipe ? dinnerText("Discard changes") : tonightText("Discard recipe"),
+                       role: .destructive) { dismiss() }
             }
             .toolbar {
                 if savedRecipe == nil || !authorized {
@@ -422,6 +247,10 @@ struct TonightRecipeReview: View {
             }
             .onAppear {
                 guard identity == nil else { return }
+                // Capture the prefilled values once. Parsing an import again would generate new row IDs.
+                defer {
+                    if editingExistingRecipe || startsWithExample { initialDraft = draft }
+                }
                 identity = currentIdentity(); origin = ledger.sourceWorkspaceID; original = ledger.workspace
                 title = template?.title ?? source?.recipe.title ?? ""
                 if let template {
@@ -452,6 +281,306 @@ struct TonightRecipeReview: View {
                 } else { ingredients = [Ingredient()] }
             }
     }
+
+    @ViewBuilder private func savedSummary(_ savedRecipe: MealTemplate, scroll: ScrollViewProxy) -> some View {
+        Section {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 7) {
+                    Label(ledgerText("Saved on this iPhone"), systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                        .accessibilityFocused($savedHeadingFocused)
+                        .accessibilityIdentifier("tonight.recipe.saved")
+                    Text(verbatim: savedRecipe.title).marketJournalTitle(.title2)
+                    MealFacts(recipe: savedRecipe)
+                }.fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if !typeSize.isAccessibilitySize { DinnerPear(.checked, size: 64) }
+            }.dinnerPaper(DinnerTint.sage)
+                .listRowInsets(EdgeInsets())
+                .id("savedHeading")
+            if let notes = retainedNotes(savedRecipe) { recipeNotes(notes) }
+            if let matchSavedRecipe {
+                Button(tonightText("Check this recipe against My Pantry")) {
+                    guard authorized, ledger.workspace.mealTemplates.contains(savedRecipe) else { return }
+                    matchSavedRecipe(savedRecipe)
+                    dismiss()
+                }
+                .accessibilityIdentifier("tonight.recipe.returnToMatches")
+            }
+            SavedDinnerHandoffLink.actions { savedDinnerDestination = $0 }
+            if let canCookSaved, canCookSaved(), ledger.workspace.mealTemplates.first == savedRecipe,
+               savedRecipe.recipeSteps?.isEmpty == false {
+                NavigationLink {
+                    ReusableDinnerCookingEntry(ledger: ledger, recipe: savedRecipe) {
+                        authorized && canCookSaved() && ledger.workspace.mealTemplates.first == savedRecipe
+                    }
+                } label: {
+                    WorkingRouteLabel(recordsText("Cook this recipe"), systemImage: "frying.pan")
+                }.accessibilityIdentifier("tonight.recipe.cookSaved")
+            }
+            Button(ledgerText("Done")) { dismiss() }.frame(minHeight: 44)
+                .accessibilityIdentifier("tonight.recipe.done")
+        }
+        .onAppear {
+            scroll.scrollTo("savedHeading", anchor: .top)
+            savedHeadingFocused = true
+        }
+    }
+
+    @ViewBuilder private func reviewedRecipe(_ candidate: MealTemplate) -> some View {
+        Section {
+            editableFact(ledgerText("Dinner title"), value: candidate.title, field: "title") {
+                Text(verbatim: candidate.title).font(Theme.editorialFont(.title2, weight: .bold))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let template, original?.mealTemplates.contains(template) != true {
+                Text(tonightText("This saves a reviewed Free copy. The accepted recipe and previously chosen dinners keep their original facts."))
+            }
+            reviewedFact(ledgerText("Servings"), amountText(candidate.servings), field: "servings")
+            if let minutes = candidate.leadTimeMinutes {
+                reviewedFact(tonightText("Preparation time"), Duration.seconds(minutes * 60).formatted(.units(allowed: [.minutes])),
+                             field: "minutes", identifier: "tonight.recipe.reviewedMinutes")
+            }
+        }
+        Section {
+            ForEach(candidate.ingredients) { ingredient in
+                let field = ingredient.quantity == nil ? "ingredient-\(ingredient.id)" : ingredient.id.uuidString
+                reviewedFact(ingredient.name, ingredient.reviewedAmountLabel, field: field)
+            }
+        } header: {
+            DinnerSectionTitle(ledgerText("Ingredients"), symbol: "list.bullet")
+        }
+        if candidate.sourceEvidence != nil || candidate.recipeSteps?.isEmpty == false {
+            Section {
+                if let instructions = candidate.recipeSteps?.map(\.instruction).joined(separator: "\n"), !instructions.isEmpty {
+                    if editsPlainSteps || familySource != nil {
+                        let field = lineReview.rows.first(where: { $0.use == .step }).map { "source-step-\($0.id)" } ?? "instructions"
+                        editableFact(dinnerText("Cooking instructions"), value: instructions, field: field) {
+                            instructionSummary(candidate.recipeSteps ?? [])
+                        }
+                    } else {
+                        instructionSummary(candidate.recipeSteps ?? [])
+                    }
+                }
+                if let notes = retainedNotes(candidate) { recipeNotes(notes) }
+                if !lineReview.undecided.isEmpty {
+                    Text(verbatim: pendingLineCount)
+                }
+                if let evidence = candidate.sourceEvidence { RecipeSourceDisclosure(evidence: evidence) }
+            }
+        }
+        Section {
+            if let template, original?.mealTemplates.contains(template) == true {
+                Text(tonightText("Saving updates this recipe in your library."))
+            } else if let replacedRecipe {
+                let message = String(format: tonightText("Saving replaces “%@” as your Free reusable dinner. Previously chosen dinners and imported recipes keep their saved details."), replacedRecipe.title)
+                Label(message, systemImage: "arrow.triangle.2.circlepath")
+                    .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    .dinnerPaper(DinnerTint.honey).listRowInsets(EdgeInsets())
+            } else {
+                Text(tonightText("Saving creates your Free reusable dinner. It does not start a pickup or add groceries."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+            Button(tonightText(replacedRecipe == nil ? "Save reviewed recipe" : "Replace recipe")) { Task { await save(candidate) } }.buttonStyle(PrimaryAction())
+                .disabled(busy || ledger.hasPendingSave).accessibilityIdentifier("tonight.recipe.save")
+            Button(tonightText("Keep editing")) { self.candidate = nil }.disabled(busy)
+        }
+    }
+
+    @ViewBuilder private func pasteForm(_ scroll: ScrollViewProxy) -> some View {
+        Section {
+            DinnerBanner(dinnerText("Recipe text"),
+                         detail: tonightText("Start with the title and servings. Put each ingredient and step on a new line."),
+                         pose: .book)
+                .listRowInsets(EdgeInsets())
+        }
+        Section {
+            PasteButton(payloadType: String.self) { strings in
+                guard authorized, let text = strings.first else { return }
+                pastedText = text
+                sourceText = text
+                error = nil
+            }.accessibilityIdentifier("dinner.recipe.systemPaste")
+            TextEditor(text: $sourceText)
+                .font(.body)
+                .autocorrectionDisabled()
+                .scrollContentBackground(.hidden)
+                .focused($focusedInput, equals: "pastedSource")
+                .frame(minHeight: 180)
+                .padding(8)
+                .modifier(WorkingInputBorder(isFocused: focusedInput == "pastedSource"))
+                .accessibilityLabel(dinnerText("Recipe text"))
+                .accessibilityIdentifier("dinner.recipe.sourceText")
+            if focusedInput != "pastedSource" { reviewPasteButton(scroll) }
+        }
+    }
+
+    @ViewBuilder private func recipeEditor(_ scroll: ScrollViewProxy) -> some View {
+        if let evidence = familySource ?? template?.sourceEvidence {
+            Section {
+                RecipeSourceDisclosure(evidence: evidence)
+                if let template, let notes = retainedNotes(template) { recipeNotes(notes) }
+            }
+        }
+        if lineReview.rows.contains(where: { $0.suggestedUse == nil }) {
+            Section(dinnerText("Choose how to use these lines")) {
+                lineChoices
+            }
+        }
+        if let source {
+            Section(tonightText("Original saved source")) {
+                Text(source.recipe.title)
+                Text(source.recipe.yieldText)
+                ForEach(Array(source.recipe.ingredients.enumerated()), id: \.offset) { _, line in Text(line) }
+                Text(tonightText("Check the suggested amounts against the original recipe. Enter servings and review any unmeasured ingredients."))
+            }
+        }
+        Section {
+            if startsWithExample {
+                Text(tonightText("Example recipe · Edit the ingredients and amounts for your kitchen."))
+            }
+            if isNewManualRecipe {
+                HStack(spacing: 10) {
+                    Text(typeSize.isAccessibilitySize ? dinnerText("Save before closing or restarting the app.") :
+                         tonightText("Review the recipe, then save it on this iPhone. Closing the editor or restarting the app clears unsaved entries."))
+                        .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("tonight.recipe.saveNotice")
+                    if !typeSize.isAccessibilitySize { DinnerPear(.book, size: 64) }
+                }.dinnerPaper().listRowInsets(EdgeInsets())
+            }
+            WorkingField(ledgerText("Dinner title")) {
+                TextField(ledgerText("Dinner title"), text: $title,
+                          prompt: Text(dinnerText("e.g. Bean tacos")).foregroundStyle(Theme.secondary))
+                    .focused($focusedInput, equals: "title")
+                    .submitLabel(.next)
+                    .onSubmit { advance(to: "servings", using: scroll) }
+                    .accessibilityIdentifier("tonight.recipe.title")
+                    .onChange(of: title) { _, _ in clearIssue("title") }
+            }
+            .dinnerInputRow($focusedInput, field: "title")
+            .id("title")
+            inputIssue("title")
+            WorkingField(tonightText("Servings (required)")) {
+                TextField(ledgerText("Servings"), text: $servings,
+                          prompt: Text(dinnerText("e.g. 2")).foregroundStyle(Theme.secondary))
+                    .keyboardType(.numbersAndPunctuation)
+                    .focused($focusedInput, equals: "servings")
+                    .submitLabel(.next)
+                    .onSubmit { advance(to: "minutes", using: scroll) }
+                    .accessibilityIdentifier("tonight.recipe.servings")
+                    .onChange(of: servings) { _, _ in invalidServings = false }
+            }
+            .dinnerInputRow($focusedInput, field: "servings")
+            .id("servings")
+            if invalidServings {
+                Label(tonightText("Enter how many people this recipe serves."), systemImage: "exclamationmark.circle")
+                    .foregroundStyle(Theme.warning)
+                    .accessibilityIdentifier("tonight.recipe.servingsError")
+            }
+            WorkingField(tonightText("Prep time in minutes (optional)")) {
+                TextField(tonightText("Prep time in minutes (optional)"), text: $minutes, prompt: Text(verbatim: ""))
+                    .keyboardType(.numberPad)
+                    .focused($focusedInput, equals: "minutes")
+                    .accessibilityIdentifier("tonight.recipe.minutes")
+                    .onChange(of: minutes) { _, _ in clearIssue("minutes") }
+            }
+            .dinnerInputRow($focusedInput, field: "minutes")
+            .id("minutes")
+            inputIssue("minutes")
+        } header: {
+            if !isNewManualRecipe { DinnerSectionTitle(tonightText("Recipe"), symbol: "book") }
+        }
+        Section {
+            ForEach(Array(visibleIngredients.enumerated()), id: \.element.id) { index, ingredient in
+                let row = dinnerDraftBinding(ingredient, in: $ingredients)
+                let field = "ingredient-\(ingredient.id)"
+                if let wording = ingredient.originalWording {
+                    Text(verbatim: wording).font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+                WorkingField(String(format: tonightText("Ingredient %lld"), Int64(index + 1))) {
+                    TextField(tonightText("Ingredient"), text: row.name, prompt: Text(verbatim: ""))
+                        .focused($focusedInput, equals: field)
+                        .onChange(of: ingredient.name) { _, _ in clearIssue(field) }
+                        .submitLabel(ingredient.checkedWithoutAmount ? .done : .next)
+                        .onSubmit {
+                            if ingredient.checkedWithoutAmount { focusedInput = nil }
+                            else { advance(to: ingredient.id.uuidString, using: scroll) }
+                        }
+                        .accessibilityIdentifier("tonight.recipe.ingredient")
+                }
+                .dinnerInputRow($focusedInput, field: field)
+                .id(field)
+                inputIssue(field)
+                if invalidAmountID == ingredient.id {
+                    Label(amountError(for: ingredient), systemImage: "exclamationmark.circle")
+                        .foregroundStyle(Theme.warning)
+                        .accessibilityIdentifier("tonight.recipe.amountError")
+                }
+                Toggle(tonightText("Use without a measured amount"), isOn: row.checkedWithoutAmount)
+                    .toggleStyle(LabeledRowToggleStyle())
+                    .accessibilityLabel(ingredient.name.isEmpty ? tonightText("Use without a measured amount") :
+                        ingredient.name + ", " + tonightText("Use without a measured amount"))
+                    .accessibilityIdentifier("tonight.recipe.manual." + ingredient.id.uuidString)
+                    .onChange(of: ingredient.checkedWithoutAmount) { _, checked in
+                        if checked && invalidAmountID == ingredient.id { invalidAmountID = nil }
+                    }
+                if !ingredient.checkedWithoutAmount {
+                    LedgerQuantityFields(amount: row.amount, unit: row.unit,
+                        amountFocus: ($focusedInput, ingredient.id.uuidString), amountLabel: tonightText("Amount (required)"))
+                    .onChange(of: ingredient.amount) { _, _ in
+                        if invalidAmountID == ingredient.id, ingredient.positiveQuantity != nil { invalidAmountID = nil }
+                    }
+                }
+            }
+            .onDelete(perform: deleteIngredients)
+            inputIssue("addIngredient")
+            Button {
+                let next = Ingredient()
+                ingredients.append(next)
+                clearIssue("addIngredient")
+                Task { @MainActor in
+                    await Task.yield()
+                    guard authorized, visibleIngredients.last?.id == next.id else { return }
+                    advance(to: "ingredient-\(next.id)", using: scroll)
+                }
+            } label: {
+                Label(tonightText("Add ingredient"), systemImage: "plus")
+                    .font(.body.weight(.semibold)).foregroundStyle(Theme.action)
+                    .frame(minHeight: 44)
+            }.id("addIngredient")
+        } header: {
+            DinnerSectionTitle(ledgerText("Ingredients"), symbol: "list.bullet")
+        }
+        if pasteEntry || editsPlainSteps {
+            Section {
+                ForEach($lineReview.rows) { $line in
+                    if line.use == .step {
+                        TextField(dinnerText("Cooking instructions"), text: $line.instruction, axis: .vertical)
+                            .focused($focusedInput, equals: "source-step-\(line.id)")
+                            .id("source-step-\(line.id)")
+                    }
+                }
+                TextField(dinnerText("Cooking instructions"), text: $sourceInstructions, axis: .vertical)
+                    .lineLimit(2...8)
+                    .focused($focusedInput, equals: "instructions").id("instructions")
+            } header: {
+                DinnerSectionTitle(dinnerText("Cooking instructions"), symbol: "list.number")
+            } footer: {
+                Text(tonightText("Use a new line for each step."))
+            }
+        }
+        Section {
+            DisclosureGroup(isExpanded: $showRestrictions) {
+                restrictionFields
+            } label: { Text(tonightText("Ingredients, brands and equipment (optional)")) }
+            .disclosureGroupStyle(LabeledFormDisclosureStyle(label: tonightText("Ingredients, brands and equipment (optional)"),
+                identifier: "tonight.recipe.restrictions"))
+        }
+        Button(tonightText("Review recipe facts")) { review(scroll) }
+            .buttonStyle(PrimaryAction())
+            .accessibilityIdentifier("tonight.recipe.review")
+    }
+
     private var nextInput: String? {
         switch focusedInput {
         case "title": return "servings"
@@ -468,6 +597,30 @@ struct TonightRecipeReview: View {
     private func advance(to field: String, using scroll: ScrollViewProxy) {
         scroll.scrollTo(field, anchor: .center)
         focusedInput = field
+    }
+
+    @ViewBuilder private func inputIssue(_ field: String) -> some View {
+        if let invalidInput, invalidInput.field == field {
+            Label(invalidInput.message, systemImage: "exclamationmark.circle")
+                .foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("tonight.recipe.fieldError." + field)
+        }
+    }
+
+    private func clearIssue(_ field: String) {
+        if invalidInput?.field == field { invalidInput = nil }
+    }
+
+    private func prompt(_ field: String, message: String, scroll: ScrollViewProxy) {
+        error = nil
+        invalidInput = (field, message)
+        if field == "addIngredient" {
+            focusedInput = nil
+            scroll.scrollTo(field, anchor: .center)
+        } else {
+            advance(to: field, using: scroll)
+        }
+        UIAccessibility.post(notification: .announcement, argument: message)
     }
 
     private func reviewedFact(_ label: String, _ value: String, field: String, identifier: String? = nil) -> some View {
@@ -558,11 +711,17 @@ struct TonightRecipeReview: View {
         String(format: dinnerText("Lines still in the original only: %lld"), Int64(lineReview.undecided.count))
     }
 
-    private func instructionSummary(_ text: String) -> some View {
-        VStack(alignment: .leading) {
+    private func instructionSummary(_ steps: [RecipeStep]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
             Text(dinnerText("Cooking instructions")).font(.headline)
-            Text(verbatim: text)
-        }
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(verbatim: (index + 1).formatted() + ".").fontWeight(.semibold)
+                        .foregroundStyle(Theme.action).monospacedDigit()
+                    Text(verbatim: dinnerStepBody(step.instruction, number: index + 1))
+                }
+            }
+        }.fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
     }
 
     private func retainedNotes(_ recipe: MealTemplate) -> String? {
@@ -623,6 +782,7 @@ struct TonightRecipeReview: View {
 
     private func classify(_ use: FamilyRecipeLine.Use?, row: FamilyRecipeLine) {
         guard authorized else { return }
+        if use == .ingredient { clearIssue("addIngredient") }
         if use == .ingredient, !ingredients.contains(where: { $0.sourceLineID == row.id }) {
             var entry = Ingredient(ImportedRecipe.ingredientDraft(row.wording, classifiedAsIngredient: true))
             entry.sourceLineID = row.id
@@ -684,6 +844,11 @@ struct TonightRecipeReview: View {
     private func review(_ scroll: ScrollViewProxy) {
         do {
             guard (source?.recipe.ingredients.count ?? 0) <= 200, authorized else { throw TonightMealModel.Failure.unavailable }
+            invalidInput = nil
+            guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                prompt("title", message: tonightText("Give your recipe a title."), scroll: scroll)
+                return
+            }
             guard let servings = try? LedgerEntry.rational(servings), servings > .zero else {
                 error = nil
                 invalidServings = true
@@ -692,9 +857,20 @@ struct TonightRecipeReview: View {
                 return
             }
             let amount = minutes.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard amount.isEmpty || Int(amount) != nil else { throw TonightMealModel.Failure.unavailable }
+            guard amount.isEmpty || Int(amount).map({ $0 >= 0 }) == true else {
+                prompt("minutes", message: tonightText("Enter whole minutes or leave the time blank."), scroll: scroll)
+                return
+            }
+            guard !visibleIngredients.isEmpty else {
+                prompt("addIngredient", message: tonightText("Add at least one ingredient."), scroll: scroll)
+                return
+            }
             var rows: [MealIngredient] = []
             for ingredient in visibleIngredients {
+                guard !ingredient.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    prompt("ingredient-\(ingredient.id)", message: tonightText("Enter the ingredient name."), scroll: scroll)
+                    return
+                }
                 let quantity = ingredient.checkedWithoutAmount ? nil : ingredient.positiveQuantity
                 guard ingredient.checkedWithoutAmount || quantity != nil else {
                     error = nil
@@ -708,7 +884,6 @@ struct TonightRecipeReview: View {
                     notes: prior?.notes ?? "", exclusions: prior?.exclusions ?? [], originalWording: ingredient.originalWording,
                     checkedWithoutAmount: ingredient.checkedWithoutAmount))
             }
-            guard !rows.isEmpty else { throw TonightMealModel.Failure.unavailable }
             // Editing the current Free recipe preserves its identity. Reviewing
             // an accepted recipe creates a new Free copy; its original stays in
             // the accepted library and previous ledger revisions.

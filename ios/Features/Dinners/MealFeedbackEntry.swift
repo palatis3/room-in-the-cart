@@ -53,7 +53,7 @@ struct MealFeedbackEntry: View {
                     }
                 }.id(EditorIdentity(owner: owner, origin: origin, source: source))
             } else { Text(dinnerText("Unlock the same private workspace to review this meal.")) }
-        }.navigationTitle(dinnerText("Private meal feedback")).privacySensitive()
+        }.navigationTitle(dinnerText("Private meal feedback")).navigationBarTitleDisplayMode(.inline).privacySensitive()
     }
 }
 
@@ -79,23 +79,36 @@ private struct MealFeedbackEditor: View {
 
     var body: some View {
         WorkingForm {
+            DinnerBanner(title,
+                detail: dinnerText("Choose any reactions you want to keep for future meal suggestions."),
+                pose: .cook, acknowledgement: reactions.count)
+                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             Section {
-                Text(verbatim: title).marketJournalTitle(.title2)
-                Text(dinnerText("Choose any reactions you want to keep for future meal suggestions."))
-                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 ForEach(MealReaction.allCases, id: \.self) { reaction in
-                    Toggle(name(reaction), isOn: Binding(get: { reactions.contains(reaction) }, set: { selected in
+                    Toggle(isOn: Binding(get: { reactions.contains(reaction) }, set: { selected in
                         if selected { reactions.insert(reaction) } else { reactions.remove(reaction) }
-                    })).accessibilityIdentifier("mealFeedback." + reaction.rawValue)
+                    })) {
+                        Label {
+                            Text(name(reaction)).fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: symbol(reaction)).foregroundStyle(Theme.action).accessibilityHidden(true)
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    .listRowBackground(reactions.contains(reaction) ? DinnerTint.sage : Theme.surface)
+                    .accessibilityIdentifier("mealFeedback." + reaction.rawValue)
                 }
             }
             MealLanguageDraftLink(basis: { languageBasis(original?.revision) }, draft: { .feedback(reactions) }) { result, basis in
                 if case .feedback(let edited) = result { reactions = edited; assistedBasis = basis }
             }
             Section {
-                if failed { Text(dinnerText("Feedback changed or could not be saved. Reopen this meal to review it.")) }
+                if failed {
+                    Text(dinnerText("Feedback changed or could not be saved. Reopen this meal to review it."))
+                        .foregroundStyle(Theme.warning)
+                }
                 Button(dinnerText("Save private feedback")) { submit(reactions) }
-                    .buttonStyle(PrimaryAction())
+                    .buttonStyle(PrimaryAction(journal: true))
                     .disabled(reactions == Set(original?.reactions ?? [])).accessibilityIdentifier("mealFeedback.save")
                 if original != nil {
                     Button(dinnerText("Remove my feedback"), role: .destructive) { submit([]) }
@@ -113,6 +126,15 @@ private struct MealFeedbackEditor: View {
             let saved = await save(selected, original?.revision, assistedBasis)
             busy = false
             if saved { dismiss() } else { failed = true }
+        }
+    }
+
+    private func symbol(_ reaction: MealReaction) -> String {
+        switch reaction {
+        case .makeAgain: "heart"
+        case .tooMuchEffort: "timer"
+        case .childrenLikedIt: "face.smiling"
+        case .tooManyLeftovers: "takeoutbag.and.cup.and.straw"
         }
     }
 

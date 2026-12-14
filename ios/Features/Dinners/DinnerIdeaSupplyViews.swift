@@ -20,39 +20,24 @@ struct DinnerIdeaSupplyViews: View {
             let rows = supplyAvailable ? (try? DinnerIdeaSupplyReview.rows(idea: idea, shop: shop, workspace: model.workspace,
                 workspaceID: workspaceID, journey: journey, canonical: canonical, at: now, preferences: model.mealPreferences)) : nil
             VStack(alignment: .leading, spacing: 12) {
-                Text(dinnerText("Stock and whole packs")).font(.headline).accessibilityAddTraits(.isHeader)
+                DinnerSectionTitle(dinnerText("Stock and whole packs"), symbol: "shippingbox")
                 Text(dinnerText("Only explicitly matched food is credited. Reviewing an idea leaves the shopping list and reservations unchanged."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 if let rows {
                     ForEach(rows) { row in
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(row.ingredients.map(\.name).joined(separator: " + ")).font(.headline)
-                            if let matched = row.matchedName { Text(dinnerFormat("Matched food: %@", matched)) }
-                            ForEach(Array(row.preferenceResults.enumerated()), id: \.offset) { MealPreferenceIssues(result: $0.element) }
-                            if row.excludedMatch { Text(dinnerText("This food or pack conflicts with the exclusions. Review the match.")) }
-                            Text(dinnerFormat("Recipe needs: %@", dinnerQuantity(row.demand)))
-                            ForEach(row.reservations) { reservation in
-                                Text(dinnerFormat(reservation.protected ? "Protected for %@: %@" : "Reserved for %@: %@",
-                                                  reservation.name, dinnerQuantity(reservation.quantity)))
-                            }
-                            Text(dinnerFormat("Confirmed stock free for this idea: %@", dinnerQuantity(row.credited)))
-                                .fixedSize(horizontal: false, vertical: true)
-                            Text(dinnerFormat("Still to cover: %@", dinnerQuantity(row.uncovered)))
-                            Text(dinnerFormat("Usable in one pack: %@", dinnerQuantity(row.pack?.usableQuantity)))
-                            Text(dinnerFormat("Whole packs for the remainder: %@", row.packs.map(String.init) ?? dinnerText("Unresolved")))
-                            if model.budgetVisible {
-                                Text(dinnerFormat("Estimated item cost: %@", dinnerMoney(row.cost)))
-                            }
-                            if model.budgetVisible, let source = row.source, let date = row.observedAt {
-                                Text(source + " · " + date.formatted(date: .abbreviated, time: .shortened)).font(.footnote)
-                            }
-                            if row.conflictingPacks { Text(dinnerText("These pack observations differ. Review one pack for this food.")) }
-                            ForEach(row.ingredients) { ingredient in
-                                Button(dinnerFormat("Review stock and pack for %@", ingredient.name)) { editingBasis = canonical?.basis; editing = ingredient }
-                                    .buttonStyle(.borderless).foregroundStyle(Theme.action).frame(minHeight: 44)
-                                    .accessibilityIdentifier("ideaSupplyEdit-" + ingredient.id.uuidString)
-                            }
-                        }
                         Divider()
+                        supplyDetails(row)
+                        ForEach(row.ingredients) { ingredient in
+                            Button {
+                                editingBasis = canonical?.basis
+                                editing = ingredient
+                            } label: {
+                                JournalActionLabel(dinnerFormat("Review stock and pack for %@", ingredient.name),
+                                                   systemImage: "square.and.pencil")
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityIdentifier("ideaSupplyEdit-" + ingredient.id.uuidString)
+                        }
                     }
                 } else {
                     if pickup.pantryIsActive && !supplyAvailable {
@@ -84,6 +69,47 @@ struct DinnerIdeaSupplyViews: View {
         } else {
             Text(dinnerText("Private pantry and pack evidence is available in the local shopper workspace."))
         }
+    }
+
+    private func supplyDetails(_ row: IdeaSupplyRow) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(row.ingredients.map(\.name).joined(separator: " + ")).marketJournalTitle(.title3)
+            if let matched = row.matchedName {
+                Text(dinnerFormat("Matched food: %@", matched)).foregroundStyle(Theme.secondary)
+            }
+            ForEach(Array(row.preferenceResults.enumerated()), id: \.offset) { MealPreferenceIssues(result: $0.element) }
+            if row.excludedMatch {
+                Text(dinnerText("This food or pack conflicts with the exclusions. Review the match."))
+                    .foregroundStyle(Theme.warning)
+            }
+            Text(dinnerFormat("Recipe needs: %@", dinnerQuantity(row.demand))).fontWeight(.semibold)
+            ForEach(row.reservations) { reservation in
+                Text(dinnerFormat(reservation.protected ? "Protected for %@: %@" : "Reserved for %@: %@",
+                                  reservation.name, dinnerQuantity(reservation.quantity)))
+            }
+            Text(dinnerFormat("Confirmed stock free for this idea: %@", dinnerQuantity(row.credited)))
+            Text(dinnerFormat("Still to cover: %@", dinnerQuantity(row.uncovered)))
+                .font(.headline).foregroundStyle(Theme.action)
+            Text(dinnerFormat("Usable in one pack: %@", dinnerQuantity(row.pack?.usableQuantity)))
+            Text(dinnerFormat("Whole packs for the remainder: %@", row.packs.map(String.init) ?? dinnerText("Unresolved")))
+            if model.budgetVisible {
+                Text(dinnerFormat("Estimated item cost: %@", dinnerMoney(row.cost)))
+                    .font(.headline)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(row.cost == nil ? DinnerTint.honey : DinnerTint.lavender,
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                if let source = row.source, let date = row.observedAt {
+                    Text(source + " · " + date.formatted(date: .abbreviated, time: .shortened))
+                        .font(.footnote).foregroundStyle(Theme.secondary)
+                }
+            }
+            if row.conflictingPacks {
+                Text(dinnerText("These pack observations differ. Review one pack for this food."))
+                    .foregroundStyle(Theme.warning)
+            }
+        }
+        .font(.subheadline).monospacedDigit().fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -142,15 +168,12 @@ private struct IdeaSupplyEditor: View {
 
     private var supplyForm: some View {
         WorkingForm {
-            Section(dinnerText("Reviewed food details")) {
-                MealEvidenceFields(draft: $foodDetails, foodOnly: true)
-            }
-
             Section {
                 Text(dinnerText("Review ingredient supply"))
                     .font(.headline).fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader).accessibilityIdentifier("ideaSupplyHeading")
-                Text(ingredient.name).font(.headline)
+                DinnerAmountRow(ingredient.name, value: ingredient.reviewedAmountLabel)
+                    .font(.headline).listRowBackground(DinnerTint.lavender)
                 Picker(dinnerText("Matched shopping list or pantry food"), selection: $foodID) {
                     Text(dinnerText("No confirmed match")).tag(nil as UUID?)
                     ForEach(foods) { food in Text(food.name + " · " + food.detail).tag(Optional(food.id)) }
@@ -158,10 +181,18 @@ private struct IdeaSupplyEditor: View {
                 // Native menu selection labels can truncate at accessibility sizes.
                 // Mirror the selected option in a wrapping, independently readable row.
                 Text(selectedFoodDescription).fixedSize(horizontal: false, vertical: true)
+                    .fontWeight(.semibold).foregroundStyle(Theme.action)
                     .accessibilityIdentifier("ideaSupplySelectedFood")
                 Text(dinnerText("Check the food identity and exclusions before matching it."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
             }
-            Section(dinnerText("Observed pack, optional")) {
+            // Food details belong to the chosen product and reset when the match changes.
+            Section {
+                MealEvidenceFields(draft: $foodDetails, foodOnly: true)
+            } header: {
+                DinnerSectionTitle(dinnerText("Reviewed food details"), symbol: "checklist")
+            }
+            Section {
                 supplyField(dinnerText("Usable amount per pack"), value: $packYield,
                             focus: .packYield, identifier: "ideaSupplyYield")
                 DinnerUnitPicker(unit: $unit)
@@ -173,9 +204,13 @@ private struct IdeaSupplyEditor: View {
                             focus: .source, identifier: "ideaSupplySource", axis: .vertical)
                 DatePicker(dinnerText("Observed at"), selection: $observedAt, in: ...Date())
                 Text(dinnerText("Leave missing pack terms blank. An existing current pack review can be used for the matched list food."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            } header: {
+                DinnerSectionTitle(dinnerText("Observed pack, optional"), symbol: "shippingbox")
             }
-            if let error { Text(error).foregroundStyle(.red) }
-            Button(dinnerText("Use these reviewed details")) { apply() }.accessibilityIdentifier("ideaSupplyConfirm")
+            if let error { Text(error).foregroundStyle(Theme.error) }
+            Button(dinnerText("Use these reviewed details")) { apply() }
+                .buttonStyle(PrimaryAction(journal: true)).accessibilityIdentifier("ideaSupplyConfirm")
         }
     }
 
@@ -187,9 +222,11 @@ private struct IdeaSupplyEditor: View {
     private func supplyField(_ title: String, value: Binding<String>, focus: Field,
                              identifier: String, axis: Axis = .horizontal) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.body).fixedSize(horizontal: false, vertical: true)
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityHidden(true)
             TextField(title, text: value, prompt: Text(""), axis: axis)
+                .textFieldStyle(WorkingInputStyle())
                 .fixedSize(horizontal: false, vertical: true)
                 .focused($field, equals: focus)
                 .accessibilityLabel(title).accessibilityIdentifier(identifier)

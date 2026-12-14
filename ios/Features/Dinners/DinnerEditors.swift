@@ -94,6 +94,7 @@ struct DinnerTemplateEditor: View {
     @State private var confirmDiscard = false
     @State private var newIngredient: UUID?
     @State private var showFieldErrors = false
+    @State private var reviewFailure: UUID?
     @State private var originalIdea: DinnerIdeaDraft?
     @State private var atHome: [UUID: String] = [:]
     @State private var draft: DinnerTemplateDraft
@@ -118,6 +119,7 @@ struct DinnerTemplateEditor: View {
     @AccessibilityFocusState private var savedResultFocused: Bool
     @Environment(\.scenePhase) private var scene
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var verticalSize
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dinnerHousehold) private var dinnerHousehold
@@ -194,6 +196,12 @@ struct DinnerTemplateEditor: View {
         if reviewPresentation == .inPlaceClosingDecisionOnSave, manualSaveResult != nil { closeDecision?() }
     }
 
+    // Keep Review within reach for a long grocery list. On short screens and at
+    // accessibility sizes the button scrolls with the form to leave room to type.
+    private var pinsReview: Bool {
+        purpose == .manual && !typeSize.isAccessibilitySize && verticalSize != .compact
+    }
+
     private var focusedForm: some View {
         DinnerEditorFocus { focus in focusedEditor(focus) }.dinnerAccess(model)
     }
@@ -210,12 +218,19 @@ struct DinnerTemplateEditor: View {
                         // Bring the lazy row into the form before asking its name field to focus.
                         if let id { scroll.scrollTo(id, anchor: .top) }
                     }
+                    .onChange(of: reviewFailure) { _, _ in
+                        scroll.scrollTo("reviewFeedback", anchor: .bottom)
+                    }
                     .onChange(of: inputFocus.wrappedValue) { _, field in
                         guard showFieldErrors, let field, field == "title" || field == "servings" else { return }
                         scroll.scrollTo(field, anchor: .top)
                     }
             }
-            if !showPreview, manualSaveResult != nil {
+            if !showPreview, manualSaveResult == nil, pinsReview {
+                reviewButton(inputFocus)
+                    .padding(.horizontal, 20).padding(.vertical, 8)
+                    .background(Theme.canvas)
+            } else if !showPreview, manualSaveResult != nil {
                 Button(dinnerText("Done")) { dismiss() }
                     .buttonStyle(PrimaryAction()).accessibilityIdentifier("dinner.manual.done")
                     .padding(.horizontal, 20).padding(.vertical, 8)
@@ -223,7 +238,7 @@ struct DinnerTemplateEditor: View {
             }
         }
         .navigationTitle(purpose == .manual ? dinnerText("Manual dinner") : purpose == .idea ? dinnerText("Dinner idea") : dinnerText("Reusable dinner"))
-        .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
+        .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(hasManualEdits && !isDecisionRoot)
         .interactiveDismissDisabled(hasManualEdits)
         .confirmationDialog(dinnerText("Discard this dinner?"), isPresented: $confirmDiscard, titleVisibility: .visible) {
@@ -264,7 +279,7 @@ struct DinnerTemplateEditor: View {
                 Section {
                     HStack(alignment: .center, spacing: 14) {
                         VStack(alignment: .leading, spacing: 8) {
-                            if let reviewed { Text(verbatim: reviewed.title).font(Theme.editorialFont(.title2)) }
+                            if let reviewed { Text(verbatim: reviewed.title).marketJournalTitle(.title2) }
                             Text(dinnerText(savedAsDraft ? "Idea draft saved. You can edit it again in Dinner ideas." :
                                 "Dinner saved. Choose it separately to add grocery needs."))
                                 .accessibilityFocused($savedResultFocused)
@@ -279,32 +294,19 @@ struct DinnerTemplateEditor: View {
                         if showsFirstSaveMark {
                             BrandCartMotion(cue: firstSaveCue, kind: .firstDinner)
                                 .frame(width: 48, height: 48)
+                        } else if !typeSize.isAccessibilitySize {
+                            DinnerPear(savedAsDraft ? .book : .checked, size: 64)
                         }
                     }
+                    .dinnerPaper(DinnerTint.sage)
+                    .listRowInsets(EdgeInsets())
                     .accessibilityElement(children: .contain)
                     .onAppear { savedResultFocused = true }
                     Button(dinnerText("Done")) { dismiss() }.buttonStyle(PrimaryAction())
                 }
             } else if let reviewed {
-                Section(dinnerText("Review dinner")) {
-                    Text(reviewed.title).font(Theme.editorialFont(.title2))
-                    LabeledContent(ledgerText("Servings")) {
-                        Text(verbatim: reviewed.servings.description).font(.headline).monospacedDigit()
-                    }
-                    if let minutes = reviewed.leadTimeMinutes {
-                        Text(tonightText("Preparation time") + " · " + Duration.seconds(minutes * 60).formatted(.units(allowed: [.minutes])))
-                    }
-                    MealPreferenceIssues(result: MealEligibilityPolicy.evaluate(profile: model.mealPreferences, template: reviewed))
-                    ForEach(reviewed.ingredients) { ingredient in
-                        LabeledContent(ingredient.name) {
-                            Text(verbatim: ingredient.reviewedAmountLabel).monospacedDigit()
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                    ForEach(reviewed.servingGroups) { group in
-                        Text(dinnerFormat("%@ · %@ servings", group.name, group.servings.description))
-                        if group.isProtected { Text(dinnerText("Protected group")) }
-                    }
+                reviewedFacts(reviewed)
+                Section {
                     if let idea = reviewedIdea {
                         let review = DinnerIdeaEngine.review(idea)
                         ForEach(review.issues, id: \.self) { Text(dinnerIssue($0)) }
@@ -351,16 +353,7 @@ struct DinnerTemplateEditor: View {
                                      offersAtHome: purpose == .manual && model.localIdeaWorkspaceID != nil,
                                      manual: purpose == .manual, showFieldErrors: showFieldErrors) {
                     if purpose == .manual {
-                        Section(dinnerText("Night")) {
-                            Toggle(dinnerText("Assign a date"), isOn: $scheduled)
-                            if scheduled {
-                                DatePicker(dinnerText("Dinner date"), selection: $date, displayedComponents: .date)
-                                    .accessibilityIdentifier("dinner.manual.date")
-                                    .environment(\.timeZone, model.shop.flatMap { TimeZone(identifier: $0.basis.timeZoneIdentifier) } ?? .current)
-                            } else {
-                                Text(dinnerText("You can choose a night later.")).font(.subheadline).foregroundStyle(Theme.secondary)
-                            }
-                        }
+                        nightPicker
                     }
                 }
                 if purpose == .reusable {
@@ -394,86 +387,188 @@ struct DinnerTemplateEditor: View {
                     NavigationLink(HistoryCopy.text("Family decision history")) { FamilyDecisionsEntry(localShopID: model.shop?.id, initialDish: draft.title) }
                         .foregroundStyle(Theme.action)
                 }
-                reviewAction(inputFocus)
+                if purpose == .manual, let shop = model.shop { grocerySummary(shop) }
+                if !pinsReview { Section { reviewButton(inputFocus) } }
             }
-            if !completed, manualResult == nil { DinnerFeedback(model: model) }
+            if !completed, manualResult == nil { DinnerFeedback(model: model).id("reviewFeedback") }
         }.id(manualResult != nil)
     }
 
-    private func reviewAction(_ focus: FocusState<String?>.Binding) -> some View {
+    private var nightPicker: some View {
         Section {
-            if purpose == .manual, let shop = model.shop {
+            HStack(spacing: 12) {
+                if !typeSize.isAccessibilitySize {
+                    DinnerPear(.date, size: 52, acknowledgement: scheduled ? 1 : 0)
+                }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(verbatim: dinnerDestinationLabel(shop, in: model.workspace))
-                        .font(.headline).foregroundStyle(Theme.ink)
-                    let entered = draft.ingredients.filter { !$0.isEmptyPlaceholder }
-                    if entered.isEmpty {
-                        Text(dinnerText("Only the dinner will be saved. Your shopping list stays the same."))
-                    } else {
-                        ForEach(entered) { row in
-                            let home = row.checkedWithoutAmount && atHome[row.id] == row.name
-                            let amount = row.checkedWithoutAmount ? dinnerText("No amount specified") :
-                                dinnerQuantity(try? row.reviewedQuantity())
-                            Text(verbatim: [row.name, amount, home ? dinnerText("Already at home") : ""]
-                                .filter { !$0.isEmpty }.joined(separator: " · "))
-                        }
+                    Toggle(dinnerText("Assign a date"), isOn: $scheduled)
+                        .toggleStyle(LabeledRowToggleStyle())
+                    if !scheduled {
+                        Text(dinnerText("You can choose a night later."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
                     }
                 }
-                .font(.subheadline).foregroundStyle(Theme.secondary)
-                .accessibilityIdentifier("dinner.manual.grocerySummary")
             }
-            Button(dinnerText("Review")) { review(focus) }
-                .buttonStyle(PrimaryAction()).disabled(!model.editable)
-                .accessibilityIdentifier("ledgerReviewDinner")
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .background(DinnerTint.lavender)
+            .listRowInsets(EdgeInsets())
+            if scheduled {
+                DatePicker(dinnerText("Dinner date"), selection: $date, displayedComponents: .date)
+                    .accessibilityIdentifier("dinner.manual.date")
+                    .environment(\.timeZone, model.shop.flatMap { TimeZone(identifier: $0.basis.timeZoneIdentifier) } ?? .current)
+            }
+        } header: {
+            DinnerSectionTitle(dinnerText("Night"), symbol: "calendar")
         }
     }
 
-    private func manualSaveConfirmation(_ result: ManualSaveResult) -> some View {
+    @ViewBuilder private func reviewedFacts(_ meal: MealTemplate) -> some View {
         Section {
-            switch result {
-            case .saved(let review):
-                let occurrence = review.occurrence
-                Label {
-                    Text(dinnerText("Dinner changes saved."))
-                } icon: {
-                    Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
-                }
-                    .font(.subheadline.weight(.semibold))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(dinnerText("Dinner changes saved."))
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("dinner.manual.saved")
-                    .accessibilityFocused($savedResultFocused)
-                    .onAppear { savedResultFocused = true }
-                Text(verbatim: occurrence.title).font(Theme.editorialFont(.title2))
-                let groceries = review.ingredients.filter { !review.atHomeLines.contains($0.lineID) }
-                if let shop = model.shop {
-                    let list = dinnerDestinationLabel(shop, in: model.workspace)
-                    Text(verbatim: groceries.isEmpty ? dinnerFormat("No groceries added to %@.", list)
-                        : dinnerFormat("Added to %@", list)).font(.subheadline.weight(.semibold))
-                        .accessibilityIdentifier("dinner.manual.groceryResult")
-                }
-                Text(occurrence.scheduledDay.map { DinnerWeekDate.label($0, locale: locale) } ?? dinnerText("Unscheduled"))
-                    .accessibilityIdentifier("dinner.manual.savedDate")
-                Text(dinnerFormat("Servings: %@", occurrence.servings.description))
-                let home = review.ingredients.filter { review.atHomeLines.contains($0.lineID) }
-                if model.shop != nil, !review.ingredients.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(groceries) { item in
-                            let amount = item.isHandCheckedUnmeasuredIngredient ? dinnerText("No amount specified") : dinnerQuantity(item.quantity)
-                            Text(verbatim: item.productName + " · " + amount)
-                        }
-                        if !home.isEmpty {
-                            Text(dinnerText("Already at home")).font(.headline)
-                            ForEach(home) { item in Text(verbatim: item.productName) }
-                        }
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: meal.title).marketJournalTitle(.title2)
+                    LabeledContent(ledgerText("Servings")) {
+                        Text(verbatim: meal.servings.description).font(.headline).monospacedDigit()
+                    }
+                    if let minutes = meal.leadTimeMinutes {
+                        Text(tonightText("Preparation time") + " · " + Duration.seconds(minutes * 60).formatted(.units(allowed: [.minutes])))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
                     }
                 }
+                if !typeSize.isAccessibilitySize { DinnerPear(.book, size: 60) }
+            }
+            .dinnerPaper()
+            .listRowInsets(EdgeInsets())
+            MealPreferenceIssues(result: MealEligibilityPolicy.evaluate(profile: model.mealPreferences, template: meal))
+        } header: {
+            DinnerSectionTitle(dinnerText("Review dinner"), symbol: "checklist")
+        }
+        DinnerReviewedIngredients(ingredients: meal.ingredients)
+        if !meal.servingGroups.isEmpty {
+            Section {
+                ForEach(meal.servingGroups) { group in
+                    Text(dinnerFormat("%@ · %@ servings", group.name, group.servings.description))
+                    if group.isProtected {
+                        Label(dinnerText("Protected group"), systemImage: "lock")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                    }
+                }
+            } header: {
+                DinnerSectionTitle(dinnerText("Serving groups"), symbol: "person.2")
+            }
+        }
+        DinnerReviewedInstructions(steps: meal.recipeSteps)
+        if !meal.notes.isEmpty || !meal.exclusions.isEmpty || meal.sourceURL != nil {
+            Section {
+                if !meal.notes.isEmpty { Text(verbatim: meal.notes) }
+                if !meal.exclusions.isEmpty {
+                    Text(ledgerFormat("Exclusions: %@", meal.exclusions.joined(separator: ", ")))
+                }
+                if let source = meal.sourceURL {
+                    Text(verbatim: source).textSelection(.enabled).font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+            } header: {
+                DinnerSectionTitle(dinnerText("Notes"), symbol: "note.text")
+            }
+        }
+    }
+
+    private func reviewButton(_ focus: FocusState<String?>.Binding) -> some View {
+        Button(dinnerText("Review")) { review(focus) }
+            .buttonStyle(PrimaryAction()).disabled(!model.editable)
+            .accessibilityIdentifier("ledgerReviewDinner")
+    }
+
+    private func grocerySummary(_ shop: ShoppingLedger) -> some View {
+        let entered = draft.ingredients.filter { !$0.isEmptyPlaceholder }
+        return Section {
+            VStack(alignment: .leading, spacing: 10) {
+                Label(dinnerDestinationLabel(shop, in: model.workspace), systemImage: "basket")
+                    .font(.headline).foregroundStyle(Theme.ink)
+                if entered.isEmpty {
+                    Text(dinnerText("Only the dinner will be saved. Your shopping list stays the same."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                } else {
+                    ForEach(entered) { row in
+                        let home = row.checkedWithoutAmount && atHome[row.id] == row.name
+                        let amount = row.checkedWithoutAmount ? dinnerText("No amount specified") :
+                            dinnerQuantity(try? row.reviewedQuantity(), named: row.name)
+                        VStack(alignment: .leading, spacing: 4) {
+                            GroceryNameAndAmount(name: row.name, amount: amount)
+                            if home {
+                                Label(dinnerText("Already at home"), systemImage: "checkmark.circle")
+                                    .font(.subheadline.weight(.medium)).foregroundStyle(Theme.onSelection)
+                            }
+                        }.accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            .dinnerPaper()
+            .listRowInsets(EdgeInsets())
+            .accessibilityIdentifier("dinner.manual.grocerySummary")
+        }
+    }
+
+    @ViewBuilder private func manualSaveConfirmation(_ result: ManualSaveResult) -> some View {
+        switch result {
+        case .saved(let review):
+            let occurrence = review.occurrence
+            let groceries = review.ingredients.filter { !review.atHomeLines.contains($0.lineID) }
+            let home = review.ingredients.filter { review.atHomeLines.contains($0.lineID) }
+            Section {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 7) {
+                        Label(dinnerText("Dinner changes saved."), systemImage: "checkmark.circle.fill")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onSelection)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(dinnerText("Dinner changes saved."))
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("dinner.manual.saved")
+                            .accessibilityFocused($savedResultFocused)
+                            .onAppear { savedResultFocused = true }
+                        Text(verbatim: occurrence.title).marketJournalTitle(.title2)
+                        Text(occurrence.scheduledDay.map { DinnerWeekDate.label($0, locale: locale) } ?? dinnerText("Unscheduled"))
+                            .accessibilityIdentifier("dinner.manual.savedDate")
+                        Text(dinnerFormat("Servings: %@", occurrence.servings.description)).monospacedDigit()
+                    }
+                    .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
+                    if !typeSize.isAccessibilitySize { DinnerPear(.checked, size: 72) }
+                }
+                .dinnerPaper(DinnerTint.sage)
+                .listRowInsets(EdgeInsets())
+            }
+            if let shop = model.shop {
+                let list = dinnerDestinationLabel(shop, in: model.workspace)
+                Section {
+                    Text(verbatim: groceries.isEmpty ? dinnerFormat("No groceries added to %@.", list)
+                        : dinnerFormat("Added to %@", list))
+                        .marketJournalTitle(.title3)
+                        .accessibilityIdentifier("dinner.manual.groceryResult")
+                    ForEach(groceries) { item in
+                        let amount = item.isHandCheckedUnmeasuredIngredient ? dinnerText("No amount specified")
+                            : dinnerQuantity(item.quantity, named: item.productName)
+                        GroceryNameAndAmount(name: item.productName, amount: amount)
+                            .accessibilityElement(children: .combine)
+                    }
+                }
+                if !home.isEmpty {
+                    Section {
+                        ForEach(home) { item in
+                            Label(item.productName, systemImage: "checkmark.circle")
+                                .foregroundStyle(Theme.onSelection)
+                        }
+                    } header: {
+                        DinnerSectionTitle(dinnerText("Already at home"), symbol: "house")
+                    }
+                }
+            }
+            Section {
                 Text(dinnerText("Find this meal in All chosen dinners. Your reusable recipes stayed the same."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
-            case .changed:
-                Text(dinnerText("This dinner changed. Review the current dinner plan."))
+                    .dinnerPaper().listRowInsets(EdgeInsets())
             }
+        case .changed:
+            Section { Text(dinnerText("This dinner changed. Review the current dinner plan.")) }
         }
     }
 
@@ -528,6 +623,8 @@ struct DinnerTemplateEditor: View {
                     manualReview = ManualReview(proposal: preview.proposal, occurrence: occurrence,
                         ingredients: ingredients, atHomeLines: preview.confirmedAtHomeLineIDs.intersection(ingredients.map(\.lineID)))
                     showPreview = true
+                } else if model.error != nil {
+                    reviewFailure = UUID()
                 }
             } else if purpose == .idea {
                 var idea = try originalIdea ?? model.newIdea(seed: 0, exclusions: DinnerEntry.list(draft.exclusions), manual: template)
@@ -544,9 +641,82 @@ struct DinnerTemplateEditor: View {
                 reviewed = template
                 model.clearErrorAfterSuccessfulReview()
             }
-        } catch { model.report(error) }
+        } catch {
+            model.report(error)
+            if pinsReview {
+                inputFocus.wrappedValue = nil
+                reviewFailure = UUID()
+            }
+        }
     }
 }
+
+struct DinnerReviewedIngredients: View {
+    let ingredients: [MealIngredient]
+    var body: some View {
+        if !ingredients.isEmpty {
+            Section {
+                ForEach(ingredients) { ingredient in
+                    VStack(alignment: .leading, spacing: 4) {
+                        GroceryNameAndAmount(name: ingredient.name, amount: ingredient.reviewedAmountLabel)
+                        if !ingredient.notes.isEmpty {
+                            Text(verbatim: ingredient.notes).font(.subheadline).foregroundStyle(Theme.secondary)
+                        }
+                        if !ingredient.exclusions.isEmpty {
+                            Text(ledgerFormat("Exclusions: %@", ingredient.exclusions.joined(separator: ", ")))
+                                .font(.subheadline)
+                        }
+                    }.accessibilityElement(children: .combine)
+                }
+            } header: {
+                DinnerSectionTitle(dinnerText("Ingredients"), symbol: "basket")
+            }
+        }
+    }
+}
+
+struct DinnerReviewedInstructions: View {
+    let steps: [RecipeStep]?
+    @State private var expanded = false
+
+    var body: some View {
+        if let steps, !steps.isEmpty {
+            if steps.count > 4 {
+                Section {
+                    DisclosureGroup(isExpanded: $expanded) {
+                        stepRows(steps)
+                    } label: {
+                        DinnerSectionTitle(dinnerText("Cooking instructions"), symbol: "list.number")
+                        Text(verbatim: steps.count.formatted()).font(.headline).foregroundStyle(Theme.action)
+                    }
+                    .disclosureGroupStyle(LabeledFormDisclosureStyle(identifier: "dinner.review.instructions"))
+                }
+            } else {
+                Section {
+                    stepRows(steps)
+                } header: {
+                    DinnerSectionTitle(dinnerText("Cooking instructions"), symbol: "list.number")
+                }
+            }
+        }
+    }
+
+    private func stepRows(_ steps: [RecipeStep]) -> some View {
+        ForEach(steps.indices, id: \.self) { index in
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text((index + 1).formatted()).font(.headline).foregroundStyle(Theme.action)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(verbatim: steps[index].instruction)
+                    if let minutes = steps[index].suggestedTimerMinutes {
+                        Text(String(format: recordsText("Suggested timer: %lld min"), Int64(minutes)))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                }
+            }.accessibilityElement(children: .combine)
+        }
+    }
+}
+
 struct DinnerTemplateFields<Night: View>: View {
     @Binding var draft: DinnerTemplateDraft
     let focus: FocusState<String?>.Binding
@@ -559,11 +729,12 @@ struct DinnerTemplateFields<Night: View>: View {
     @State private var showRecipeDetails = false
     @State private var showPreferences = false
     @State private var pendingRemoval: DinnerIngredientDraft?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        Section(dinnerText("Dinner")) {
+        Section {
             DinnerNamedInput(title: dinnerText("Dinner name"), activate: { focus.wrappedValue = "title" }) {
-                TextField(dinnerText("Dinner name"), text: $draft.title, prompt: Text(dinnerText("For example, bean tacos")))
+                TextField(dinnerText("Dinner name"), text: $draft.title, prompt: Text(dinnerText("For example, bean tacos")).foregroundStyle(Theme.secondary))
                     .focused(focus, equals: "title")
                     .submitLabel(.next)
                     .onSubmit { focus.wrappedValue = "servings" }
@@ -573,7 +744,7 @@ struct DinnerTemplateFields<Night: View>: View {
                 Text(dinnerText("Enter a dinner name.")).foregroundStyle(Theme.error).accessibilityIdentifier("dinner.manual.nameError")
             }
             DinnerNamedInput(title: dinnerText("Total servings"), activate: { focus.wrappedValue = "servings" }) {
-                TextField(dinnerText("Total servings"), text: $draft.servings, prompt: Text(dinnerText("For example, 2")))
+                TextField(dinnerText("Total servings"), text: $draft.servings, prompt: Text(dinnerText("For example, 2")).foregroundStyle(Theme.secondary))
                     .focused(focus, equals: "servings")
                     .submitLabel(.done).onSubmit { focus.wrappedValue = nil }
                     .accessibilityIdentifier("ledgerDinnerServings")
@@ -582,11 +753,13 @@ struct DinnerTemplateFields<Night: View>: View {
             if showFieldErrors, (try? DinnerEntry.positive(draft.servings)) == nil {
                 Text(dinnerText("Total servings: enter a number greater than zero.")).foregroundStyle(Theme.error)
             }
+        } header: {
+            DinnerSectionTitle(dinnerText("Dinner"), symbol: "fork.knife")
         }
         night()
         if !manual { recipeDetails }
-        Section(dinnerText("Ingredients")) {
-            Text(dinnerText(manual ? "Leave this blank to plan just the dinner. For an ingredient you won’t measure, turn on “Use without a measured amount”." : "Enter exact amounts or leave them unresolved. Count means individual units, not packs."))
+        Section {
+            Text(dinnerText(manual ? "Skip this section for dinner only. To add an ingredient, enter an amount or choose “Use without a measured amount”." : "Enter exact amounts or leave them unresolved. Count means individual units, not packs."))
                 .font(.subheadline).foregroundStyle(Theme.secondary)
             ForEach(draft.ingredients) { ingredient in
                 ingredientRow(ingredient)
@@ -596,11 +769,14 @@ struct DinnerTemplateFields<Night: View>: View {
                 draft.ingredients.append(added)
                 newIngredient = added.id
             } label: {
-                Label(dinnerText("Add ingredient"), systemImage: "plus")
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                Label(dinnerText(draft.ingredients.isEmpty ? "Add ingredient" : "Add another ingredient"), systemImage: "plus")
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
             }.foregroundStyle(Theme.action).disabled(draft.ingredients.count >= 200)
                 .accessibilityIdentifier("dinner.ingredient.add")
+        } header: {
+            DinnerSectionTitle(dinnerText("Ingredients"), symbol: "basket")
         }
         .confirmationDialog(dinnerText("Remove this ingredient?"), isPresented: Binding(
             get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }
@@ -617,10 +793,13 @@ struct DinnerTemplateFields<Night: View>: View {
         Section {
             DisclosureGroup(isExpanded: $showPreferences) {
                 MealEvidenceFields(draft: $draft.evidence, focus: focus)
-            } label: { Text(tonightText("Ingredients, brands and equipment (optional)")) }
+            } label: {
+                Label(tonightText("Ingredients, brands and equipment (optional)"), systemImage: "slider.horizontal.3")
+                    .foregroundStyle(Theme.action)
+            }
             .disclosureGroupStyle(LabeledFormDisclosureStyle(label: tonightText("Ingredients, brands and equipment (optional)"), identifier: "dinner.mealEvidence"))
         }
-        Section(dinnerText("Serving groups")) {
+        Section {
             if !manual || !draft.groups.isEmpty {
                 Text(dinnerText("Name each group explicitly. Protected groups keep their reviewed portions when guests change."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
@@ -640,9 +819,15 @@ struct DinnerTemplateFields<Night: View>: View {
                     Toggle(dinnerText("Protected group"), isOn: row.isProtected)
                     Button(dinnerText("Remove group"), role: .destructive) { draft.groups.removeAll { $0.id == group.id } }
                         .buttonStyle(.borderless).foregroundStyle(Theme.error)
-                }.padding(.vertical, 6)
+                }.padding(.vertical, 6).textFieldStyle(WorkingInputStyle())
             }
-            Button(dinnerText("Add serving group")) { draft.groups.append(DinnerGroupDraft()) }.foregroundStyle(Theme.action).disabled(draft.groups.count >= 100)
+            Button { draft.groups.append(DinnerGroupDraft()) } label: {
+                Label(dinnerText("Add serving group"), systemImage: "person.badge.plus")
+                    .frame(minHeight: 44)
+            }
+            .foregroundStyle(Theme.action).disabled(draft.groups.count >= 100)
+        } header: {
+            DinnerSectionTitle(dinnerText("Serving groups"), symbol: "person.2")
         }
     }
 
@@ -656,10 +841,19 @@ struct DinnerTemplateFields<Night: View>: View {
             }
             if let source = ingredient.originalWording { Text(verbatim: source).font(.subheadline).foregroundStyle(Theme.secondary) }
             draftField(dinnerText("Ingredient name"), value: row.name, key: prefix + "name")
+            if !ingredient.checkedWithoutAmount {
+                ingredientAmount(row, prefix: prefix)
+            }
             Toggle(tonightText("Use without a measured amount"), isOn: row.checkedWithoutAmount)
                 .toggleStyle(LabeledRowToggleStyle())
                 .accessibilityLabel(ingredient.name.isEmpty ? tonightText("Use without a measured amount") :
                     ingredient.name + ", " + tonightText("Use without a measured amount"))
+            if offersAtHome, !ingredient.checkedWithoutAmount, ingredient.amount.isEmpty,
+               !ingredient.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(dinnerText("Already have it? Choose “Use without a measured amount”, then mark it as already at home."))
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if offersAtHome, ingredient.checkedWithoutAmount,
                !ingredient.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Toggle(dinnerText("I have this at home. Leave it off this shopping list."), isOn: Binding(
@@ -669,11 +863,6 @@ struct DinnerTemplateFields<Night: View>: View {
                 .toggleStyle(LabeledRowToggleStyle())
                 .accessibilityLabel(ingredient.name + ", " + dinnerText("I have this at home. Leave it off this shopping list."))
                 .accessibilityIdentifier("dinner.atHome." + ingredient.id.uuidString)
-            }
-            if !ingredient.checkedWithoutAmount {
-                draftField(dinnerText("Amount, optional"), value: row.amount, key: prefix + "amount", axis: .horizontal)
-                .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
-                DinnerUnitPicker(unit: row.unit)
             }
             if manual {
                 DisclosureGroup {
@@ -694,7 +883,7 @@ struct DinnerTemplateFields<Night: View>: View {
                 }
                 .buttonStyle(.borderless).foregroundStyle(Theme.error)
                 .accessibilityIdentifier(prefix + "remove")
-                .accessibilityHint(Text(verbatim: ingredient.name))
+                .accessibilityValue(Text(verbatim: ingredient.name))
             }
         }.padding(.vertical, 6)
         .id(ingredient.id)
@@ -707,6 +896,23 @@ struct DinnerTemplateFields<Night: View>: View {
         .onChange(of: ingredient.checkedWithoutAmount) { _, _ in atHome[ingredient.id] = nil }
     }
 
+    private func ingredientAmount(_ row: Binding<DinnerIngredientDraft>, prefix: String) -> some View {
+        let layout = typeSize > .large || dinnerUnit(row.unit.wrappedValue).count > 10
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .bottom, spacing: 12))
+        return layout {
+            draftField(dinnerText("Amount, optional"), value: row.amount, key: prefix + "amount", axis: .horizontal)
+                .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
+            VStack(alignment: .leading, spacing: 5) {
+                Text(dinnerText("Unit")).font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
+                    .accessibilityHidden(true)
+                DinnerUnitPicker(unit: row.unit)
+                    .pickerStyle(.menu).labelsHidden()
+                    .frame(minHeight: 44, alignment: .leading)
+            }
+        }
+    }
+
     @ViewBuilder private func ingredientNotes(_ row: Binding<DinnerIngredientDraft>, prefix: String) -> some View {
         draftField(dinnerText("Ingredient notes"), value: row.notes, key: prefix + "notes")
         draftField(dinnerText("Ingredient exclusions, one per line"), value: row.exclusions, key: prefix + "exclusions")
@@ -717,11 +923,15 @@ struct DinnerTemplateFields<Night: View>: View {
             DisclosureGroup(isExpanded: $showRecipeDetails) {
                 draftField(dinnerText("Notes"), value: $draft.notes, key: "notes")
                 draftField(dinnerText("Source URL, optional"), value: $draft.source, key: "source", axis: .horizontal)
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                 draftField(tonightText("Ingredients to avoid, one per line"), value: $draft.exclusions, key: "exclusions")
                 draftField(tonightText("Minutes of prep remaining (optional)"), value: $draft.lead, key: "leadTime", axis: .horizontal)
                     .keyboardType(.numberPad)
                 draftField(dinnerText("Completed steps, one per line"), value: $draft.completed, key: "completed")
-            } label: { Text(tonightText("Optional recipe details")) }
+            } label: {
+                Label(tonightText("Optional recipe details"), systemImage: "note.text")
+                    .foregroundStyle(Theme.action)
+            }
             .disclosureGroupStyle(LabeledFormDisclosureStyle(label: tonightText("Optional recipe details"), identifier: "dinner.recipeDetails"))
         }
     }
@@ -730,7 +940,8 @@ struct DinnerTemplateFields<Night: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             // Keep the purpose visible when a value replaces the native prompt.
             // The editable field already exposes this same accessible name.
-            Text(title).font(.body).fixedSize(horizontal: false, vertical: true)
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityHidden(true)
             TextField(title, text: value, prompt: Text(""), axis: axis)
                 .textFieldStyle(WorkingInputStyle())
@@ -821,8 +1032,14 @@ struct DinnerLibraryView: View {
     }
     @ViewBuilder private var libraryTools: some View {
         Section {
+            NavigationLink {
+                DinnerTemplateEditor(model: model, purpose: .reusable)
+            } label: {
+                Label(dinnerText("Save a familiar dinner"), systemImage: "plus")
+                    .font(.headline).foregroundStyle(Theme.action).frame(minHeight: 44)
+            }.accessibilityIdentifier("ledgerNewTemplate")
             Text(dinnerText("One accepted dinner can be your Free reusable dinner. Changing this selection does not change dinners already chosen."))
-            NavigationLink(dinnerText("Save a familiar dinner")) { DinnerTemplateEditor(model: model, purpose: .reusable) }.accessibilityIdentifier("ledgerNewTemplate")
+                .font(.subheadline).foregroundStyle(Theme.secondary)
         }
         if let liveLedger, model.store === liveLedger {
             Section { RecordsRecoveryLink(accessibilityID: "dinner.recipeFiles", dinnerModel: model) }
@@ -835,22 +1052,24 @@ struct DinnerLibraryView: View {
             Group {
                 Section {
                     if model.localIdeaWorkspaceID != nil {
-                        WorkingRecordHeading(dinnerText("Private recipes"),
+                        DinnerBanner(dinnerText("Private recipes"),
                             detail: dinnerText("Save a recipe here to use again. Find meals you’ve planned in All chosen dinners."),
-                            systemImage: "book.closed")
+                            pose: .book, acknowledgement: pinnedOnly ? 1 : 0)
+                            .listRowInsets(EdgeInsets())
                     }
                     PrivateRecipeSearchField(query: $query)
                     if identity != nil { Toggle(tonightText("Show Cook soon only"), isOn: $pinnedOnly) }
                 }
                 if !earlier.isEmpty {
-                    Section(dinnerText("My recipes")) {
+                    Section {
                         if !model.paid && earlier.contains(where: { $0.id != model.workspace.mealTemplates.first?.id }) {
                             Text(dinnerText("Free includes quick reuse of the first recipe you saved here. For other recipes, choose Plan for a day and review the amounts."))
                                 .font(.subheadline).foregroundStyle(Theme.secondary)
                         }
                         ForEach(earlier) { template in
                             NavigationLink { DinnerTemplateEditor(model: model, purpose: .reusable, initial: template) } label: {
-                                Text(verbatim: template.title).font(Theme.editorialFont(.title2))
+                                Text(verbatim: template.title).marketJournalTitle(.title2)
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                             }
                             if identity != nil {
                                 DinnerServingNote(template: template)
@@ -863,6 +1082,8 @@ struct DinnerLibraryView: View {
                                 DinnerTemplateEditor(model: model, purpose: .manual, initial: template, planForDay: true)
                             }
                         }
+                    } header: {
+                        DinnerSectionTitle(dinnerText("My recipes"), symbol: "book")
                     }
                 }
                 if !filtering { libraryTools }
@@ -871,7 +1092,7 @@ struct DinnerLibraryView: View {
                     Text(tonightText("No matching recipes")).accessibilityIdentifier("dinner.recipeNoMatch")
                 }
                 if !accepted.isEmpty || (!filtering && earlier.isEmpty) {
-                    Section(dinnerText("Accepted dinners")) {
+                    Section {
                         if model.state.acceptedDinners.isEmpty {
                             Text(dinnerText("No accepted dinners yet."))
                         } else if model.state.acceptedDinners.count > 1 {
@@ -880,7 +1101,7 @@ struct DinnerLibraryView: View {
                         ForEach(accepted) { dinner in
                             let isFreeReusable = model.state.freeReusableDinnerID == dinner.id
                             VStack(alignment: .leading, spacing: 8) {
-                                Text(dinner.template.title).font(Theme.editorialFont(.title2))
+                                Text(verbatim: dinner.template.title).marketJournalTitle(.title2)
                                 DinnerServingNote(template: dinner.template)
                                 if dinner.acceptedFallback { Text(dinnerText("Accepted fallback")) }
                                 if isFreeReusable {
@@ -889,7 +1110,11 @@ struct DinnerLibraryView: View {
                                         .padding(.horizontal, 9).padding(.vertical, 5)
                                         .background(Theme.selection, in: RoundedRectangle(cornerRadius: 9))
                                 }
-                            }.padding(.vertical, 6)
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(isFreeReusable ? DinnerTint.sage : DinnerTint.lavender)
+                            .listRowInsets(EdgeInsets())
                             pin(.reviewed(dinner.template.id))
                             if let evidence = dinner.template.sourceEvidence {
                                 NavigationLink(captureText("Original recipe source")) {
@@ -930,6 +1155,8 @@ struct DinnerLibraryView: View {
                                 DinnerTemplateEditor(model: model, purpose: .reusable, initial: dinner.template)
                             }
                         }
+                    } header: {
+                        DinnerSectionTitle(dinnerText("Accepted dinners"), symbol: "book.closed")
                     }
                 }
                 if let sourceScope, sourceScope == finishedSourceRead, sourceReadFailed {
@@ -943,10 +1170,8 @@ struct DinnerLibraryView: View {
                     Section(tonightText("Saved sources to review")) {
                         ForEach(imported) { source in
                             Button { reviewingSource = source } label: {
-                                VStack(alignment: .leading) {
-                                    Text(verbatim: source.recipe.title)
-                                    Text(tonightText("Saved source — review servings and ingredient amounts")).font(.footnote)
-                                }
+                                WorkingRouteLabel(source.recipe.title,
+                                    detail: tonightText("Saved source — review servings and ingredient amounts"), systemImage: "doc.text")
                             }
                             pin(.imported(source.id))
                         }
@@ -1035,13 +1260,19 @@ struct DinnerIdeasView: View {
         JournalList {
             Group {
                 Section {
-                    WorkingRecordHeading(dinnerText("Start with a dinner idea"),
+                    DinnerBanner(dinnerText("Start with a dinner idea"),
                         detail: dinnerText("Accept an idea to save it in Dinner library. You can choose a night later."),
-                        systemImage: "fork.knife")
-                    NavigationLink(dinnerText("Write a dinner idea")) { DinnerTemplateEditor(model: model, purpose: .idea) }
+                        pose: .cook)
+                        .listRowInsets(EdgeInsets())
+                    NavigationLink {
+                        DinnerTemplateEditor(model: model, purpose: .idea)
+                    } label: {
+                        Label(dinnerText("Write a dinner idea"), systemImage: "square.and.pencil")
+                            .font(.headline).foregroundStyle(Theme.action).frame(minHeight: 44)
+                    }
                 }
                 if !model.ideaCatalog.isEmpty {
-                    Section(dinnerText("Room in the Cart meal patterns")) {
+                    Section {
                         let patterns = model.ideaPatterns
                         Picker(dinnerText("Starting meal"), selection: $patternIndex) {
                             ForEach(Array(patterns.enumerated()), id: \.element.id) { index, pattern in
@@ -1061,20 +1292,24 @@ struct DinnerIdeasView: View {
                                 generated = try model.newIdea(seed: UInt64(patternIndex), exclusions: DinnerEntry.list(exclusions))
                             } catch { model.report(error) }
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(PrimaryAction())
                         .disabled(!patterns.indices.contains(patternIndex))
                         if let generated {
                             Text(verbatim: generated.template.title)
-                                .font(Theme.editorialFont(.title2))
+                                .marketJournalTitle(.title2)
                             NavigationLink(dinnerText("Review prepared idea")) { DinnerTemplateEditor(model: model, purpose: .idea, idea: generated) }
                         }
+                    } header: {
+                        DinnerSectionTitle(dinnerText("Room in the Cart meal patterns"), symbol: "fork.knife")
                     }
                 }
-                Section(dinnerText("Saved idea drafts")) {
+                Section {
                     if model.state.ideas.isEmpty { Text(dinnerText("No saved idea drafts.")) }
                     ForEach(model.state.ideas) { idea in
                         NavigationLink(idea.template.title) { DinnerTemplateEditor(model: model, purpose: .idea, idea: idea) }
                     }
+                } header: {
+                    DinnerSectionTitle(dinnerText("Saved idea drafts"), symbol: "note.text")
                 }
                 DinnerFeedback(model: model)
             }.listRowBackground(Theme.surface)

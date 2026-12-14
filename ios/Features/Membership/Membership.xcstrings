@@ -3771,19 +3771,19 @@
         }
       }
     },
-    "The coffee you added stays on the list. Its price is still unknown.": {
+    "Coffee stays on the sample list. Its price is still unknown.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The coffee you added stays on the list. Its price is still unknown."
+            "value": "Coffee stays on the sample list. Its price is still unknown."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El café que agregaste sigue en la lista. Aún falta su precio."
+            "value": "El café sigue en la lista de ejemplo. Aún falta su precio."
           }
         }
       }

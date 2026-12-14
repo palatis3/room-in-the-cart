@@ -4171,7 +4171,21 @@ import XCTest
 
     func testRemovingOneDinnerPreservesOtherMealManualGroceriesAndProtectedLunchAfterRestart() throws {
         launch(reset: true, sourceRemoval: true)
+        func closeEarlierSheet() {
+            guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 17 else { return }
+            let detail = app.navigationBars["Chosen dinner"]
+            if detail.exists {
+                tap(detail.buttons.firstMatch)
+                XCTAssertTrue(detail.waitForNonExistence(timeout: 8))
+            }
+            let earlier = app.navigationBars["All chosen dinners"]
+            if earlier.exists {
+                tap(earlier.buttons["Close"])
+                XCTAssertTrue(earlier.waitForNonExistence(timeout: 8))
+            }
+        }
         func openAllDinners() {
+            closeEarlierSheet()
             tap(app.tabBars.buttons["Dinners"])
             dinnerRoot()
             tap(app.buttons["All chosen dinners, including earlier dates"])
@@ -4207,9 +4221,14 @@ import XCTest
         let apply = app.buttons["dinnerApply"]
         reveal(apply); XCTAssertTrue(apply.isEnabled); apply.tap()
         XCTAssertTrue(apply.waitForNonExistence(timeout: 8))
+        let done = app.buttons["dinner.removed.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 8))
+        tap(done)
+        XCTAssertTrue(done.waitForNonExistence(timeout: 8))
         openAllDinners()
         reveal(meal("Wednesday quesadillas")); XCTAssertEqual(meal("Wednesday quesadillas").identifier, survivorID)
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier == %@", removedID)).firstMatch.exists)
+        closeEarlierSheet()
         openShoppingList()
         let wraps = app.fullListGrocery(labeled: "Inspect Wraps")
         reveal(wraps); let lineID = wraps.identifier
@@ -4224,6 +4243,7 @@ import XCTest
         openAllDinners()
         reveal(meal("Wednesday quesadillas")); XCTAssertEqual(meal("Wednesday quesadillas").identifier, survivorID)
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier == %@", removedID)).firstMatch.exists)
+        closeEarlierSheet()
         openShoppingList()
         let restored = app.collectionViews.buttons[lineID]
         reveal(restored); XCTAssertEqual(restored.label, "Inspect Wraps"); tap(restored)
@@ -5444,7 +5464,7 @@ import XCTest
             return identifier
         }
         func openBindings() {
-            tap(app.buttons["dinnerGuests"])
+            tapVisibleFormRow(app.buttons["dinnerGuests"], marker: "RECIPE_SOURCE_GUESTS")
             XCTAssertTrue(app.navigationBars["Guests and protected portions"].waitForExistence(timeout: 8))
         }
         func saveBindings() {
@@ -6254,7 +6274,14 @@ import XCTest
         for (label, value) in [("Food name", "Fictional original lunch"), ("Protected amount", "2"),
                                ("Purpose, such as lunch", "Original pickup only")] {
             let field = app.textFields[label]
-            tap(field)
+            if label == "Food name" {
+                tap(field)
+            } else {
+                let next = app.buttons["dinnerReservationKeyboardNext"]
+                XCTAssertTrue(next.wait(for: \.isHittable, toEqual: true, timeout: 5))
+                next.tap()
+                XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            }
             field.typeText(value)
             XCTAssertEqual(field.value as? String, value, label)
         }
@@ -6344,11 +6371,17 @@ import XCTest
         tapVisibleFormRow(note)
         XCTAssertTrue(app.navigationBars["Nota del día"].waitForExistence(timeout: 8))
         tap(app.navigationBars["Nota del día"].buttons.firstMatch)
-        tap(element("dinner.weekNext"))
+        // The accessible date grid can put the week controls above the lazy list's visible rows.
+        let nextWeek = element("dinner.weekNext")
+        reveal(nextWeek, initiallyUpward: false)
+        nextWeek.tap()
         XCTAssertTrue(add.waitForNonExistence(timeout: 5))
         tap(element("dinner.weekPrevious"))
-        reveal(add)
         XCTAssertTrue(grid.isSelected)
+        let shortcut = app.buttons["dinner.jumpDay." + dayID.dropFirst("dinnerDayAdd-".count)]
+        reveal(shortcut)
+        shortcut.tap()
+        XCTAssertTrue(add.wait(for: \.isHittable, toEqual: true, timeout: 5))
         tapVisibleFormRow(add)
         XCTAssertTrue(element("ledgerDinnerTitle").waitForExistence(timeout: 8))
         XCTAssertTrue(element("ledgerDinnerServings").exists)
@@ -6357,6 +6390,7 @@ import XCTest
     func testEnglishMealWeekListAndGridShowDatedProtectedLunch() { verifyDatedMealWeek(spanish: false) }
     func testSpanishMealWeekListAndGridShowDatedProtectedLunch() { verifyDatedMealWeek(spanish: true) }
     func testFreeSingleDinnerSwapReopensItsReplacementAndRestoresTheOriginalOnUndo() {
+        avoidIOS17SnapshotLoggingCrash()
         func reopenDinners() {
             app.terminate()
             launch(reset: false)
@@ -6518,6 +6552,30 @@ import XCTest
         reveal(included)
         XCTAssertTrue(included.label.contains("Rice supper"), included.debugDescription)
         XCTAssertEqual(included.value as? String, "1")
+        let togglePoint = CGVector(dx: 0.92, dy: 0.5)
+        reveal(included, requiredHit: togglePoint)
+        included.coordinate(withNormalizedOffset: togglePoint).tap()
+        XCTAssertEqual(included.value as? String, "0")
+        let repeatBar = app.navigationBars.containing(.button, identifier: "dinnerDecisionCancel").firstMatch
+        let cancelRepeat = repeatBar.buttons["dinnerDecisionCancel"]
+        let drag = repeatBar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        drag.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+        XCTAssertTrue(cancelRepeat.isHittable, "The swipe must preserve the edited week.")
+        tap(cancelRepeat)
+        let keepEditing = app.alerts["Discard changes to this week?"].buttons["Keep editing"]
+        XCTAssertTrue(keepEditing.waitForExistence(timeout: 5))
+        keepEditing.tap()
+        XCTAssertTrue(keepEditing.waitForNonExistence(timeout: 5))
+        reveal(included, requiredHit: togglePoint)
+        XCTAssertEqual(included.value as? String, "0")
+        included.coordinate(withNormalizedOffset: togglePoint).tap()
+        XCTAssertEqual(included.value as? String, "1")
+        tap(cancelRepeat)
+        XCTAssertTrue(repeatBar.waitForNonExistence(timeout: 5), "Restoring the original selection should allow immediate dismissal.")
+        tap(app.buttons["dinner.repeatWeek"])
+        tap(nextWeek)
+        XCTAssertTrue(included.waitForExistence(timeout: 10))
+        XCTAssertEqual(included.value as? String, "1")
         tap(element("repeatWeek.preview"))
         let apply = app.buttons["dinnerApply"]
         XCTAssertTrue(app.navigationBars["Dinner preview"].waitForExistence(timeout: 10), app.debugDescription)
@@ -6600,10 +6658,11 @@ import XCTest
             let fields = [("ledgerDinnerTitle", dinner), ("ledgerDinnerServings", "4"),
                           (ingredientField, ingredient), (amountField, "8")]
             for (identifier, value) in fields {
-                let original = app.textFields[identifier]
+                // A vertically expanding ingredient name is a TextView on iOS 17.
+                let original = editableElement(identifier)
                 reveal(original)
                 let stableID = original.identifier
-                let field = stableID.isEmpty ? original : app.textFields[stableID]
+                let field = stableID.isEmpty ? original : editableElement(stableID)
                 fill(value, into: identifier, requireDone: true, useVisibleCenter: true, control: field)
                 XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: copy("Done", "Listo")),
                               "Finish manual dinner entry before moving to the next field")
@@ -7643,7 +7702,8 @@ import XCTest
                 var buttons: [any XCUIElementSnapshot] = []
                 while let child = pending.popLast() {
                     if child.elementType == .button, child.isEnabled, child.frame.intersects(snapshot.frame),
-                       child.identifier != "settings", !child.identifier.isEmpty || !child.label.isEmpty {
+                       child.identifier != "settings", child.identifier != "dinner.sections",
+                       !child.identifier.isEmpty || !child.label.isEmpty {
                         buttons.append(child)
                     }
                     pending.append(contentsOf: child.children)

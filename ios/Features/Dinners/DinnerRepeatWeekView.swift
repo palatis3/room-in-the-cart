@@ -1,6 +1,14 @@
 import SwiftUI
 import CoreDomain
 
+extension DinnerRepeatChoice {
+    func hasEdits(included: Bool, servingsText: String?) -> Bool {
+        guard included, day == candidate.targetDay else { return true }
+        guard let servingsText, servingsText != amountText(servings) else { return false }
+        return (try? DinnerEntry.rational(servingsText)) != servings
+    }
+}
+
 struct DinnerRepeatWeekView: View {
     @Environment(\.locale) private var locale
     @ObservedObject var model: DinnerFeatureModel
@@ -30,6 +38,16 @@ struct DinnerRepeatWeekView: View {
     @State private var stapleAmounts: [StapleSource: Amount] = [:]
     @State private var staples: [StapleSource: StapleChoice] = [:]
     @State private var owner: DinnerFeatureModel.EditorIdentity?
+    @State private var pendingStart: Date?
+    @FocusState private var editingServings: RepeatWeek.Source?
+
+    private var hasEdits: Bool {
+        // Ingredient and staple amounts only apply while servings differ or
+        // a staple choice is active. Restoring either leaves its cached fields inert.
+        !staples.isEmpty || choices.contains {
+            $0.hasEdits(included: selected.contains($0.id), servingsText: portions[$0.id])
+        }
+    }
 
     private var zone: TimeZone {
         model.shop.flatMap { TimeZone(identifier: $0.basis.timeZoneIdentifier) } ?? .current
@@ -67,7 +85,7 @@ struct DinnerRepeatWeekView: View {
                 } else if review != nil {
                     Text(dinnerText("The pickup or dinner plan changed. Make a new preview before applying."))
                 }
-                Button(dinnerText("Reload week and current evidence")) { load(start) }
+                Button(dinnerText("Reload week and current evidence")) { requestWeek(start) }
                     .accessibilityIdentifier("repeatWeek.reload")
                 DinnerFeedback(model: model)
             } else {
@@ -77,6 +95,15 @@ struct DinnerRepeatWeekView: View {
         .navigationTitle(dinnerText("Repeat last week"))
         .environment(\.timeZone, zone)
         .dinnerAccess(model)
+        .preference(key: DinnerRepeatEditsVisible.self, value: hasEdits)
+        .scrollDismissesKeyboard(.interactively)
+        .keyboardDoneAction(visible: editingServings != nil, title: dinnerText("Done")) { editingServings = nil }
+        .alert(dinnerText("Discard changes to this week?"), isPresented: Binding(
+            get: { pendingStart != nil }, set: { if !$0 { pendingStart = nil } }),
+            presenting: pendingStart) { date in
+            Button(dinnerText("Discard changes"), role: .destructive) { load(date) }
+            Button(dinnerText("Keep editing"), role: .cancel) {}
+        }
         .onAppear {
             guard start == nil else { return }
             owner = model.editorIdentity
@@ -89,32 +116,32 @@ struct DinnerRepeatWeekView: View {
             if let start, review != nil { refreshMembership(for: start) }
         }
         .onChange(of: model.editorIdentity) { _, current in
-            if owner != current { review = nil; close?() }
+            if owner != current { pendingStart = nil; review = nil; close?() }
         }
     }
 
     private func weekSelection(_ date: Date) -> some View {
         Section {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(dinnerText("Previous week")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
-                if let range = weekRange(from: date, offset: -7) {
-                    Text(verbatim: range).marketJournalTitle(.title2).accessibilityAddTraits(.isHeader)
-                }
-                if let shop = model.shop { JournalSourceLabel(kind: .shoppingList, title: dinnerDestinationLabel(shop, in: model.workspace)) }
-            }.fixedSize(horizontal: false, vertical: true)
-            Text(dinnerText("Uncheck any dinners you want to leave out. You’ll review the new dates and grocery amounts before saving."))
-                .font(.subheadline).foregroundStyle(Theme.secondary)
-            DatePicker(dinnerText("Week starting"), selection: Binding(get: { date }, set: load),
-                       displayedComponents: .date)
-                .accessibilityIdentifier("repeatWeek.start")
+            if let range = weekRange(from: date, offset: 0), let previous = weekRange(from: date, offset: -7) {
+                DinnerBanner(dinnerFormat("Week to plan · %@", range),
+                    detail: dinnerText("Previous week") + " · " + previous, pose: .date)
+                    .listRowInsets(EdgeInsets())
+            }
+            if let shop = model.shop {
+                JournalSourceLabel(kind: .shoppingList, title: dinnerDestinationLabel(shop, in: model.workspace))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+            DinnerOptionField(title: dinnerText("Week starting")) {
+                DatePicker(dinnerText("Week starting"), selection: Binding(get: { date }, set: requestWeek),
+                           displayedComponents: .date)
+                    .accessibilityIdentifier("repeatWeek.start")
+            }
             ViewThatFits(in: .horizontal) {
                 HStack { weekButtons(date) }.fixedSize(horizontal: true, vertical: true)
                 VStack(alignment: .leading) { weekButtons(date) }
             }.buttonStyle(.borderless)
         } footer: {
-            if let range = weekRange(from: date, offset: 0) {
-                Text(dinnerFormat("Week to plan · %@", range))
-            }
+            Text(dinnerText("Uncheck any dinners you want to leave out. You’ll review the new dates and grocery amounts before saving."))
         }
     }
 
@@ -130,18 +157,32 @@ struct DinnerRepeatWeekView: View {
     private func meals(_ current: DinnerCurrentMeals) -> some View {
         Section {
             if choices.isEmpty { Text(dinnerText("No scheduled dinners were found in the previous week.")) }
-            ForEach($choices) { $meal in
+            if choices.count > 1 {
+                DinnerSelectionControls(ids: choices.map(\.id), selected: $selected)
+            }
+            ForEach(choices) { snapshot in
+                let mealBinding = dinnerDraftBinding(snapshot, in: $choices)
+                let meal = snapshot
                 let id = meal.id
                 Toggle(isOn: Binding(get: { selected.contains(id) }, set: { include in
                     if include { selected.insert(id) } else { selected.remove(id) }
                 })) {
-                    VStack(alignment: .leading) {
-                        Text(verbatim: meal.title).font(.headline)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(dinnerFormat("Add on %@", DinnerWeekDate.label(meal.day, locale: locale)))
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                        Text(verbatim: meal.title).font(Theme.editorialFont(.title3))
+                        Text(dinnerFormat("Servings: %@", portions[id] ?? amountText(meal.servings))).font(.subheadline)
                         Text(dinnerFormat("From %@ · %@", DinnerWeekDate.label(meal.sourceDay, locale: locale), meal.candidate.shopTitle))
                             .font(.subheadline).foregroundStyle(Theme.secondary)
-                        Text(dinnerFormat("Add on %@", DinnerWeekDate.label(meal.day, locale: locale)))
-                        Text(dinnerFormat("Servings: %@", portions[id] ?? amountText(meal.servings))).font(.subheadline)
-                        DinnerNightContext(day: meal.day, current: current)
+                        DinnerNightContext(day: meal.day, current: current, away: review?.notes.contains {
+                            $0.kind == .away && $0.day.hasSameCivilDate(as: meal.day)
+                        } == true)
+                        if selected.contains(id), choices.contains(where: { other in
+                            other.id != id && selected.contains(other.id) && other.day.hasSameCivilDate(as: meal.day)
+                        }) {
+                            Label(dinnerText("Another selected dinner falls on this date."), systemImage: "calendar")
+                                .font(.subheadline).foregroundStyle(Theme.warning)
+                        }
                     }.fixedSize(horizontal: false, vertical: true)
                 }.toggleStyle(LabeledRowToggleStyle())
                 .accessibilityIdentifier("repeatWeek.meal." + id.shopID.uuidString + "." + id.occurrenceID.uuidString)
@@ -150,13 +191,20 @@ struct DinnerRepeatWeekView: View {
                         LabeledContent(dinnerText("Previous date"), value: dinnerDay(meal.sourceDay))
                         if let date = meal.day.date, let bounds = weekBounds {
                             DatePicker(dinnerText("Dinner date"), selection: Binding(get: { date }, set: { newValue in
-                                if let day = try? MealDay(date: newValue, timeZoneIdentifier: zone.identifier) { meal.day = day }
+                                if let day = try? MealDay(date: newValue, timeZoneIdentifier: zone.identifier) {
+                                    mealBinding.wrappedValue.day = day
+                                }
                             }), in: bounds, displayedComponents: .date)
                         }
                         LabeledContent(dinnerText("Servings")) {
-                            TextField(dinnerText("Servings"), text: Binding(get: { portions[id] ?? amountText(meal.servings) },
-                                                                        set: { portions[id] = $0; confirmedAmounts.remove(id) }))
+                            TextField(dinnerText("Servings"), text: Binding(
+                                get: { portions[id] ?? amountText(meal.servings) },
+                                set: { value in
+                                    portions[id] = value == amountText(meal.servings) ? nil : value
+                                    confirmedAmounts.remove(id)
+                                }))
                                 .multilineTextAlignment(.trailing).keyboardType(.numbersAndPunctuation)
+                                .focused($editingServings, equals: id)
                                 .accessibilityIdentifier("repeatWeek.servings." + id.shopID.uuidString + "." + id.occurrenceID.uuidString)
                         }
                         if needsIngredientReview(meal) {
@@ -180,7 +228,7 @@ struct DinnerRepeatWeekView: View {
                     }
                 }
             }
-        } header: { Text(dinnerText("Dinners to repeat")) }
+        } header: { DinnerSectionTitle(dinnerText("Dinners to repeat"), symbol: "repeat") }
           footer: {
               if !choices.isEmpty { DinnerSelectionSummary(count: selected.count) }
           }
@@ -292,7 +340,7 @@ struct DinnerRepeatWeekView: View {
             case .failure:
                 Text(dinnerText("Review the selected servings and ingredient amounts to update the estimate."))
             }
-        } header: { Text(dinnerText("Shopping estimate")) }
+        } header: { DinnerSectionTitle(dinnerText("Shopping estimate"), symbol: "basket") }
           footer: { Text(dinnerText("Meals keep their full ingredient amounts. This estimate uses available pantry quantities.")) }
     }
 
@@ -326,7 +374,13 @@ struct DinnerRepeatWeekView: View {
     private func moveWeek(_ direction: Int, from start: Date) {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
-        if let date = calendar.date(byAdding: .weekOfYear, value: direction, to: start) { load(date) }
+        if let date = calendar.date(byAdding: .weekOfYear, value: direction, to: start) { requestWeek(date) }
+    }
+
+    private func requestWeek(_ date: Date) {
+        editingServings = nil
+        if hasEdits { pendingStart = date }
+        else { load(date) }
     }
 
     private func weekRange(from start: Date, offset: Int) -> String? {
@@ -414,16 +468,40 @@ func weekReviewText(_ key: String) -> String {
 struct DinnerNightContext: View {
     let day: MealDay
     let current: DinnerCurrentMeals
+    var away = false
 
     var body: some View {
         let planned = current.on(day)
-        let names = planned.filter { !$0.isHidden }.map(\.title) + current.cooked(on: day).map(\.name)
+        let names = planned.filter { !$0.isHidden }.map(\.title)
+        if away {
+            Label(dinnerText("Away night"), systemImage: "moon").foregroundStyle(Theme.warning)
+        }
         if !names.isEmpty {
             Text(dinnerFormat("Already planned · %@", names.formatted(.list(type: .and))))
                 .font(.subheadline.weight(.medium))
         }
         if planned.contains(where: \.isHidden) {
             Text(dinnerText("Hidden dinner")).font(.subheadline)
+        }
+        ForEach(current.cooked(on: day)) { claim in
+            let status = cookCompletionText(claim.cookedDinner?.servedAt == nil ? "Reserved cooked portions" : "Cooked portions served")
+            Text(status + " · " + claim.name).font(.subheadline.weight(.medium))
+        }
+    }
+}
+
+struct DinnerSelectionControls<ID: Hashable>: View {
+    let ids: [ID]
+    @Binding var selected: Set<ID>
+
+    var body: some View {
+        let allSelected = selected == Set(ids)
+        Button {
+            selected = allSelected ? [] : Set(ids)
+        } label: {
+            Label(dinnerText(allSelected ? "Clear selection" : "Select all dinners"),
+                  systemImage: allSelected ? "minus.circle" : "checkmark.circle")
+                .frame(minHeight: 44)
         }
     }
 }

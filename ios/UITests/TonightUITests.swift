@@ -87,7 +87,7 @@ import XCTest
         tap(discover)
         tap(bowl)
         let cornID = "60FAD324-EDB2-472A-B387-829051D60103"
-        tap(app.buttons["tonight.match." + cornID])
+        tapVisibleRecipeControl(app.buttons["tonight.match." + cornID])
         tap(app.buttons[corn])
         let evidence = app.staticTexts["pantryMeals.evidence." + cornID]
         reveal(evidence)
@@ -224,6 +224,31 @@ import XCTest
         recountUnknownBeans(spanish: true)
     }
 
+    private func confirmVisibleEquipment() {
+        let equipment = app.buttons["pantryMeals.confirmEquipment"]
+        tapVisibleRecipeControl(equipment)
+        XCTAssertTrue(equipment.waitForNonExistence(timeout: 8))
+    }
+
+    private func tapVisibleRecipeControl(_ control: XCUIElement) {
+        // A partially obscured row behind the pinned planning button can report a hit point.
+        // Bring the whole control into the recipe before tapping its center.
+        let plan = app.buttons.matching(NSPredicate(format: "identifier IN %@",
+            ["pantryMeals.plan", "pantryMeals.planByDate"])).firstMatch
+        for _ in 0..<16 {
+            let top = app.navigationBars.firstMatch.frame.maxY
+            let bottom = plan.exists && plan.isHittable ? plan.frame.minY : app.tabBars.firstMatch.frame.minY
+            let visible = CGRect(x: app.frame.minX, y: top, width: app.frame.width, height: bottom - top)
+            if control.exists && control.isHittable && visible.contains(control.frame) {
+                control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                return
+            }
+            let upward = !control.exists || control.frame.midY > visible.midY
+            app.scrollForm(in: visible, upward: upward, besideFields: true)
+        }
+        XCTFail("Could not reach the recipe control above the planning action.")
+    }
+
     private func recountUnknownBeans(spanish: Bool) {
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", spanish ? "(es-MX)" : "(en)",
                                "-AppleLocale", spanish ? "es_MX" : "en_US"]
@@ -238,8 +263,11 @@ import XCTest
         let bowl = "60FAD324-EDB2-472A-B387-829051D60100"
         tap(app.buttons["pantryMeals.idea." + bowl])
         tap(app.buttons["pantryMeals.confirmMatches"])
-        tap(app.buttons["pantryMeals.confirmEquipment"])
-        tap(app.navigationBars.buttons.firstMatch)
+        confirmVisibleEquipment()
+        // iOS 17 may expose the recipe title as the first navigation button.
+        let back = app.navigationBars.buttons.matching(NSPredicate(format: "identifier == %@ OR label IN %@",
+            "BackButton", spanish ? ["¿Qué puedo preparar?", "Atrás"] : ["What can I make?", "Back"])).firstMatch
+        tap(back)
         let card = app.buttons["pantryMeals.idea." + bowl]
         reveal(card)
         XCTAssertTrue(card.label.contains(spanish ? "1 taza" : "1 cup"), card.label)
@@ -273,7 +301,7 @@ import XCTest
         let state = app.descendants(matching: .any).matching(identifier: "pantryMeals.state." + bowl).firstMatch
         let short = NSPredicate(format: "label CONTAINS %@ AND label CONTAINS[c] %@", "¼", spanish ? "frijoles" : "beans")
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: short, object: state)], timeout: 15), .completed)
-        tap(app.navigationBars.buttons.firstMatch)
+        tap(back)
         reveal(card)
         XCTAssertTrue(card.label.contains("¼") && card.label.contains("¾"), card.label)
         XCTAssertTrue(card.label.contains(spanish ? "1 taza" : "1 cup"), card.label)
@@ -384,7 +412,7 @@ import XCTest
         tap(app.buttons["pantry.discoverMeals"])
         tap(bowlCard)
         tap(app.buttons["pantryMeals.confirmMatches"])
-        tap(app.buttons["pantryMeals.confirmEquipment"])
+        confirmVisibleEquipment()
         reveal(shoppingAction)
         XCTAssertEqual(shoppingAction.label, "View what you added")
         capture("Recipe reopens the recorded addition after relaunch")
@@ -396,6 +424,7 @@ import XCTest
         let undone = NSPredicate(format: "label CONTAINS %@", "Addition undone")
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: undone, object: saved)], timeout: 10), .completed)
         XCTAssertFalse(undo.exists)
+        XCTAssertTrue(amount.label.hasPrefix("Removed ¼ cup of Corn kernels from "), amount.label)
         tap(app.buttons["dinner.handoff.openList"])
         let coffee = app.fullListCheck(labeled: "Check Coffee")
         reveal(coffee)
@@ -486,7 +515,10 @@ import XCTest
         XCTAssertTrue(editor.waitForNonExistence(timeout: 8))
         openDinnerRecipeSource()
         XCTAssertTrue(servings.waitForExistence(timeout: 8))
-        XCTAssertEqual(servings.value as? String ?? "", "")
+        // XCTest can expose the visible example as the value of an empty field.
+        let reopenedServings = servings.value as? String ?? ""
+        XCTAssertTrue(reopenedServings.isEmpty || reopenedServings == "e.g. 2",
+                      "Discarding the draft must clear the entered servings, found \(reopenedServings)")
         reveal(ingredient)
         XCTAssertEqual(ingredient.value as? String ?? "", "")
         tap(cancel)
@@ -537,6 +569,31 @@ import XCTest
         tap(saved)
         XCTAssertEqual(app.textFields["tonight.recipe.title"].value as? String, "Corn and beans")
         tap(app.buttons["Cancel"])
+        XCTAssertTrue(saved.waitForExistence(timeout: 8))
+
+        // Editing only a previously saved measure must count as an unsaved change.
+        tap(saved)
+        tap(amount)
+        amount.typeText(XCUIKeyboardKey.delete.rawValue + "3")
+        dismissRecipeKeyboard()
+        let cancelEdit = app.buttons["tonight.recipe.cancel"]
+        let editBar = app.navigationBars["Edit recipe"]
+        let drag = editBar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        drag.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+        XCTAssertTrue(cancelEdit.isHittable)
+        tap(cancelEdit)
+        let discard = app.alerts["Discard changes to this recipe?"]
+        XCTAssertTrue(discard.waitForExistence(timeout: 5))
+        discard.buttons["Keep editing"].tap()
+        XCTAssertTrue(discard.waitForNonExistence(timeout: 5))
+        reveal(amount)
+        XCTAssertEqual(amount.value as? String, "3")
+        tap(cancelEdit)
+        discard.buttons["Discard changes"].tap()
+        tap(saved)
+        reveal(amount)
+        XCTAssertEqual(amount.value as? String, "1")
+        tap(cancelEdit)
         XCTAssertEqual(app.buttons["dinner.saveFirstRecipe"].label, "Replace Free reusable dinner")
         XCTAssertTrue(saved.exists)
         verifyNoPickupAfterRecipeReview()
@@ -586,6 +643,19 @@ import XCTest
         tap(app.tabBars.buttons["Cenas"])
         let addRecipe = app.buttons["dinner.saveFirstRecipe"]
         reveal(addRecipe)
+        // A sliver above the tab bar counts as hittable. OCR needs the entire action in view.
+        let window = app.windows.firstMatch.frame
+        let top = app.navigationBars.firstMatch.frame.maxY
+        let bottom = app.tabBars.firstMatch.frame.minY
+        let visible = CGRect(x: window.minX, y: top, width: window.width, height: bottom - top)
+        for _ in 0..<6 {
+            if visible.contains(addRecipe.frame) { break }
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let offset = addRecipe.frame.midY < visible.midY ? visible.height * 0.24 : -visible.height * 0.24
+            start.press(forDuration: 0.08, thenDragTo: start.withOffset(CGVector(dx: 0, dy: offset)),
+                        withVelocity: .slow, thenHoldForDuration: 0)
+        }
+        XCTAssertTrue(visible.contains(addRecipe.frame), "Show the whole recipe shortcut before reading it.")
         let shot = addRecipe.screenshot()
         let attachment = XCTAttachment(screenshot: shot)
         attachment.name = "Guardar una receta at accessibility large"
@@ -1141,25 +1211,7 @@ import XCTest
         XCTAssertEqual(guidance.label, spanish ? "Deja seleccionados los ingredientes que tienes en casa y vincúlalos con productos de tu despensa. Después de guardar la cena, confirma cuáles puedes quitar de la lista de compras." : "Keep ingredients you have at home selected and match them to pantry products. After saving the dinner, confirm which covered purchases to remove.")
         tap(app.buttons["dinner.handoff.chooseIngredients"])
         let plannedCorn = app.switches["dinner.handoff.planIngredient." + corn]
-        func setIngredient(_ control: XCUIElement, included: Bool) {
-            // A partly exposed row can be hittable while the sheet clips its switch.
-            reveal(control)
-            for _ in 0..<8 {
-                let top = app.navigationBars.firstMatch.frame.maxY + 8
-                let visible = app.frame.insetBy(dx: 12, dy: 0)
-                let area = CGRect(x: visible.minX, y: top, width: visible.width,
-                                  height: visible.maxY - 42 - top)
-                if control.exists, area.contains(control.frame), control.isHittable {
-                    XCTAssertEqual(control.value as? String, included ? "0" : "1")
-                    control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-                    XCTAssertEqual(control.value as? String, included ? "1" : "0", app.debugDescription)
-                    return
-                }
-                app.scrollForm(in: area, upward: control.exists && control.frame.midY > area.midY, besideFields: true)
-            }
-            XCTFail("Ingredient switch was not fully visible. " + app.debugDescription)
-        }
-        setIngredient(plannedCorn, included: false)
+        setIngredientSwitch(plannedCorn, included: false)
         let partial = spanish ? "Se creará \(name) y se añadirán 2 de 3 ingredientes." : "Create \(name) and add 2 of 3 ingredients."
         reveal(effect)
         XCTAssertEqual(effect.label, partial)
@@ -1173,7 +1225,7 @@ import XCTest
         reveal(back)
         XCTAssertTrue(back.label.contains(tomorrow), back.label)
         XCTAssertTrue(app.staticTexts[spanish ? "Porciones de la receta original: 2" : "Original recipe servings: 2"].exists)
-        setIngredient(app.switches["dinner.handoff.ingredient." + corn], included: true)
+        setIngredientSwitch(app.switches["dinner.handoff.ingredient." + corn], included: true)
         let reviewGroceries = app.buttons["dinner.handoff.review"]
         reveal(reviewGroceries)
         XCTAssertTrue(reviewGroceries.isEnabled)
@@ -1193,7 +1245,7 @@ import XCTest
 
         // The all-off case still creates the list on confirmation, without promising groceries.
         for ingredient in ["60FAD324-EDB2-472A-B387-829051D60101", "60FAD324-EDB2-472A-B387-829051D60102"] {
-            setIngredient(app.switches["dinner.handoff.planIngredient." + ingredient], included: false)
+            setIngredientSwitch(app.switches["dinner.handoff.planIngredient." + ingredient], included: false)
         }
         reveal(effect)
         XCTAssertEqual(effect.label, spanish ? "Se creará \(name) sin añadir artículos." : "Create \(name) with no groceries.")
@@ -1279,7 +1331,17 @@ import XCTest
         let less = app.buttons["dinner.occurrence.servings.less"]
         tap(less)
         tap(less)
-        XCTAssertEqual(app.textFields["dinner.occurrence.servings"].value as? String, "2")
+        let servingField = app.textFields["dinner.occurrence.servings"]
+        XCTAssertEqual(servingField.value as? String, "2")
+        if !maximumText {
+            let cancel = app.buttons["dinner.occurrence.cancelEdit"]
+            tap(cancel)
+            let warning = app.alerts["Discard changes to this dinner?"]
+            XCTAssertTrue(warning.waitForExistence(timeout: 5))
+            warning.buttons["Keep editing"].tap()
+            XCTAssertTrue(warning.waitForNonExistence(timeout: 5))
+            XCTAssertEqual(servingField.value as? String, "2")
+        }
         tap(app.buttons["dinner.occurrence.review"])
         let stableGroceries = app.descendants(matching: .any)["dinner.schedule.groceries"]
         XCTAssertTrue(stableGroceries.waitForExistence(timeout: 8))
@@ -1598,8 +1660,7 @@ import XCTest
             XCTAssertEqual(servings.value as? String, "4", "The imported wording ‘4 porciones’ supplies the serving count in either language.")
             let handCheck = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
                 "tonight.recipe.manual.", "cilantro al gusto")).firstMatch
-            tap(handCheck, at: CGVector(dx: 0.92, dy: 0.5))
-            XCTAssertEqual(handCheck.value as? String, "1")
+            setIngredientSwitch(handCheck, included: true)
             let shot = XCTAttachment(screenshot: app.screenshot())
             shot.name = spanish ? "Cilantro al gusto revisado" : "Hand-reviewed seasoning and imported measure"
             shot.lifetime = .keepAlways; add(shot)
@@ -1684,6 +1745,25 @@ import XCTest
             app.terminate()
         }
     }
+    private func setIngredientSwitch(_ control: XCUIElement, included: Bool) {
+        // A partly exposed row can be hittable while the sheet clips its switch.
+        reveal(control)
+        for _ in 0..<8 {
+            let top = app.navigationBars.firstMatch.frame.maxY + 8
+            let visible = app.frame.insetBy(dx: 12, dy: 0)
+            let area = CGRect(x: visible.minX, y: top, width: visible.width,
+                              height: visible.maxY - 42 - top)
+            if control.exists, area.contains(control.frame), control.isHittable {
+                XCTAssertEqual(control.value as? String, included ? "0" : "1")
+                control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+                XCTAssertEqual(control.value as? String, included ? "1" : "0", app.debugDescription)
+                return
+            }
+            app.scrollForm(in: area, upward: control.exists && control.frame.midY > area.midY, besideFields: true)
+        }
+        XCTFail("Ingredient switch was not fully visible. " + app.debugDescription)
+    }
+
     private func revealInList(_ element: XCUIElement, towardEnd: Bool = true) {
         for _ in 0..<12 {
             let top = app.navigationBars.firstMatch.frame.maxY

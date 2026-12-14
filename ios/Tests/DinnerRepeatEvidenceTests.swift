@@ -34,6 +34,21 @@ import LocalStore
             canonical: canonical, unknownFoodIDs: unknownFoodIDs, asOf: now)
     }
 
+    func testRepeatWeekDiscardCheckClearsForRestoredChoicesAndEquivalentServings() throws {
+        let candidate = try XCTUnwrap(candidates(fixture()).first)
+        var choice = DinnerRepeatChoice(candidate)
+        XCTAssertFalse(choice.hasEdits(included: true, servingsText: nil))
+        XCTAssertTrue(choice.hasEdits(included: false, servingsText: nil))
+        XCTAssertTrue(choice.hasEdits(included: true, servingsText: ""))
+        XCTAssertTrue(choice.hasEdits(included: true, servingsText: "2"))
+        XCTAssertFalse(choice.hasEdits(included: true, servingsText: "1"))
+        XCTAssertFalse(choice.hasEdits(included: true, servingsText: "2/2"))
+        choice.day = try day(18)
+        XCTAssertTrue(choice.hasEdits(included: true, servingsText: nil))
+        choice.day = candidate.targetDay
+        XCTAssertFalse(choice.hasEdits(included: true, servingsText: nil))
+    }
+
     func testRealCanonicalFreeStockPreservesOtherShopLunchAndExcludesUnrelatedFood() async throws {
         var workspace = try fixture(), source = try XCTUnwrap(workspace.shops.first)
         let originalIngredient = try XCTUnwrap(source.mealOccurrences.first?.ingredientContributionIDs.first)

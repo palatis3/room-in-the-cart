@@ -24,6 +24,11 @@ struct DinnerManualEditsVisible: PreferenceKey {
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
+struct DinnerRepeatEditsVisible: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 struct DinnerManualPreviewVisible: PreferenceKey {
     static let defaultValue = false
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
@@ -40,7 +45,9 @@ private struct DinnerDecisionContent<Decision: View>: View {
     @State private var showingReceipt = false
     @State private var showingManualPreview = false
     @State private var hasManualEdits = false
+    @State private var hasRepeatEdits = false
     @State private var confirmDiscard = false
+    private var hasEdits: Bool { hasManualEdits || hasRepeatEdits }
     let close: () -> Void
     @ViewBuilder let decision: () -> Decision
     var body: some View {
@@ -52,10 +59,12 @@ private struct DinnerDecisionContent<Decision: View>: View {
             }
         }
         .onPreferenceChange(DinnerManualEditsVisible.self) { hasManualEdits = $0 }
+        .onPreferenceChange(DinnerRepeatEditsVisible.self) { hasRepeatEdits = $0 }
         .onPreferenceChange(DinnerManualPreviewVisible.self) { showingManualPreview = $0 }
-        .interactiveDismissDisabled(hasManualEdits || model.busy)
-        .confirmationDialog(dinnerText("Discard this dinner?"), isPresented: $confirmDiscard, titleVisibility: .visible) {
-            Button(dinnerText("Discard dinner"), role: .destructive, action: close)
+        .interactiveDismissDisabled(hasEdits || model.busy)
+        .alert(dinnerText(hasRepeatEdits ? "Discard changes to this week?" : "Discard this dinner?"),
+               isPresented: $confirmDiscard) {
+            Button(dinnerText(hasRepeatEdits ? "Discard changes" : "Discard dinner"), role: .destructive, action: close)
             Button(dinnerText("Keep editing"), role: .cancel) {}
         }
         .onPreferenceChange(DinnerScheduleReceiptVisible.self) { showingReceipt = $0 }
@@ -72,7 +81,7 @@ private struct DinnerDecisionContent<Decision: View>: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button(dinnerText("Cancel")) {
                     guard !model.busy else { return }
-                    if hasManualEdits { confirmDiscard = true } else { close() }
+                    if hasEdits { confirmDiscard = true } else { close() }
                 }.disabled(model.busy).accessibilityIdentifier("dinnerDecisionCancel")
             }
         }
@@ -214,14 +223,15 @@ struct DinnerGuestPurchaseReview: View {
     }
 
     var body: some View {
-        Section(dinnerText("Package and checkout effects")) {
+        Section {
             if let impact {
                 ForEach(impact.lines) { line in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(line.name).font(.headline)
                         if let label = line.packLabel, let before = line.before, let after = line.after {
-                            Text(label)
+                            Text(label).font(.subheadline).foregroundStyle(Theme.secondary)
                             Text(dinnerFormat("Whole packages: %@ → %@", String(before), String(after)))
+                                .monospacedDigit().fontWeight(.medium)
                             if model.budgetVisible {
                                 Text(dinnerFormat("Item cost: %@ → %@", dinnerMoney(line.beforeCost), dinnerMoney(line.afterCost)))
                             }
@@ -232,10 +242,15 @@ struct DinnerGuestPurchaseReview: View {
                     Text(dinnerFormat("Pickup fees: %@ → %@", dinnerMoney(impact.beforeFees?.exact), dinnerMoney(impact.afterFees?.exact)))
                         .accessibilityIdentifier("guestFeeImpact")
                     Text(dinnerFormat("Whole pickup: %@ → %@", dinnerMoney(impact.beforeCheckout?.total.exact), dinnerMoney(impact.afterCheckout?.total.exact)))
+                        .font(.headline).monospacedDigit()
+                        .dinnerPaper().listRowInsets(EdgeInsets())
                         .accessibilityIdentifier("guestCheckoutImpact")
                     Text(dinnerText("Estimate uses the same entered checkout terms. Review current package prices and charges at checkout."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
             } else { Text(dinnerText("Reopen the current dinner and review its package and checkout terms.")) }
+        } header: {
+            DinnerSectionTitle(dinnerText("Package and checkout effects"), symbol: "basket")
         }
     }
 }
