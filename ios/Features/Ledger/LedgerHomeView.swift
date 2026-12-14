@@ -1817,18 +1817,6 @@ struct GroceriesAndFoodHistorySection: View {
         .onChange(of: scope) { _, current in
             if opened?.scope != current { opened = nil }
         }
-        .sheet(item: $opened, onDismiss: {
-            if scope != nil, UIAccessibility.isVoiceOverRunning { linkFocused = true }
-        }) { original in
-            PrivateShoppingSheet(model: model) {
-                if scope == original.scope {
-                    LedgerHistoryView(model: model, shopID: original.id, chooseCheckedList: true,
-                                      authorize: { scope == original.scope }, presentation: original.presentation)
-                } else {
-                    Text(captureText("Unlock your private workspace to review this source."))
-                }
-            }
-        }
     }
 
     private func checkedLink(_ shop: ShoppingLedger, latest: ShoppingLine?, scope current: Scope) -> some View {
@@ -1854,6 +1842,19 @@ struct GroceriesAndFoodHistorySection: View {
         .accessibilityHint(latest == nil ? "" : groups)
         .accessibilityIdentifier("records.checkedGroceries")
         .accessibilityFocused($linkFocused)
+        // Present from a single, stable row. A Section distributes modifiers to its children.
+        .sheet(item: $opened, onDismiss: {
+            if scope != nil, UIAccessibility.isVoiceOverRunning { linkFocused = true }
+        }) { original in
+            PrivateShoppingSheet(model: model) {
+                if scope == original.scope {
+                    LedgerHistoryView(model: model, shopID: original.id, chooseCheckedList: true,
+                                      authorize: { scope == original.scope }, presentation: original.presentation)
+                } else {
+                    Text(captureText("Unlock your private workspace to review this source."))
+                }
+            }
+        }
     }
 }
 
@@ -1913,6 +1914,7 @@ private struct HistoryListChooser: View {
 
 struct LedgerHistoryView: View {
     @ObservedObject var model: LedgerModel
+    @Environment(\.dynamicTypeSize) private var typeSize
     let shopID: UUID
     var chooseCheckedList = false
     var authorize: @MainActor () -> Bool = { true }
@@ -2058,13 +2060,14 @@ struct LedgerHistoryView: View {
                     NavigationLink { LedgerIngredientView(model: model, shopID: shop.id, lineID: line.id) } label: { label }
                 }
                 let reopen = ledgerFormat(status == .trash ? "Restore %@" : "Reopen %@", line.name)
-                ShopValuePair {
+                let actions = typeSize >= .xxLarge
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                    : AnyLayout(HStackLayout(spacing: 10))
+                actions {
                     Button {
                         change(GroceryHistoryChange(shop: shop, line: line, workspaceRevision: model.revision))
                     } label: {
-                        Label(repeatable ? ledgerText("Reopen") : reopen, systemImage: "arrow.uturn.backward")
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                        historyAction(repeatable ? ledgerText("Reopen") : reopen, symbol: "arrow.uturn.backward", tint: DinnerTint.lavender)
                     }
                     .accessibilityLabel(reopen)
                     .disabled(busy || !editable || !canRestore)
@@ -2073,9 +2076,7 @@ struct LedgerHistoryView: View {
                             presentation.result = nil
                             buyAgain = BuyAgainSource(shop: shop, line: line, workspaceRevision: model.revision)
                         } label: {
-                            Label(tripText("Buy again"), systemImage: "cart.badge.plus")
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                            historyAction(tripText("Buy again"), symbol: "cart.badge.plus", tint: DinnerTint.sage)
                         }
                         .accessibilityLabel(tripFormat("Buy %@ again", line.name))
                         .accessibilityHint(ledgerText("Choose another list and review a separate grocery."))
@@ -2093,6 +2094,20 @@ struct LedgerHistoryView: View {
                 Text(lines.count.formatted()).font(.headline).monospacedDigit().foregroundStyle(Theme.secondary)
             }
         }
+    }
+
+    private func historyAction(_ title: String, symbol: String, tint: Color) -> some View {
+        HStack(spacing: 6) {
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: symbol).accessibilityHidden(true)
+            }
+            Text(verbatim: title).multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .center)
+        .background(tint, in: RoundedRectangle(cornerRadius: 12))
+        .contentShape(Rectangle())
     }
 
     private func itemLabel(_ line: ShoppingLine, in shop: ShoppingLedger, status: GroceryHistoryStatus, canRestore: Bool) -> some View {

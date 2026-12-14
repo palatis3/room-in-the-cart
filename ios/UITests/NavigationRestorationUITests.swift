@@ -699,7 +699,12 @@ import XCTest
         reveal(history)
         XCTAssertTrue(history.label.contains("Oat milk") && history.label.contains("Shopping list"))
         tap(history)
-        tap(app.buttons["history.buyAgain-" + originalID])
+        let buyAgain = app.buttons["history.buyAgain-" + originalID]
+        XCTAssertTrue(buyAgain.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertGreaterThanOrEqual(buyAgain.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(buyAgain.frame.height, 44)
+        capture("History — Reopen or buy again")
+        tap(buyAgain)
         let review = app.buttons["history.buyAgain.review"]
         XCTAssertFalse(review.isEnabled)
         tap(element("history.buyAgain.destination"))

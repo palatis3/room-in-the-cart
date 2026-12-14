@@ -428,17 +428,21 @@ struct ComparisonView: View {
                        let choice = first ? result.offerA : result.offerB,
                        let count = choice.packsToBuy, count > 0, let cost = choice.totalCost {
                         let amount = moneyText(cost, locale: locale)
+                        let multiplier = title + " × " + count.formatted()
                         ViewThatFits(in: .horizontal) {
-                            Text(verbatim: title + " × " + count.formatted()).fixedSize()
-                            Text(title).fixedSize()
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(verbatim: multiplier).font(.subheadline.weight(.semibold))
+                                ViewThatFits(in: .horizontal) {
+                                    Text(shopFormat("%@ today", amount)).fixedSize()
+                                    Text(amount).fixedSize()
+                                }
+                                .font(.footnote).monospacedDigit().foregroundStyle(Theme.secondary)
+                            }
+                            .fixedSize(horizontal: true, vertical: false)
+                            Text(title).font(.subheadline.weight(.semibold))
                         }
-                        .font(.subheadline.weight(.semibold))
-                        ViewThatFits(in: .horizontal) {
-                            Text(shopFormat("%@ today", amount)).fixedSize()
-                            Text(amount).fixedSize()
-                            Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
-                        }
-                        .font(.footnote).monospacedDigit().foregroundStyle(Theme.secondary)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(multiplier + ", " + shopFormat("%@ today", amount))
                     } else {
                         Text(title).font(.subheadline.weight(.semibold))
                     }
