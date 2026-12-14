@@ -5464,7 +5464,7 @@ import XCTest
             return identifier
         }
         func openBindings() {
-            tap(app.buttons["dinnerGuests"])
+            tapVisibleFormRow(app.buttons["dinnerGuests"], marker: "RECIPE_SOURCE_GUESTS")
             XCTAssertTrue(app.navigationBars["Guests and protected portions"].waitForExistence(timeout: 8))
         }
         func saveBindings() {
