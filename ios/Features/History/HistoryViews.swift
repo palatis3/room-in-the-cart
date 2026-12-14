@@ -2,6 +2,36 @@ import SwiftUI
 import HouseholdClient
 import CoreDomain
 
+/// Keep the record list and the basket picker on the same loaded, authorized items.
+private func historyItems(_ rows: [HistoryPriceObservation], matching input: String) -> [HistoryPriceObservation] {
+    let query = input.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !query.isEmpty else { return rows }
+    return rows.filter { $0.itemName.localizedStandardContains(query) || $0.variant?.localizedStandardContains(query) == true }
+}
+
+struct HistoryInput: View {
+    let title: String
+    @Binding var text: String
+    let axis: Axis
+    let identifier: String?
+
+    init(_ title: String, text: Binding<String>, axis: Axis = .horizontal, identifier: String? = nil) {
+        self.title = title
+        _text = text
+        self.axis = axis
+        self.identifier = identifier
+    }
+
+    var body: some View {
+        WorkingField(title) {
+            let field = TextField(title, text: $text, prompt: Text(""), axis: axis)
+            if let identifier { field.accessibilityIdentifier(identifier) }
+            else { field }
+        }
+        .textFieldStyle(WorkingInputStyle())
+    }
+}
+
 /// Manual, reviewed service records. No local ledger or imported archive is uploaded here.
 struct HistoryEntryView: View {
     @ObservedObject var model: HistoryFeatureModel
@@ -14,12 +44,18 @@ struct HistoryEntryView: View {
     @State private var observationReference = ""
     @State private var selectedShop = ""
     @State private var showingPriceFilters = false
+    @State private var itemQuery = ""
     @State private var clearingRetry = false
     @State private var checkedPeriodAccess = false
     @State private var basketGeneration: UUID?
     @AccessibilityFocusState private var sourceButtonFocus: String?
     @AccessibilityFocusState private var evidenceFocus: UUID?
     @AccessibilityFocusState private var sourceHeadingFocused: Bool
+    private enum Destination: Hashable {
+        case notice, observation, search, period, review, prices, periods
+    }
+    @State private var destination: Destination?
+    @AccessibilityFocusState private var headingFocus: Destination?
     private var permitsPaidResults: Bool {
         membership.model?.hasPaidAccess == true &&
             model.canReadPaidHistory(context: membership.model?.context, snapshot: membership.model?.state.snapshot, at: Date())
@@ -33,11 +69,26 @@ struct HistoryEntryView: View {
     var body: some View {
         ScrollViewReader { proxy in
             recordsForm
+                .onChange(of: destination) { _, target in
+                    guard let target else { return }
+                    destination = nil
+                    proxy.scrollTo(target, anchor: .top)
+                    headingFocus = target
+                }
+                .onChange(of: model.notice) { _, notice in
+                    if notice != nil { destination = .notice }
+                }
+                .onChange(of: model.reviewed) { _, review in
+                    if review != nil {
+                        focusedAmount = nil
+                        destination = .review
+                    }
+                }
                 .onChange(of: model.periodSource?.shopID) { before, after in
                     if after != nil {
                         proxy.scrollTo("history.sourceEvidence", anchor: .top)
                         sourceHeadingFocused = true
-                    } else if let before, model.periodAnalysis != nil {
+                    } else if let before, model.periodAnalysis != nil, !model.busy {
                         let id = before.uuidString.lowercased()
                         proxy.scrollTo("history.source." + id, anchor: .center)
                         sourceButtonFocus = id
@@ -47,21 +98,19 @@ struct HistoryEntryView: View {
     }
     private var recordsForm: some View {
         WorkingForm {
-            if model.authorized {
+            if let notice = model.notice {
                 Section {
-                    WorkingRecordHeading(HistoryCopy.text("Recorded by your household"),
-                                         detail: HistoryCopy.text("You can open prices and plans from shops you can access. Opening a record keeps your shopping list private."),
-                                         systemImage: "person.2")
+                    Text(verbatim: notice)
+                        .font(.subheadline.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("history.notice")
+                        .accessibilityFocused($headingFocus, equals: .notice)
+                        .id(Destination.notice)
                 }
-                if let chooseShop, !editingObservation, model.periodDraft == nil, model.reviewed == nil, model.pending == nil {
-                    Button(HistoryCopy.text("Choose shared shop"), action: chooseShop)
-                        .frame(minHeight: 44).disabled(model.busy)
-                        .accessibilityValue(ht("Changes the selected shop throughout the app."))
-                }
-                if typeSize.isAccessibilitySize {
-                    recordsPicker.pickerStyle(.menu)
-                } else {
-                    recordsPicker.pickerStyle(.segmented)
+            }
+            if model.authorized {
+                if model.reviewed == nil, model.pending == nil {
+                    browsingControls
                 }
                 if model.hasUnresolvedWrite && model.pending == nil {
                     Section(HistoryCopy.text("A reviewed write still needs reconciliation")) {
@@ -79,10 +128,6 @@ struct HistoryEntryView: View {
                     if model.periodDraft != nil && !model.hasUnresolvedWrite { periodEditor }
                     else { periodRecords }
                 }
-                if let notice = model.notice {
-                    Section { Text(notice).accessibilityIdentifier("history.notice") }
-                }
-                if model.busy { ProgressView(HistoryCopy.text("Checking current access and records…")) }
             } else {
                 Section {
                     Text(HistoryCopy.text("Open your adult household account. For each shop you need to be the shopper or have permission to see its budget."))
@@ -90,13 +135,15 @@ struct HistoryEntryView: View {
                         .frame(minHeight: 44)
                 }
             }
+            if model.busy { ProgressView(HistoryCopy.text("Checking current access and records…")) }
         }
+        .privacySensitive()
         .keyboardDoneAction(visible: focusedAmount != nil, title: tr("Done"), identifier: "history.amount.done") {
             focusedAmount = nil
         }
         .navigationTitle(HistoryCopy.text("Prices and period budgets"))
         .navigationDestination(item: $basketGeneration) { generation in
-            HistoryBasketComparisonGate(model: model, generation: generation)
+            HistoryBasketComparisonGate(model: model, generation: generation, itemQuery: $itemQuery)
         }
         .task { if !model.authorized { await model.load() } }
         .task {
@@ -126,16 +173,40 @@ struct HistoryEntryView: View {
         .onChange(of: model.currentGeneration) { _, _ in
             showingPriceFilters = false
             checkedPeriodAccess = false
+            observationReference = ""
+            itemQuery = ""
+            selectedShop = ""
+            editingObservation = false
         }
         .onChange(of: permitsPaidResults) { _, allowed in
             checkedPeriodAccess = false
             if !allowed {
                 showingPriceFilters = false
+                itemQuery = ""
                 model.discardPaidResults()
             }
         }
         .onChange(of: model.ownedShops) { _, shops in
             if !shops.contains(where: { $0.shopId == selectedShop }) { selectedShop = "" }
+        }
+    }
+
+    @ViewBuilder private var browsingControls: some View {
+        Section {
+            if let chooseShop, !editingObservation, model.periodDraft == nil {
+                Button(action: chooseShop) {
+                    HistoryRouteLabel(HistoryCopy.text("Choose shared shop"),
+                                      detail: ht("Changes the selected shop throughout the app."), symbol: "person.2")
+                }
+                .disabled(model.busy)
+                .accessibilityLabel(HistoryCopy.text("Choose shared shop"))
+                .accessibilityValue(ht("Changes the selected shop throughout the app."))
+            }
+            if typeSize.isAccessibilitySize {
+                recordsPicker.pickerStyle(.menu)
+            } else {
+                recordsPicker.pickerStyle(.segmented)
+            }
         }
     }
 
@@ -147,46 +218,93 @@ struct HistoryEntryView: View {
     }
 
     @ViewBuilder private var priceRecords: some View {
-        Section(HistoryCopy.text("Manual price evidence · Free")) {
-            Button(HistoryCopy.text("Record an observed price")) { model.beginObservation(); editingObservation = true }
-                .frame(minHeight: 44).disabled(model.busy).accessibilityIdentifier("history.newObservation").disabled(!model.canBeginObservation)
+        Section {
+            Button {
+                model.beginObservation()
+                editingObservation = true
+            } label: {
+                HistoryRouteLabel(HistoryCopy.text("Record an observed price"), symbol: "plus", tint: DinnerTint.sage)
+            }
+            .accessibilityIdentifier("history.newObservation").disabled(!model.canBeginObservation)
             if model.canEdit, model.ownedShops.isEmpty {
                 Text(HistoryCopy.text("Only the assigned shopper can record a price. You can still open saved prices you have access to."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
                     .accessibilityIdentifier("history.observationAccess")
-            } else {
-                Text(HistoryCopy.text("Keep the pack, store branch, channel and fulfillment mode separate. Nothing is matched or converted automatically."))
-                    .font(.footnote)
             }
-            TextField(HistoryCopy.text("Saved observation reference"), text: $observationReference)
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
-            Button(HistoryCopy.text("Open saved observation")) { Task { await model.openObservation(observationReference) } }
+            HistoryInput(HistoryCopy.text("Saved observation reference"), text: $observationReference)
+                .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.go)
+                .onSubmit { if !model.busy, UUID(uuidString: observationReference) != nil { openObservation(observationReference) } }
+            Button(HistoryCopy.text("Open saved observation")) { openObservation(observationReference) }
                 .disabled(model.busy || UUID(uuidString: observationReference) == nil).frame(minHeight: 44)
                 .accessibilityIdentifier("history.openSavedObservation")
+        } header: {
+            HistoryHeading(HistoryCopy.text("Manual price evidence · Free"), symbol: "tag")
+                .accessibilityFocused($headingFocus, equals: .prices)
+        } footer: {
+            Text(HistoryCopy.text("You can open prices and plans from shops you can access. Opening a record keeps your shopping list private."))
+        }
+        .id(Destination.prices)
+        if let observation = model.selectedObservation {
+            Section {
+                HistoryObservationDetails(observation: observation, featured: true)
+                Button(HistoryCopy.text("Find another price")) { destination = .prices }
+                    .frame(minHeight: 44)
+            } header: {
+                HistoryHeading(HistoryCopy.text("Saved observation"), symbol: "tag.fill")
+                    .accessibilityFocused($headingFocus, equals: .observation)
+            }
+            .id(Destination.observation)
+        }
+        if !model.savedObservationIDs.isEmpty || model.readableShopCursor != nil {
+            savedReferences
+        }
+        priceSearch
+    }
+
+    private func openObservation(_ id: String) {
+        Task {
+            await model.openObservation(id)
+            if model.authorized, model.selectedObservation?.id.lowercased() == id.lowercased() {
+                destination = .observation
+            }
+        }
+    }
+
+    private var savedReferences: some View {
+        Section {
             ForEach(model.savedObservationIDs, id: \.self) { id in
-                Button { Task { await model.openObservation(id) } } label: {
-                    VStack(alignment: .leading) {
+                Button { openObservation(id) } label: {
+                    VStack(alignment: .leading, spacing: 4) {
                         if let summary = model.openedSummary(for: id) {
-                            Text(verbatim: summary.name + " · " + summary.packLabel).font(.headline)
+                            Text(verbatim: summary.name + " · " + summary.packLabel).marketJournalTitle(.headline)
                             Text(verbatim: summary.store + " · " + HistoryCopy.date(summary.observedAt)).font(.subheadline)
                         } else {
-                            Text(HistoryCopy.text("Saved observation reference"))
+                            Label(HistoryCopy.text("Open saved observation"), systemImage: "lock.doc")
+                                .font(.body.weight(.medium))
                         }
-                        Text(verbatim: id).font(.caption).textSelection(.enabled)
+                        Text(verbatim: id).font(.caption.monospaced()).foregroundStyle(Theme.secondary).textSelection(.enabled)
                     }
-                }.frame(minHeight: 44).disabled(model.busy)
-                    .accessibilityIdentifier("history.savedReference." + id)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true).contentShape(Rectangle())
+                }
+                .disabled(model.busy)
+                .accessibilityIdentifier("history.savedReference." + id)
             }
             if model.readableShopCursor != nil {
                 Button(HistoryCopy.text("Check access for more saved records")) { Task { await model.loadReadableShops(more: true) } }
                     .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("history.moreSavedRecordAccess")
             }
+        } header: {
+            HistoryHeading(HistoryCopy.text("Saved references"), symbol: "bookmark")
+        } footer: {
+            Text(HistoryCopy.text("Open a reference to check access and see the item and store."))
         }
-        if let observation = model.selectedObservation {
-            Section(HistoryCopy.text("Saved observation")) { HistoryObservationDetails(observation: observation) }
-        }
-        Section(HistoryCopy.text("Search and compare prices")) {
-            let matchingPrices = permitsPaidResults ? model.filteredObservations : []
+    }
+
+    private var priceSearch: some View {
+        Section {
+            let matchingPrices = permitsPaidResults ? historyItems(model.filteredObservations, matching: itemQuery) : []
+            let filtering = model.filter.isActive || !itemQuery.isEmpty
             Text(HistoryCopy.text(permitsPaidResults
                 ? "Search the prices you can see and compare matching packs. Filters use only the records you load."
                 : "A planning seat lets you search and compare prices from shops you can access. You can still open individual records above."))
@@ -198,19 +316,26 @@ struct HistoryEntryView: View {
                 Task {
                     guard await checkHistoryScope() else { return }
                     await model.loadPriceHistory(permitsResults: { permitsPaidResults })
+                    if permitsPaidResults, model.priceLoad == .loaded { destination = .search }
                 }
             }
             .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("history.loadPrices")
-            if permitsPaidResults, model.priceLoad == .loaded, !model.observations.isEmpty || model.filter.isActive || model.observationCursor != nil {
+            if permitsPaidResults, model.priceLoad == .loaded, !model.observations.isEmpty || filtering || model.observationCursor != nil {
+                HistoryInput(HistoryCopy.text("Find an item or brand"), text: $itemQuery, identifier: "history.filterItem")
+                    .autocorrectionDisabled()
                 DisclosureGroup(HistoryCopy.text("Filter prices"), isExpanded: $showingPriceFilters) {
                     priceFilterFields
                 }.disclosureGroupStyle(LabeledFormDisclosureStyle(label: HistoryCopy.text("Filter prices"), identifier: "history.priceFilters"))
-                if model.filter.isActive {
+                if filtering {
                     Text(verbatim: activeFilterSummary)
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                         .accessibilityIdentifier("history.activeFilters")
-                    Button(HistoryCopy.text("Clear price filters")) { model.filter = HistoryPriceFilter() }
-                        .accessibilityIdentifier("history.clearFilters")
+                    Button(HistoryCopy.text("Clear price filters")) {
+                        model.filter = HistoryPriceFilter()
+                        itemQuery = ""
+                    }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("history.clearFilters")
                 }
             }
             if permitsPaidResults, model.priceLoad == .failed {
@@ -229,13 +354,18 @@ struct HistoryEntryView: View {
                     .accessibilityIdentifier("history.matchCount")
             }
             if permitsPaidResults, !matchingPrices.isEmpty {
-                Button(HistoryCopy.text("Compare the same basket")) { basketGeneration = model.currentGeneration }
-                    .accessibilityIdentifier("history.compareBasket")
+                Button { basketGeneration = model.currentGeneration } label: {
+                    HistoryRouteLabel(HistoryCopy.text("Compare the same basket"),
+                                      detail: HistoryCopy.text("Match packs at two stores or branches."),
+                                      symbol: "basket", tint: DinnerTint.honey)
+                }
+                .accessibilityIdentifier("history.compareBasket")
+                .disabled(model.busy)
             }
             ForEach(matchingPrices, id: \.id) { observation in
                 DisclosureGroup {
                     HistoryObservationDetails(observation: observation)
-                    Button(HistoryCopy.text("Open this saved observation")) { Task { await model.openObservation(observation.id) } }
+                    Button(HistoryCopy.text("Open this saved observation")) { openObservation(observation.id) }
                         .disabled(model.busy).frame(minHeight: 44)
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
@@ -251,7 +381,7 @@ struct HistoryEntryView: View {
                             VStack(alignment: .leading, spacing: 3) { name; amount }
                         }
                         Text(HistoryCopy.priceKind(observation.evidenceKind) + " · " + HistoryCopy.date(observation.observedAt))
-                        Text(observation.packLabel)
+                        Text([observation.variant, observation.packLabel].compactMap { $0 }.joined(separator: " · "))
                         Text(observation.store + " · " + observation.branch)
                         Text(HistoryCopy.channel(observation.channel.rawValue) + " · " + HistoryCopy.mode(observation.mode.rawValue)).font(.caption)
                     }
@@ -262,13 +392,17 @@ struct HistoryEntryView: View {
                 Button(HistoryCopy.text("Load more price records")) { Task { await model.loadPriceHistory(more: true, permitsResults: { permitsPaidResults }) } }
                     .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("history.morePrices")
             }
+        } header: {
+            HistoryHeading(HistoryCopy.text("Search and compare prices"), symbol: "magnifyingglass")
+                .accessibilityFocused($headingFocus, equals: .search)
         }
+        .id(Destination.search)
     }
 
     @ViewBuilder private var priceFilterFields: some View {
         Toggle(pantryText("Show paid prices only"), isOn: $model.filter.paidOnly)
-        TextField(HistoryCopy.text("Filter by store"), text: $model.filter.store).accessibilityIdentifier("history.filterStore")
-        TextField(HistoryCopy.text("Filter by branch"), text: $model.filter.branch).accessibilityIdentifier("history.filterBranch")
+        HistoryInput(HistoryCopy.text("Filter by store"), text: $model.filter.store, identifier: "history.filterStore")
+        HistoryInput(HistoryCopy.text("Filter by branch"), text: $model.filter.branch, identifier: "history.filterBranch")
         Picker(HistoryCopy.text("Filter by channel"), selection: $model.filter.channel) {
             Text(HistoryCopy.text("All channels")).tag("")
             ForEach(HistoryPriceChannel.allCases, id: \.rawValue) { value in Text(HistoryCopy.channel(value.rawValue)).tag(value.rawValue) }
@@ -288,6 +422,7 @@ struct HistoryEntryView: View {
     private var activeFilterSummary: String {
         let filter = model.filter
         var parts: [String] = []
+        if !itemQuery.isEmpty { parts.append(HistoryCopy.text("Find an item or brand") + " · " + itemQuery) }
         if filter.paidOnly { parts.append(pantryText("Show paid prices only")) }
         if !filter.store.isEmpty { parts.append(HistoryCopy.text("Store") + " · " + filter.store) }
         if !filter.branch.isEmpty { parts.append(HistoryCopy.text("Branch") + " · " + filter.branch) }
@@ -298,29 +433,43 @@ struct HistoryEntryView: View {
         return parts.joined(separator: " · ")
     }
 
+    private func numericInput(_ title: String, text: Binding<String>, keyboard: UIKeyboardType, focus: NumericField) -> some View {
+        WorkingField(title) {
+            TextField(title, text: text, prompt: Text(""))
+                .keyboardType(keyboard)
+                .focused($focusedAmount, equals: focus)
+                .textFieldStyle(WorkingInputStyle())
+        }
+    }
+
     @ViewBuilder private var observationEditor: some View {
-        Section(HistoryCopy.text("Observed item and pack")) {
+        Section {
+            Text(HistoryCopy.text("Keep the pack, store branch, channel and fulfillment mode separate. Nothing is matched or converted automatically."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             shopPicker(selection: Binding(get: { model.observationDraft.shopID }, set: { model.selectObservationShop($0) }))
             Picker(pantryText("Price source"), selection: $model.observationDraft.evidenceKind) {
                 ForEach([HistoryPriceKind.shelf, .paidManual, .quote], id: \.self) { kind in Text(HistoryCopy.priceKind(kind)).tag(kind) }
             }
-            TextField(pantryText("Brand or variant"), text: $model.observationDraft.variant)
-            TextField(HistoryCopy.text("Item name as observed"), text: $model.observationDraft.itemName)
-            TextField(HistoryCopy.text("Pack label as observed"), text: $model.observationDraft.packLabel)
+            HistoryInput(pantryText("Brand or variant"), text: $model.observationDraft.variant)
+            HistoryInput(HistoryCopy.text("Item name as observed"), text: $model.observationDraft.itemName)
+            HistoryInput(HistoryCopy.text("Pack label as observed"), text: $model.observationDraft.packLabel)
             Toggle(HistoryCopy.text("Record a usable pack quantity"), isOn: $model.observationDraft.hasUsablePack)
             if model.observationDraft.hasUsablePack {
-                TextField(HistoryCopy.text("Quantity numerator"), text: $model.observationDraft.packNumerator).keyboardType(.numberPad)
-                    .focused($focusedAmount, equals: .packNumerator)
-                TextField(HistoryCopy.text("Quantity denominator"), text: $model.observationDraft.packDenominator).keyboardType(.numberPad)
-                    .focused($focusedAmount, equals: .packDenominator)
+                numericInput(HistoryCopy.text("Quantity numerator"),
+                    text: $model.observationDraft.packNumerator, keyboard: .numberPad, focus: .packNumerator)
+                numericInput(HistoryCopy.text("Quantity denominator"),
+                    text: $model.observationDraft.packDenominator, keyboard: .numberPad, focus: .packDenominator)
                 Picker(HistoryCopy.text("Pack unit"), selection: $model.observationDraft.packUnit) {
                     ForEach(HistoryUnit.allCases, id: \.rawValue) { unit in Text(HistoryCopy.unit(unit.rawValue)).tag(unit) }
                 }
-                TextField(HistoryCopy.text("Original quantity wording"), text: $model.observationDraft.originalPackLiteral)
+                HistoryInput(HistoryCopy.text("Original quantity wording"), text: $model.observationDraft.originalPackLiteral)
                 Text(HistoryCopy.text("A mass ounce and a fluid ounce are different units. Enter the quantity shown; no density conversion is inferred."))
                     .font(.footnote)
             }
-        }.autocorrectionDisabled().disabled(model.busy)
+        } header: {
+            HistoryHeading(HistoryCopy.text("Observed item and pack"), symbol: "shippingbox")
+        }
+        .autocorrectionDisabled().disabled(model.busy)
         Section(HistoryCopy.currencyLabel("Price evidence · %@", currency: model.observationDraft.currency.rawValue)) {
             Picker(HistoryCopy.text("Price certainty"), selection: $model.observationDraft.priceKind) {
                 Text(HistoryCopy.text("Exact entered price")).tag("exact")
@@ -328,36 +477,37 @@ struct HistoryEntryView: View {
                 Text(HistoryCopy.text("Unknown price")).tag("unknown")
             }
             if model.observationDraft.priceKind == "exact" {
-                TextField(HistoryCopy.currencyLabel("Price in %@", currency: model.observationDraft.currency.rawValue), text: $model.observationDraft.exactPrice).keyboardType(.decimalPad)
-                    .focused($focusedAmount, equals: .exactPrice)
+                numericInput(HistoryCopy.currencyLabel("Price in %@", currency: model.observationDraft.currency.rawValue),
+                    text: $model.observationDraft.exactPrice, keyboard: .decimalPad, focus: .exactPrice)
             } else if model.observationDraft.priceKind == "bounded" {
-                TextField(HistoryCopy.currencyLabel("Lower price in %@", currency: model.observationDraft.currency.rawValue), text: $model.observationDraft.lowerPrice).keyboardType(.decimalPad)
-                    .focused($focusedAmount, equals: .lowerPrice)
-                TextField(HistoryCopy.currencyLabel("Upper price in %@", currency: model.observationDraft.currency.rawValue), text: $model.observationDraft.upperPrice).keyboardType(.decimalPad)
-                    .focused($focusedAmount, equals: .upperPrice)
+                numericInput(HistoryCopy.currencyLabel("Lower price in %@", currency: model.observationDraft.currency.rawValue),
+                    text: $model.observationDraft.lowerPrice, keyboard: .decimalPad, focus: .lowerPrice)
+                numericInput(HistoryCopy.currencyLabel("Upper price in %@", currency: model.observationDraft.currency.rawValue),
+                    text: $model.observationDraft.upperPrice, keyboard: .decimalPad, focus: .upperPrice)
             }
             if model.observationDraft.priceKind != "exact" {
-                TextField(HistoryCopy.text("Why the price is uncertain"), text: $model.observationDraft.priceReason, axis: .vertical)
+                HistoryInput(HistoryCopy.text("Why the price is uncertain"), text: $model.observationDraft.priceReason, axis: .vertical)
             }
             Text(HistoryCopy.text("Unknown is not zero. An exact zero must be entered explicitly."))
                 .font(.footnote)
         }.disabled(model.busy)
         Section(HistoryCopy.text("Where and when observed")) {
-            TextField(HistoryCopy.text("Store"), text: $model.observationDraft.store)
-            TextField(HistoryCopy.text("Branch or location"), text: $model.observationDraft.branch)
+            HistoryInput(HistoryCopy.text("Store"), text: $model.observationDraft.store)
+            HistoryInput(HistoryCopy.text("Branch or location"), text: $model.observationDraft.branch)
             Picker(HistoryCopy.text("Price channel"), selection: $model.observationDraft.channel) {
                 ForEach(HistoryPriceChannel.allCases, id: \.rawValue) { value in Text(HistoryCopy.channel(value.rawValue)).tag(value) }
             }
             Picker(HistoryCopy.text("Fulfillment mode"), selection: $model.observationDraft.mode) {
                 ForEach(HistoryFulfillmentMode.allCases, id: \.rawValue) { value in Text(HistoryCopy.mode(value.rawValue)).tag(value) }
             }
-            TextField(HistoryCopy.text("Eligibility or offer conditions, optional"), text: $model.observationDraft.eligibility, axis: .vertical)
+            HistoryInput(HistoryCopy.text("Eligibility or offer conditions, optional"), text: $model.observationDraft.eligibility, axis: .vertical)
             DatePicker(HistoryCopy.text("Evidence date and time"), selection: $model.observationDraft.observedAt)
-            TextField(HistoryCopy.text("Source language or locale"), text: $model.observationDraft.sourceLocale).textInputAutocapitalization(.never)
-            TextField(HistoryCopy.text("Original source text"), text: $model.observationDraft.sourceText, axis: .vertical).lineLimit(3...10)
+            HistoryInput(HistoryCopy.text("Source language or locale"), text: $model.observationDraft.sourceLocale).textInputAutocapitalization(.never)
+            HistoryInput(HistoryCopy.text("Original source text"), text: $model.observationDraft.sourceText, axis: .vertical).lineLimit(3...10)
         }.autocorrectionDisabled().disabled(model.busy)
         Section {
             Button(HistoryCopy.text("Review this observation")) { model.reviewObservation() }
+                .buttonStyle(PrimaryAction())
                 .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("history.reviewObservation").disabled(!model.canReviewObservation)
             Button(HistoryCopy.text("Cancel editing"), role: .cancel) { model.cancelReview(); editingObservation = false }
                 .disabled(model.busy).frame(minHeight: 44)
@@ -375,7 +525,7 @@ struct HistoryEntryView: View {
     }
 
     @ViewBuilder private var periodRecords: some View {
-        Section(HistoryCopy.text("Your saved period records")) {
+        Section {
             Text(HistoryCopy.text(permitsPaidResults
                 ? "A period can include shops assigned to you. To plan across shops, select the household overview."
                 : "You can read your saved plan while you have access to every shop in it. Creating or editing a plan and calculating totals require a planning seat."))
@@ -404,21 +554,49 @@ struct HistoryEntryView: View {
                 Text(HistoryCopy.text("No saved periods are available for this selection."))
                     .foregroundStyle(Theme.secondary)
             }
+        }
+        if permitsPaidResults, let analysis = model.periodAnalysis {
+            periodAnalysis(analysis)
+        } else if model.periodAnalysis == nil, let selected = model.selectedPeriod {
+            Section {
+                HistoryPeriodDetails(period: selected.period, shopLabel: model.periodShopLabel, featured: true)
+                Text(HistoryCopy.text("This raw record does not calculate a remaining balance. Check the dated amounts before planning another shop."))
+                    .font(.footnote)
+                periodActions
+            } header: {
+                HistoryHeading(HistoryCopy.text("Saved raw plan · no calculated balance"), symbol: "doc.text")
+                    .accessibilityFocused($headingFocus, equals: .period)
+            }
+            .id(Destination.period)
+        }
+        if !model.periods.isEmpty || model.periodCursor != nil { periodIndex }
+    }
+
+    private var periodIndex: some View {
+        Section {
             ForEach(model.periods, id: \.periodId) { period in
                 VStack(alignment: .leading, spacing: 6) {
                     if let heading = period.heading {
                         Text(verbatim: heading.title).marketJournalTitle(.title3)
                         Text(HistoryCopy.periodDates(heading.startsAt, heading.endsAt, timeZoneID: heading.timeZoneId))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
                     } else {
                         Text(HistoryCopy.text("Saved period")).marketJournalTitle(.title3)
                         LabeledContent(HistoryCopy.text("Last updated"), value: HistoryCopy.date(period.updatedAt))
                     }
-                    Button(HistoryCopy.text("Open raw saved plan")) { Task { await model.openPeriod(period.periodId) } }.accessibilityIdentifier("history.openRawPeriod")
-                        .disabled(model.busy).frame(minHeight: 44)
+                    Button(HistoryCopy.text("Open raw saved plan")) {
+                        Task {
+                            await model.openPeriod(period.periodId)
+                            if model.authorized, model.selectedPeriod != nil { destination = .period }
+                        }
+                    }
+                    .accessibilityIdentifier("history.openRawPeriod")
+                    .disabled(model.busy).frame(minHeight: 44)
                     Button(HistoryCopy.text(permitsPaidResults ? "Review period totals" : "Check access to period totals")) {
                         Task {
                             guard await checkHistoryScope() else { return }
                             await model.openPeriod(period.periodId, analyze: true, permitsAnalysis: { permitsPaidResults })
+                            if permitsPaidResults, model.periodAnalysis != nil { destination = .period }
                         }
                     }
                     .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("history.analyzePeriod")
@@ -428,62 +606,76 @@ struct HistoryEntryView: View {
                 Button(HistoryCopy.text("Load more periods")) { Task { await model.loadPeriods(more: true) } }
                     .disabled(model.busy).frame(minHeight: 44)
             }
+        } header: {
+            HistoryHeading(HistoryCopy.text("Your saved period records"), symbol: "calendar")
+                .accessibilityFocused($headingFocus, equals: .periods)
         }
-        if permitsPaidResults, let analysis = model.periodAnalysis {
-            switch analysis {
-            case .permittedOnly(let subtotal):
-                Section(HistoryCopy.text("Permitted entered subtotal")) {
-                    if subtotal.shops.isEmpty {
-                        Text(HistoryCopy.text("No shop totals are available with current access."))
-                    } else {
-                        postedNet(subtotal)
-                        Text(HistoryCopy.text("Only the currently permitted subtotal is shown. It is not a complete period balance."))
-                            .font(.footnote)
-                        subtotalDetails(subtotal)
-                    }
+        .id(Destination.periods)
+    }
+
+    @ViewBuilder private var periodActions: some View {
+        if permitsPaidResults, model.canEditSelectedPeriod {
+            Button(HistoryCopy.text("Edit this period plan")) { model.editSelectedPeriod() }
+                .frame(minHeight: 44)
+        }
+        if model.periods.count > 1 || model.periodCursor != nil {
+            Button(HistoryCopy.text("Find another period")) { destination = .periods }
+                .frame(minHeight: 44)
+        }
+    }
+
+    @ViewBuilder private func periodAnalysis(_ analysis: HistoryPeriodResponse) -> some View {
+        switch analysis {
+        case .permittedOnly(let subtotal):
+            Section {
+                if subtotal.shops.isEmpty {
+                    Text(HistoryCopy.text("No shop totals are available with current access."))
+                } else {
+                    postedNet(subtotal)
+                    Text(HistoryCopy.text("Only the currently permitted subtotal is shown. It is not a complete period balance."))
+                        .font(.footnote)
+                    subtotalDetails(subtotal)
                 }
-            case .complete(let value):
-                Section(HistoryCopy.text("Period plan and entered evidence")) {
-                    Text(verbatim: value.period.title).marketJournalTitle(.title3)
-                    Text(HistoryCopy.periodDates(value.period.startsAt, value.period.endsAt, timeZoneID: value.period.timeZoneId))
-                    postedNet(value.permitted)
-                    LabeledContent(HistoryCopy.text("Future plans still reserved"), value: HistoryCopy.money(value.futureReservedMinor, currency: value.period.currency)).monospacedDigit()
-                    LabeledContent(HistoryCopy.text("Conditional minimum remaining"), value: value.remaining.minimumMinor.map { HistoryCopy.money($0, currency: value.period.currency) } ?? HistoryCopy.text("Unknown")).monospacedDigit()
-                    LabeledContent(HistoryCopy.text("Conditional maximum remaining"), value: HistoryCopy.money(value.remaining.maximumMinor, currency: value.period.currency)).monospacedDigit()
-                    Text(value.reconciledEnteredPeriod ? HistoryCopy.text("Entered evidence has been reconciled for this period. This is not bank verification.") : HistoryCopy.text("This period is incomplete. Remaining amounts are conditional, not a verified balance."))
-                    subtotalDetails(value.permitted)
-                    DisclosureGroup(HistoryCopy.text("Saved plan details")) {
-                        HistoryPeriodDetails(period: value.period, shopLabel: model.periodShopLabel)
-                    }
-                    if permitsPaidResults, model.canEditSelectedPeriod {
-                        Button(HistoryCopy.text("Edit this period plan")) { model.editSelectedPeriod() }
-                            .frame(minHeight: 44)
-                    }
-                }
+            } header: {
+                HistoryHeading(HistoryCopy.text("Permitted entered subtotal"), symbol: "lock.doc")
+                    .accessibilityFocused($headingFocus, equals: .period)
             }
-            if let record = model.periodSource {
-                Section {
-                    Text(verbatim: model.periodShopLabel(record.shopID.uuidString.lowercased()))
-                    if record.entries.isEmpty { Text(ht("No financial evidence has been entered for this shop.")) }
-                    SharedFinancialRecordRows(record: record, focused: $evidenceFocus)
-                    Button(HistoryCopy.text("Close source records")) {
-                        model.closePeriodSource()
-                    }
-                } header: {
-                    Text(pTr("Saved financial records")).accessibilityFocused($sourceHeadingFocused)
+            .id(Destination.period)
+        case .complete(let value):
+            Section {
+                HistoryPanel(value.period.title,
+                             detail: HistoryCopy.periodDates(value.period.startsAt, value.period.endsAt, timeZoneID: value.period.timeZoneId),
+                             pose: .math, tint: DinnerTint.honey)
+                Text(value.reconciledEnteredPeriod ? HistoryCopy.text("Entered evidence has been reconciled for this period. This is not bank verification.") : HistoryCopy.text("This period is incomplete. Remaining amounts are conditional, not a verified balance."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                LabeledContent(HistoryCopy.text("Shop budget after excluded reserve"), value: HistoryCopy.money(value.period.shopBudgetMinor, currency: value.period.currency)).monospacedDigit()
+                postedNet(value.permitted)
+                LabeledContent(HistoryCopy.text("Future plans still reserved"), value: HistoryCopy.money(value.futureReservedMinor, currency: value.period.currency)).monospacedDigit()
+                LabeledContent(HistoryCopy.text("Conditional minimum remaining"), value: value.remaining.minimumMinor.map { HistoryCopy.money($0, currency: value.period.currency) } ?? HistoryCopy.text("Unknown")).monospacedDigit()
+                LabeledContent(HistoryCopy.text("Conditional maximum remaining"), value: HistoryCopy.money(value.remaining.maximumMinor, currency: value.period.currency)).monospacedDigit()
+                subtotalDetails(value.permitted)
+                DisclosureGroup(HistoryCopy.text("Saved plan details")) {
+                    HistoryPeriodDetails(period: value.period, shopLabel: model.periodShopLabel)
                 }
-                .id("history.sourceEvidence")
+                periodActions
+            } header: {
+                HistoryHeading(HistoryCopy.text("Period plan and entered evidence"), symbol: "calendar")
+                    .accessibilityFocused($headingFocus, equals: .period)
             }
-        } else if model.periodAnalysis == nil, let selected = model.selectedPeriod {
-            Section(HistoryCopy.text("Saved raw plan · no calculated balance")) {
-                HistoryPeriodDetails(period: selected.period, shopLabel: model.periodShopLabel)
-                Text(HistoryCopy.text("This raw record does not calculate a remaining balance. Check the dated amounts before planning another shop."))
-                    .font(.footnote)
-                if permitsPaidResults, model.canEditSelectedPeriod {
-                    Button(HistoryCopy.text("Edit this period plan")) { model.editSelectedPeriod() }
-                        .frame(minHeight: 44)
+            .id(Destination.period)
+        }
+        if let record = model.periodSource {
+            Section {
+                Text(verbatim: model.periodShopLabel(record.shopID.uuidString.lowercased()))
+                if record.entries.isEmpty { Text(ht("No financial evidence has been entered for this shop.")) }
+                SharedFinancialRecordRows(record: record, focused: $evidenceFocus)
+                Button(HistoryCopy.text("Close source records")) {
+                    model.closePeriodSource()
                 }
+            } header: {
+                Text(pTr("Saved financial records")).accessibilityFocused($sourceHeadingFocused)
             }
+            .id("history.sourceEvidence")
         }
     }
 
@@ -507,14 +699,14 @@ struct HistoryEntryView: View {
                 }))
                 Text(HistoryCopy.text("Changing currency clears the entered budget, assigned shops and reservations."))
             }
-            TextField(HistoryCopy.text("Period title"), text: periodField(\.title))
+            HistoryInput(HistoryCopy.text("Period title"), text: periodField(\.title))
             DatePicker(HistoryCopy.text("Period starts"), selection: periodDate(\.startsAt)).environment(\.timeZone, planningTimeZone)
             DatePicker(HistoryCopy.text("Period ends"), selection: periodDate(\.endsAt)).environment(\.timeZone, planningTimeZone)
-            TextField(HistoryCopy.text("Planning time zone"), text: periodField(\.timeZoneID)).textInputAutocapitalization(.never).autocorrectionDisabled()
-            TextField(HistoryCopy.currencyLabel("Shop budget after excluded reserve, %@", currency: currency.rawValue), text: periodField(\.budget)).keyboardType(.decimalPad)
-                .focused($focusedAmount, equals: .budget)
-            TextField(HistoryCopy.currencyLabel("Reserve already excluded, optional %@", currency: currency.rawValue), text: periodField(\.excludedReserve)).keyboardType(.decimalPad)
-                .focused($focusedAmount, equals: .excludedReserve)
+            HistoryInput(HistoryCopy.text("Planning time zone"), text: periodField(\.timeZoneID)).textInputAutocapitalization(.never).autocorrectionDisabled()
+            numericInput(HistoryCopy.currencyLabel("Shop budget after excluded reserve, %@", currency: currency.rawValue),
+                    text: periodField(\.budget), keyboard: .decimalPad, focus: .budget)
+            numericInput(HistoryCopy.currencyLabel("Reserve already excluded, optional %@", currency: currency.rawValue),
+                    text: periodField(\.excludedReserve), keyboard: .decimalPad, focus: .excludedReserve)
             Text(HistoryCopy.text("Enter what you can spend after setting money aside. The reserve is shown for reference and will not be subtracted again."))
                 .font(.footnote)
             Text(HistoryCopy.text("Totals follow the shops you assign, including any later credits recorded for those shops."))
@@ -526,9 +718,10 @@ struct HistoryEntryView: View {
                 model.assignPeriodShop(selectedShop)
             }.disabled(!model.canAssignPeriodShop(selectedShop)).frame(minHeight: 44)
             ForEach(model.periodDraft?.shopIDs ?? [], id: \.self) { id in
-                HStack {
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+                layout {
                     Text(verbatim: model.periodShopLabel(id)).textSelection(.enabled)
-                    Spacer()
+                    if !typeSize.isAccessibilitySize { Spacer() }
                     Button(HistoryCopy.text("Remove"), role: .destructive) { model.periodDraft?.shopIDs.removeAll { $0 == id } }
                         .disabled(model.busy || (model.periodDraft?.reservations.contains { $0.state == "applied" && $0.shopID == id } ?? false))
                         .frame(minHeight: 44)
@@ -547,9 +740,9 @@ struct HistoryEntryView: View {
                     Text(HistoryCopy.text("Applied and released evidence stays unchanged. Add a new reservation for a new plan."))
                         .font(.footnote)
                 } else {
-                    TextField(HistoryCopy.text("Original plan or deferral wording"), text: reservationField(reservation.id, \.originalText), axis: .vertical)
-                    TextField(HistoryCopy.currencyLabel("Reserved amount in %@", currency: currency.rawValue), text: reservationField(reservation.id, \.amount)).keyboardType(.decimalPad)
-                        .focused($focusedAmount, equals: .reservation(reservation.id))
+                    HistoryInput(HistoryCopy.text("Original plan or deferral wording"), text: reservationField(reservation.id, \.originalText), axis: .vertical)
+                    numericInput(HistoryCopy.currencyLabel("Reserved amount in %@", currency: currency.rawValue),
+                    text: reservationField(reservation.id, \.amount), keyboard: .decimalPad, focus: .reservation(reservation.id))
                     DatePicker(HistoryCopy.text("Planned date and time"), selection: reservationDate(reservation.id)).environment(\.timeZone, planningTimeZone)
                     Picker(HistoryCopy.text("Reservation state"), selection: reservationField(reservation.id, \.state)) {
                         Text(HistoryCopy.text("Reserved for a future shop")).tag("reserved")
@@ -580,6 +773,7 @@ struct HistoryEntryView: View {
                     .font(.footnote)
             }
             Button(HistoryCopy.text("Review complete period plan")) { model.reviewPeriod() }
+                .buttonStyle(PrimaryAction())
                 .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("history.reviewPeriod").disabled(!model.canEdit)
             Button(HistoryCopy.text("Cancel editing"), role: .cancel) { model.cancelReview(); model.periodDraft = nil }
                 .disabled(model.busy).frame(minHeight: 44)
@@ -587,9 +781,11 @@ struct HistoryEntryView: View {
     }
 
     @ViewBuilder private func reviewSection(_ reviewed: HistoryReviewedWrite) -> some View {
-        Section(HistoryCopy.text("Review exactly what will be saved")) {
+        Section {
             switch reviewed {
-            case .observation(let observation): HistoryObservationDetails(observation: observation)
+            case .observation(let observation):
+                Text(verbatim: model.periodShopLabel(observation.shopId))
+                HistoryObservationDetails(observation: observation)
             case .period(let period, let revision):
                 LabeledContent(HistoryCopy.text("Base revision"), value: revision.formatted())
                 HistoryPeriodDetails(period: period, shopLabel: model.periodShopLabel)
@@ -606,7 +802,11 @@ struct HistoryEntryView: View {
             .buttonStyle(PrimaryAction())
             .disabled(model.busy || !model.approved).frame(minHeight: 44).accessibilityIdentifier("history.applyReviewed")
             Button(HistoryCopy.text("Continue editing")) { model.cancelReview() }.disabled(model.busy).frame(minHeight: 44)
+        } header: {
+            HistoryHeading(HistoryCopy.text("Review exactly what will be saved"), symbol: "doc.text.magnifyingglass")
+                .accessibilityFocused($headingFocus, equals: .review)
         }
+        .id(Destination.review)
     }
     private var pendingSection: some View {
         Section(HistoryCopy.text("Reviewed write awaiting confirmation")) {
@@ -686,12 +886,28 @@ private struct HistoryDateFilter: View {
     }
 }
 
-private struct HistoryObservationDetails: View {
+struct HistoryObservationDetails: View {
     let observation: HistoryPriceObservation
+    var featured = false
     var body: some View {
         Group {
-            Text(observation.itemName).marketJournalTitle(.title3)
-            Text(HistoryCopy.priceKind(observation.evidenceKind))
+            if featured {
+                HistoryPanel(observation.itemName, detail: HistoryCopy.priceKind(observation.evidenceKind), pose: .search)
+            } else {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(verbatim: observation.itemName).marketJournalTitle(.title2)
+                    Text(HistoryCopy.priceKind(observation.evidenceKind))
+                        .font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(HistoryCopy.observedAmount(observation.price, currency: observation.currency))
+                .font(.title3.weight(.semibold)).monospacedDigit()
+                .accessibilityLabel(priceLabel)
+            switch observation.price {
+            case .exact: EmptyView()
+            case .bounded(_, _, let reason), .unknown(let reason): Text(verbatim: reason)
+            }
             if let variant = observation.variant { LabeledContent(pantryText("Brand or variant"), value: variant) }
             if let ref = observation.sourceRevision {
                 LabeledContent(HistoryCopy.text("Published evidence revision"), value: String(ref.revision))
@@ -701,17 +917,9 @@ private struct HistoryObservationDetails: View {
                 LabeledContent(HistoryCopy.text("Original quantity wording"), value: pack.originalLiteral)
                 Text("\(pack.amount.numerator)/\(pack.amount.denominator) " + HistoryCopy.unit(pack.unit.rawValue))
             } else { Text(HistoryCopy.text("Usable pack quantity not recorded")) }
-            switch observation.price {
-            case .exact(let minor): LabeledContent(HistoryCopy.text("Entered price"), value: HistoryCopy.money(minor, currency: observation.currency)).monospacedDigit()
-            case .bounded(let lower, let upper, let reason):
-                LabeledContent(HistoryCopy.text("Entered price range"), value: HistoryCopy.money(lower, currency: observation.currency) + " – " + HistoryCopy.money(upper, currency: observation.currency)).monospacedDigit()
-                Text(reason)
-            case .unknown(let reason): Text(HistoryCopy.text("Unknown price")); Text(reason)
-            }
             LabeledContent(HistoryCopy.text("Store"), value: observation.store)
             LabeledContent(HistoryCopy.text("Branch or location"), value: observation.branch)
-            Text(HistoryCopy.channel(observation.channel.rawValue))
-            Text(HistoryCopy.mode(observation.mode.rawValue))
+            Text(HistoryCopy.channel(observation.channel.rawValue) + " · " + HistoryCopy.mode(observation.mode.rawValue))
             if !observation.eligibility.isEmpty { LabeledContent(HistoryCopy.text("Eligibility"), value: observation.eligibility) }
             LabeledContent(HistoryCopy.text("Evidence date and time"), value: HistoryCopy.date(observation.observedAt))
             LabeledContent(HistoryCopy.text("Source language or locale"), value: observation.sourceLocale)
@@ -722,27 +930,45 @@ private struct HistoryObservationDetails: View {
             LabeledContent(HistoryCopy.text("Observation reference"), value: observation.id).font(.caption).textSelection(.enabled)
         }
     }
+
+    private var priceLabel: String {
+        let amount = HistoryCopy.observedAmount(observation.price, currency: observation.currency)
+        switch observation.price {
+        case .exact: return HistoryCopy.text("Entered price") + " · " + amount
+        case .bounded: return HistoryCopy.text("Entered price range") + " · " + amount
+        case .unknown: return amount
+        }
+    }
 }
 
 private struct HistoryPeriodDetails: View {
     let period: HistoryBudgetPeriod
     let shopLabel: (String) -> String
+    var featured = false
     var body: some View {
         Group {
-            Text(period.title).marketJournalTitle(.title3)
+            if featured {
+                HistoryPanel(period.title, detail: HistoryCopy.periodDates(period.startsAt, period.endsAt, timeZoneID: period.timeZoneId),
+                             pose: .date, tint: DinnerTint.sage)
+            } else {
+                Text(verbatim: period.title).marketJournalTitle(.title2)
+            }
+            LabeledContent(HistoryCopy.text("Shop budget after excluded reserve"), value: HistoryCopy.money(period.shopBudgetMinor, currency: period.currency)).monospacedDigit()
             LabeledContent(HistoryCopy.text("Period starts"), value: HistoryCopy.date(period.startsAt, timeZoneID: period.timeZoneId))
             LabeledContent(HistoryCopy.text("Period ends"), value: HistoryCopy.date(period.endsAt, timeZoneID: period.timeZoneId))
             LabeledContent(HistoryCopy.text("Planning time zone"), value: period.timeZoneId)
-            LabeledContent(HistoryCopy.text("Shop budget after excluded reserve"), value: HistoryCopy.money(period.shopBudgetMinor, currency: period.currency)).monospacedDigit()
             if let reserve = period.alreadyExcludedReserveMinor {
                 LabeledContent(HistoryCopy.text("Reserve already excluded"), value: HistoryCopy.money(reserve, currency: period.currency)).monospacedDigit()
             }
-            ForEach(period.shopIds, id: \.self) { id in Text(verbatim: shopLabel(id)).textSelection(.enabled) }
+            if !period.shopIds.isEmpty {
+                HistoryHeading(HistoryCopy.text("Assigned shops"), symbol: "basket")
+                ForEach(period.shopIds, id: \.self) { id in Text(verbatim: shopLabel(id)).textSelection(.enabled) }
+            }
             ForEach(period.reservations, id: \.id) { reservation in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(reservation.originalText)
-                    Text(HistoryCopy.money(reservation.amountMinor, currency: period.currency))
-                    Text(HistoryCopy.date(reservation.plannedAt, timeZoneID: period.timeZoneId))
+                    Text(verbatim: reservation.originalText).font(.headline)
+                    Text(HistoryCopy.money(reservation.amountMinor, currency: period.currency)).monospacedDigit()
+                    Text(HistoryCopy.date(reservation.plannedAt, timeZoneID: period.timeZoneId)).foregroundStyle(Theme.secondary)
                     switch reservation.state {
                     case .reserved: Text(HistoryCopy.text("Reserved for a future shop"))
                     case .released: Text(HistoryCopy.text("Released from this plan"))
@@ -793,6 +1019,7 @@ private struct HistorySubtotalDetails: View {
 private struct HistoryBasketComparisonGate: View {
     @ObservedObject var model: HistoryFeatureModel
     let generation: UUID
+    @Binding var itemQuery: String
     @EnvironmentObject private var membership: MembershipCoordinator
     @Environment(\.scenePhase) private var scenePhase
     var body: some View {
@@ -800,11 +1027,16 @@ private struct HistoryBasketComparisonGate: View {
             let permitted = membership.model?.hasPaidAccess == true &&
                 model.canReadPaidHistory(context: membership.model?.context, snapshot: membership.model?.state.snapshot, at: tick.date)
             Group {
-                if scenePhase == .active, model.currentGeneration == generation, permitted { HistoryBasketComparisonView(model: model) }
+                if scenePhase == .active, model.currentGeneration == generation, permitted {
+                    HistoryBasketComparisonView(model: model, itemQuery: $itemQuery)
+                }
                 else { Text(dinnerText("Planning access changed or expired. Reconnect and review again.")) }
             }
             .onChange(of: permitted, initial: true) { _, current in
-                if !current, model.currentGeneration == generation { model.discardPaidResults() }
+                if !current, model.currentGeneration == generation {
+                    itemQuery = ""
+                    model.discardPaidResults()
+                }
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -815,6 +1047,8 @@ private struct HistoryBasketComparisonGate: View {
 
 private struct HistoryBasketComparisonView: View {
     @ObservedObject var model: HistoryFeatureModel
+    @Binding var itemQuery: String
+    @Environment(\.dismiss) private var dismiss
     @State private var first: HistoryBasketComparison.Store?
     @State private var second: HistoryBasketComparison.Store?
     @State private var counts: [String: Int] = [:]
@@ -822,9 +1056,12 @@ private struct HistoryBasketComparisonView: View {
     @State private var confirmed = Set<String>()
     @State private var currency = "USD"
 
+    private var matchingPrices: [HistoryPriceObservation] {
+        historyItems(model.filteredObservations, matching: itemQuery)
+    }
     private var rows: [HistoryPriceObservation] {
         guard model.authorized else { return [] }
-        return model.filteredObservations.filter { $0.currency == currency && (HistoryDate.date($0.observedAt) ?? .distantFuture) <= Date() }
+        return matchingPrices.filter { $0.currency == currency && (HistoryDate.date($0.observedAt) ?? .distantFuture) <= Date() }
     }
     private var stores: [HistoryBasketComparison.Store] { Set(rows.map(HistoryBasketComparison.Store.init)).sorted() }
     private var firstRows: [HistoryPriceObservation] { rows.filter { HistoryBasketComparison.Store($0) == first } }
@@ -843,61 +1080,93 @@ private struct HistoryBasketComparisonView: View {
         WorkingForm {
             if model.authorized {
                 Section {
-                    Text(HistoryCopy.text("Choose the first store’s items and match each to the same product at the second store. Prices are dated household observations."))
+                    HistoryPanel(HistoryCopy.text("Choose the first store’s items"),
+                                 detail: stores.count < 2 ? nil : HistoryCopy.text("Match each item to a dated price at a second store. Only confirmed pairs count toward the totals."),
+                                 pose: .basket, tint: DinnerTint.sage)
                     Picker(HistoryCopy.text("Currency"), selection: $currency) {
-                        ForEach(Array(Set(model.filteredObservations.map(\.currency))).sorted(), id: \.self) { code in Text(verbatim: code).tag(code) }
+                        ForEach(Array(Set(matchingPrices.map(\.currency))).sorted(), id: \.self) { code in Text(verbatim: code).tag(code) }
                     }
-                    storePicker("First store", selection: $first, excluding: second)
-                    storePicker("Second store", selection: $second, excluding: first)
+                    if stores.count < 2 {
+                        Text(HistoryCopy.text("You need prices in the same currency at two stores or branches. Try a different currency, clear filters or load more prices."))
+                            .accessibilityIdentifier("history.needsSecondStore")
+                        if model.filter.isActive || !itemQuery.isEmpty {
+                            Button(HistoryCopy.text("Clear price filters")) {
+                                model.filter = HistoryPriceFilter()
+                                itemQuery = ""
+                            }
+                            .frame(minHeight: 44)
+                        }
+                        Button(HistoryCopy.text("Back to price records")) { dismiss() }
+                            .frame(minHeight: 44)
+                    } else {
+                        storePicker("First store", selection: $first, excluding: second)
+                        storePicker("Second store", selection: $second, excluding: first)
+                    }
                 }
                 if first != nil && second != nil {
                     Section(HistoryCopy.text("Selected basket")) {
-                        ForEach(firstRows) { row in
-                            Toggle(isOn: Binding(get: { counts[row.id] != nil }, set: { chosen in
-                                counts[row.id] = chosen ? 1 : nil
-                                matched[row.id] = nil
-                                confirmed.remove(row.id)
-                            })) { Text(verbatim: label(row)) }
-                            if counts[row.id] != nil {
-                                Stepper(value: Binding(get: { counts[row.id] ?? 1 }, set: { counts[row.id] = $0; confirmed.remove(row.id) }), in: 1...100) {
-                                    Text(HistoryCopy.text("First-store packs") + " · " + String(counts[row.id] ?? 1))
-                                }
-                                Picker(HistoryCopy.text("Matching product at the second store"), selection: Binding(get: { matched[row.id] ?? "" }, set: { matched[row.id] = $0; confirmed.remove(row.id) })) {
-                                    Text(HistoryCopy.text("Unresolved")).tag("")
-                                    ForEach(secondRows.filter { HistoryBasketComparison.cost(row, $0, count: counts[row.id] ?? 1) != nil }) { other in
-                                        Text(verbatim: label(other)).tag(other.id)
-                                    }
-                                }
-                                if let value = comparison(row) {
-                                    Text(HistoryCopy.text("Second-store packs") + " · " + String(value.packs))
-                                    Toggle(HistoryCopy.text("I checked both dated prices and offer terms for these pack counts."), isOn: Binding(get: {
-                                        confirmed.contains(row.id)
-                                    }, set: { checked in
-                                        if checked { confirmed.insert(row.id) } else { confirmed.remove(row.id) }
-                                    }))
-                                }
-                            }
-                        }
+                        ForEach(firstRows) { row in basketItem(row) }
                     }
-                    if !selected.isEmpty {
-                        let compared = selected.filter { confirmed.contains($0.id) }.compactMap(comparison)
-                        Section(HistoryCopy.text("Comparable items only")) {
-                            LabeledContent(HistoryCopy.text("Items compared"), value: "\(compared.count) / \(selected.count)")
-                            LabeledContent(first?.label ?? "", value: dinnerMoney(try? WeeklyPurchaseReview.total(compared.map(\.first))))
-                            LabeledContent(second?.label ?? "", value: dinnerMoney(try? WeeklyPurchaseReview.total(compared.map(\.second))))
-                            ForEach(selected.filter { !confirmed.contains($0.id) || comparison($0) == nil }) { row in Text(verbatim: row.itemName + " · " + HistoryCopy.text("Unresolved")) }
-                        }
-                    }
+                    if !selected.isEmpty { basketTotals }
                 }
             }
         }.privacySensitive()
         .navigationTitle(HistoryCopy.text("Compare the same basket"))
         .onAppear {
-            if !model.filteredObservations.contains(where: { $0.currency == currency }), let code = model.filteredObservations.first?.currency { currency = code }
+            if !matchingPrices.contains(where: { $0.currency == currency }), let code = matchingPrices.first?.currency { currency = code }
         }
         .onChange(of: first) { _, _ in counts.removeAll(); matched.removeAll(); confirmed.removeAll() }
         .onChange(of: second) { _, _ in matched.removeAll(); confirmed.removeAll() }
         .onChange(of: currency) { _, _ in first = nil; second = nil }
+    }
+
+    @ViewBuilder private func basketItem(_ row: HistoryPriceObservation) -> some View {
+        Toggle(isOn: Binding(get: { counts[row.id] != nil }, set: { chosen in
+            counts[row.id] = chosen ? 1 : nil
+            matched[row.id] = nil
+            confirmed.remove(row.id)
+        })) { Text(verbatim: label(row)) }
+        if counts[row.id] != nil {
+            Stepper(value: Binding(get: { counts[row.id] ?? 1 }, set: { counts[row.id] = $0; confirmed.remove(row.id) }), in: 1...100) {
+                Text(HistoryCopy.text("First-store packs") + " · " + String(counts[row.id] ?? 1))
+            }
+            let candidates = secondRows.filter { HistoryBasketComparison.cost(row, $0, count: counts[row.id] ?? 1) != nil }
+            if candidates.isEmpty {
+                Text(HistoryCopy.text("No compatible price here. Check the item, variant, channel, fulfillment and offer terms. Both prices must be exact and the pack quantities comparable."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            } else {
+                Picker(HistoryCopy.text("Matching product at the second store"), selection: Binding(get: { matched[row.id] ?? "" }, set: { matched[row.id] = $0; confirmed.remove(row.id) })) {
+                    Text(HistoryCopy.text("Unresolved")).tag("")
+                    ForEach(candidates) { other in
+                        Text(verbatim: label(other)).tag(other.id)
+                    }
+                }
+            }
+            if let value = comparison(row) {
+                Text(HistoryCopy.text("Second-store packs") + " · " + String(value.packs))
+                LabeledContent(first?.label ?? "", value: dinnerMoney(value.first)).monospacedDigit()
+                LabeledContent(second?.label ?? "", value: dinnerMoney(value.second)).monospacedDigit()
+                Toggle(HistoryCopy.text("I checked both dated prices and offer terms for these pack counts."), isOn: Binding(get: {
+                    confirmed.contains(row.id)
+                }, set: { checked in
+                    if checked { confirmed.insert(row.id) } else { confirmed.remove(row.id) }
+                }))
+            }
+        }
+    }
+
+    private var basketTotals: some View {
+        let compared = selected.filter { confirmed.contains($0.id) }.compactMap(comparison)
+        return Section {
+            LabeledContent(HistoryCopy.text("Items compared"), value: "\(compared.count) / \(selected.count)")
+            if !compared.isEmpty {
+                LabeledContent(first?.label ?? "", value: dinnerMoney(try? WeeklyPurchaseReview.total(compared.map(\.first)))).monospacedDigit()
+                LabeledContent(second?.label ?? "", value: dinnerMoney(try? WeeklyPurchaseReview.total(compared.map(\.second)))).monospacedDigit()
+            }
+            ForEach(selected.filter { !confirmed.contains($0.id) || comparison($0) == nil }) { row in Text(verbatim: row.itemName + " · " + HistoryCopy.text("Unresolved")) }
+        } header: {
+            HistoryHeading(HistoryCopy.text("Comparable items only"), symbol: "equal.circle")
+        }
     }
 
     private func storePicker(_ title: String, selection: Binding<HistoryBasketComparison.Store?>,

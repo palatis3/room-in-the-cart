@@ -22,8 +22,13 @@ struct HistoryRecordsEntryView: View {
                 }
             } else {
                 JournalList {
-                    Text(HistoryCopy.text("Connect your household to open saved price records and period plans."))
-                    NavigationLink(HistoryCopy.text("Open household")) { HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true) }
+                    HistoryPanel(HistoryCopy.text("Recorded by your household"),
+                        detail: HistoryCopy.text("Connect your household to open saved price records and period plans."))
+                    NavigationLink {
+                        HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true)
+                    } label: {
+                        HistoryRouteLabel(HistoryCopy.text("Open household"), symbol: "person.2")
+                    }
                 }.navigationTitle(HistoryCopy.text("Prices and period budgets"))
             }
         }
@@ -39,6 +44,7 @@ struct HistoryRecordsEntryView: View {
                     }
             }
         }
+        .privacySensitive()
         .task { if model == nil { model = household.makeHistoryModel() } }
         .onChange(of: household.projection) { _, _ in model?.enforceRuntime() }
         .onChange(of: household.identity?.subject) { _, _ in model?.enforceRuntime() }
