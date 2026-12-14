@@ -234,6 +234,7 @@ struct ReceiptStartButton: View {
     let presentingReceipt: Bool
     let identifier: String
     var includesAdd = true
+    var highlightsDraft = false
     let resume: (ReceiptDraftRoute) -> Void
     let open: () -> Void
     @Environment(\.scenePhase) private var scene
@@ -261,7 +262,7 @@ struct ReceiptStartButton: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: highlightsDraft ? 12 : 4) {
             if let saved, saved.scope == visibleScope {
                 Button {
                     guard saved.scope == visibleScope else { return }
@@ -278,8 +279,10 @@ struct ReceiptStartButton: View {
                                     .font(.headline).foregroundStyle(Theme.action)
                             }
                             if !saved.name.isEmpty {
-                                Text(verbatim: saved.name).font(Theme.editorialFont(.headline)).foregroundStyle(Theme.ink)
+                                Text(verbatim: saved.name).font(Theme.editorialFont(highlightsDraft ? .title3 : .headline))
+                                    .foregroundStyle(Theme.ink)
                             }
+                            if highlightsDraft { ReceiptPerforation().padding(.vertical, 3) }
                             Text(verbatim: saved.stage).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
                             Text(verbatim: saved.progress).font(.footnote).monospacedDigit().foregroundStyle(Theme.secondary)
                         }
@@ -290,9 +293,9 @@ struct ReceiptStartButton: View {
                     }
                     .multilineTextAlignment(.leading)
                     .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .padding(.horizontal, 12).padding(.vertical, highlightsDraft ? 12 : 8)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+                    .background(highlightsDraft ? DinnerTint.lavender : Theme.surface, in: RoundedRectangle(cornerRadius: 12))
                     .overlay {
                         RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.controlEdge)
                             .allowsHitTesting(false).accessibilityHidden(true)

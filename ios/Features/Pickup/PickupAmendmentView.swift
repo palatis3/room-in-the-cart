@@ -26,15 +26,24 @@ struct PickupAmendmentSection: View {
 }
 
 struct PickupAmendmentHistory: View {
-    let basket: BasketPlan?
+    let basket: BasketPlan
+    let changesFocused: AccessibilityFocusState<Bool>.Binding
     @EnvironmentObject private var access: WorkspaceAccess
 
     var body: some View {
-        if let basket, !basket.amendments.isEmpty {
-            Section(pTr("Current confirmed order")) {
-                if basket.effectiveOrderLines?.isEmpty == true { Text(pTr("All ordered items were cancelled.")) }
-                Text(pTr("Recheck the amended checkout total with the retailer."))
-                    .foregroundStyle(Theme.warning)
+        if !basket.amendments.isEmpty {
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    if basket.effectiveOrderLines?.isEmpty == true {
+                        Text(pTr("All ordered items were cancelled.")).font(.headline)
+                    }
+                    Text(pTr("Recheck the amended checkout total with the retailer."))
+                        .foregroundStyle(Theme.warning)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
+                .accessibilityFocused(changesFocused)
+                .id(basket.id)
                 ForEach(basket.effectiveOrderLines ?? []) { line in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(verbatim: line.name).font(.headline)
@@ -44,14 +53,18 @@ struct PickupAmendmentHistory: View {
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
+            } header: {
+                HistoryHeading(pTr("Current confirmed order"), symbol: "basket")
             }
             ForEach(Array(basket.amendments.enumerated().reversed()), id: \.element.id) { index, event in
-                Section(pTr("Retailer confirmation")) {
+                Section {
                     Text(verbatim: event.retailerReference).font(.headline).textSelection(.enabled).privacySensitive()
                     LabeledContent(pTr("Reported by"), value: pickupReporterLabel(event.recordedByLocalActorID, localActorID: access.localActorID))
                     LabeledContent(pTr("Retailer confirmed at"), value: event.confirmedAt.formatted(date: .long, time: .shortened))
                     AmendmentChanges(before: index == 0 ? basket.reportedOrderLines ?? [] : basket.amendments[index - 1].lines,
                                      after: event.lines)
+                } header: {
+                    HistoryHeading(pTr("Retailer confirmation"), symbol: "doc.text")
                 }
             }
         }

@@ -1,6 +1,74 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Jump to a section": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jump to a section"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ir a una sección"
+          }
+        }
+      }
+    },
+    "No pending reports for this pickup.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No pending reports for this pickup."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay reportes pendientes para esta compra."
+          }
+        }
+      }
+    },
+    "My placement report": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My placement report"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mi reporte de pedido"
+          }
+        }
+      }
+    },
+    "Only the assigned shopper can save a new snapshot. You can reopen your own copies here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the assigned shopper can save a new snapshot. You can reopen your own copies here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo la persona encargada de comprar puede guardar una copia nueva. Aquí puedes volver a abrir tus propias copias."
+          }
+        }
+      }
+    },
     "No saved snapshots for this account on this iPhone.": {
       "extractionState": "manual",
       "localizations": {

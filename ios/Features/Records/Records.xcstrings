@@ -217,7 +217,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ocultar la clave de importación"
+            "value": "Ocultar clave de importación"
           }
         }
       }
@@ -251,7 +251,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mostrar la clave de importación"
+            "value": "Mostrar clave de importación"
           }
         }
       }
@@ -7590,7 +7590,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Precios pagados, de anaquel y cotizaciones"
+            "value": "Precios pagados, de estante y cotizaciones"
           }
         }
       }
@@ -7608,23 +7608,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recibos y precios"
-          }
-        }
-      }
-    },
-    "Find a pack calculation by item name": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Find a pack calculation by item name"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Busca un cálculo por nombre del producto"
           }
         }
       }
@@ -8373,6 +8356,414 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cenas reutilizables"
+          }
+        }
+      }
+    },
+    "Find a receipt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find a receipt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar un recibo"
+          }
+        }
+      }
+    },
+    "Add a receipt, finish a draft or review a purchase.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a receipt, finish a draft or review a purchase."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrega un recibo, termina un borrador o revisa una compra."
+          }
+        }
+      }
+    },
+    "Prices and comparisons": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prices and comparisons"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precios y comparaciones"
+          }
+        }
+      }
+    },
+    "Show all comparisons": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all comparisons"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar todas las comparaciones"
+          }
+        }
+      }
+    },
+    "Sort comparisons": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort comparisons"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordenar comparaciones"
+          }
+        }
+      }
+    },
+    "Newest first": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Newest first"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más recientes primero"
+          }
+        }
+      }
+    },
+    "Oldest first": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oldest first"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más antiguas primero"
+          }
+        }
+      }
+    },
+    "Anyone with this text file can read private details and prices. It has no attachments. To restore records later, use a backup with a key.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone with this text file can read private details and prices. It has no attachments. To restore records later, use a backup with a key."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quien tenga este archivo de texto podrá leer los datos privados y los precios. No incluye adjuntos. Para recuperar registros después, usa un respaldo con clave."
+          }
+        }
+      }
+    },
+    "Check selected records": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check selected records"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar los registros seleccionados"
+          }
+        }
+      }
+    },
+    "Copies listed here": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies listed here"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copias en esta lista"
+          }
+        }
+      }
+    },
+    "For a new backup, generate a key or use one you saved. To restore a backup, enter its original key.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For a new backup, generate a key or use one you saved. To restore a backup, enter its original key."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para crear un respaldo, genera una clave o usa una que hayas guardado. Para recuperar un respaldo, ingresa su clave original."
+          }
+        }
+      }
+    },
+    "Import recipes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import recipes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importar recetas"
+          }
+        }
+      }
+    },
+    "No saved source references are available for this selection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No saved source references are available for this selection."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay referencias de origen guardadas para esta selección."
+          }
+        }
+      }
+    },
+    "Pantry recovery key": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pantry recovery key"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clave de recuperación de la despensa"
+          }
+        }
+      }
+    },
+    "Pick the details to include, then preview the receipt.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick the details to include, then preview the receipt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige qué datos incluir y revisa la vista previa del recibo."
+          }
+        }
+      }
+    },
+    "Readable copy for you": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Readable copy for you"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia de texto para ti"
+          }
+        }
+      }
+    },
+    "Review all pantry data": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review all pantry data"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar todos los datos de la despensa"
+          }
+        }
+      }
+    },
+    "Review shopping data deletion": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review shopping data deletion"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar la eliminación de datos de compras"
+          }
+        }
+      }
+    },
+    "Save a pantry backup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a pantry backup"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar un respaldo de la despensa"
+          }
+        }
+      }
+    },
+    "This selection exceeds the backup limit. Choose fewer references.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This selection exceeds the backup limit. Choose fewer references."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta selección supera el límite del respaldo. Elige menos referencias."
+          }
+        }
+      }
+    },
+    "Use the original key for an encrypted backup. Helper files open without a key.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the original key for an encrypted backup. Helper files open without a key."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa la clave original para abrir un respaldo cifrado. Los archivos para ayudantes se abren sin clave."
+          }
+        }
+      }
+    },
+    "Your current work stays in place. A different version becomes a separate copy. An identical one reopens your saved copy. A conflict or a previously deleted record blocks the whole import.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your current work stays in place. A different version becomes a separate copy. An identical one reopens your saved copy. A conflict or a previously deleted record blocks the whole import."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu trabajo actual se conserva. Una versión distinta se guarda como copia aparte. Si es idéntica, se abre la copia guardada. Un conflicto o un registro eliminado anteriormente bloquean toda la importación."
+          }
+        }
+      }
+    },
+    "Restoring a file gives no one access to your household.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restoring a file gives no one access to your household."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recuperar un archivo no da acceso a tu hogar."
+          }
+        }
+      }
+    },
+    "Find by item name or compare new packs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find by item name or compare new packs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca por nombre o compara otros paquetes"
           }
         }
       }

@@ -1935,6 +1935,38 @@ final class RoomInTheCartUITests: XCTestCase {
         assertKnownTotals()
     }
 
+    func testComparisonLibraryCanStartAnotherCalculationSortAndClearAMiss() {
+        launch()
+        openEmptyComparison()
+        enterComparison(item: "Cherries", firstQuantity: "8")
+        compare()
+        saveAndAssertDurableStatus()
+        tap(tabButton("History", symbol: "clock.arrow.circlepath"))
+        tap(app.buttons["records.findComparison"])
+        tap(app.buttons["records.newComparison"])
+        enterComparison(item: "Apricots", firstQuantity: "6")
+        compare()
+        saveAndAssertDurableStatus()
+        tap(app.navigationBars.buttons.firstMatch)
+        let rows = app.buttons.matching(identifier: "savedComparison")
+        let sort = app.buttons["records.sortComparisons"]
+        XCTAssertTrue(sort.waitForExistence(timeout: 8))
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertTrue(rows.firstMatch.label.contains("Apricots"))
+        tap(sort)
+        tap(app.descendants(matching: .any).matching(NSPredicate(
+            format: "label == %@ AND (elementType == %d OR elementType == %d)",
+            "Oldest first", XCUIElement.ElementType.menuItem.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch)
+        XCTAssertTrue(rows.firstMatch.label.contains("Cherries"))
+        let search = app.searchFields.firstMatch
+        tap(search)
+        search.typeText("figs")
+        tap(app.buttons["records.clearComparisonSearch"])
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertTrue(rows.firstMatch.label.contains("Cherries"))
+    }
+
     func testFindSavedComparisonByItemNameAndReturnToHistoryInSpanishAtLargestText() {
         launch()
         openEmptyComparison()

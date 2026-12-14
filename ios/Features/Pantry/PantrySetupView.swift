@@ -10,7 +10,7 @@ struct PantrySetupView: View {
     private var title: String {
         switch destination {
         case .home: pantryText("My Pantry")
-        case .prices: pantryText("Private price history")
+        case .prices: recordsText("Item prices")
         case .receipts: pantryText("Receipt history")
         }
     }
@@ -45,7 +45,7 @@ struct PantrySetupView: View {
 
     private func setupExplanation(startsEmpty: Bool) -> String {
         guard startsEmpty else { return "Review the food and reservations from your saved pickups. You can add food by hand after setup." }
-        if destination == .prices { return "Save a shelf price, checkout quote or amount you paid on this iPhone." }
+        if destination == .prices { return "Record what you paid or saw on the shelf to check it next time." }
         return "Add your first food by hand or review a receipt."
     }
 
@@ -113,6 +113,14 @@ struct PantrySetupView: View {
                                 .listRowBackground(Theme.canvas)
                             }
                         }
+                        if startsEmpty && destination == .receipts {
+                            HistoryPanel(pantryText("No reviewed receipts on this iPhone yet."),
+                                         detail: shopText("My Pantry keeps receipts on this iPhone and lets you review food before adding it."),
+                                         pose: .book, tint: DinnerTint.honey)
+                        } else if startsEmpty && destination == .prices {
+                            HistoryPanel(pantryText("No prices saved yet"),
+                                         detail: pantryText(setupExplanation(startsEmpty: true)), pose: .math)
+                        }
                         Section {
                             if destination == .home && !startsEmpty {
                                 PantryJournalHeading(title: pantryText("Set up My Pantry"))
@@ -128,15 +136,16 @@ struct PantrySetupView: View {
                                     startPriceEntry = true
                                     Task { await perform(.apply) }
                                 }.buttonStyle(PrimaryAction()).accessibilityIdentifier("pantry.setup.firstPrice")
+                                .listRowSeparator(.hidden, edges: .bottom)
                             } else if startsEmpty && destination == .receipts {
-                                Text(pantryText("No reviewed receipts on this iPhone yet.")).font(.headline)
                                 Button(pantryText("Add a receipt")) {
                                     Task { await perform(.apply, opening: .receipt) }
                                 }.buttonStyle(PrimaryAction()).accessibilityIdentifier("pantry.setup.apply")
+                                .listRowSeparator(.hidden, edges: .bottom)
                             }
-                            if !startsEmpty || destination != .home {
+                            if !startsEmpty {
                                 VStack(alignment: .leading, spacing: 12) {
-                                    if !startsEmpty && destination != .home { Text(pantryText("Set up My Pantry")).font(.title2.bold()) }
+                                    if destination != .home { Text(pantryText("Set up My Pantry")).marketJournalTitle(.title2) }
                                     if destination == .receipts {
                                         Text(shopText("My Pantry keeps receipts on this iPhone and lets you review food before adding it."))
                                             .foregroundStyle(Theme.secondary)
@@ -147,12 +156,12 @@ struct PantrySetupView: View {
                                     BrandScopeLabel(pantryText("Private · On this iPhone"), systemImage: "lock")
                                 }
                                 .padding(.vertical, 8)
-                            }
-                            if !startsEmpty {
                                 ViewThatFits(in: .horizontal) {
                                     HStack(alignment: .top, spacing: 20) { setupFigures(review) }.fixedSize(horizontal: true, vertical: false)
                                     VStack(alignment: .leading, spacing: 12) { setupFigures(review) }
                                 }
+                            } else if destination != .home {
+                                BrandScopeLabel(pantryText("Private · On this iPhone"), systemImage: "lock")
                             }
                             if destination == .receipts && review.reservationCount > 0 {
                                 Text(shopText("Reservations track food you plan to use. A saved draft can count here even before you place an order."))
@@ -185,7 +194,7 @@ struct PantrySetupView: View {
         }
         .privacySensitive()
         .navigationTitle(title)
-        .navigationBarTitleDisplayMode(destination == .prices ? .automatic : .inline)
+        .navigationBarTitleDisplayMode(destination == .prices && !typeSize.isAccessibilitySize ? .automatic : .inline)
         .onChange(of: pickup.pantrySetupAvailable) { _, available in
             if available, case .waitingForStores = phase {
                 Task { await perform(.inspect) }

@@ -4,16 +4,24 @@ import SwiftUI
 
 /// A paid filter can have no matches before both independent price cursors are exhausted.
 struct ItemPriceListing {
-    enum Empty: Equatable { case noPrices, noPaidPrices, moreToCheck }
+    enum Empty: Equatable { case noPrices, noPaidPrices, noSearchMatches, moreToCheck }
     let visible: [PrivatePriceEvidence]
     let empty: Empty?
 
-    init(rows: [PrivatePriceEvidence], onlyPaid: Bool, hasMore: Bool) {
-        visible = onlyPaid ? rows.filter { $0.isPaidPrice && $0.amountMinor != nil } : rows
+    init(rows: [PrivatePriceEvidence], onlyPaid: Bool, hasMore: Bool, query: String = "") {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        visible = rows.filter { row in
+            guard !onlyPaid || (row.isPaidPrice && row.amountMinor != nil) else { return false }
+            return term.isEmpty || [row.name, row.variant, row.store, row.branch].contains {
+                $0?.localizedStandardContains(term) == true
+            }
+        }
         if !visible.isEmpty {
             empty = nil
         } else if hasMore {
             empty = .moreToCheck
+        } else if !term.isEmpty && !rows.isEmpty {
+            empty = .noSearchMatches
         } else {
             empty = rows.isEmpty ? .noPrices : .noPaidPrices
         }
@@ -29,6 +37,8 @@ struct PantryPriceHistoryView: View {
     @State private var notice: String?
     @State private var editing = false
     @State private var onlyPaid = false
+    @State private var query = ""
+    @State private var savedState: InventoryState?
     @State private var loading = false
 
     private var isCurrent: Bool {
@@ -37,7 +47,7 @@ struct PantryPriceHistoryView: View {
     }
 
     var body: some View {
-        JournalList {
+        JournalList(sectionSpacing: 12) {
             if model.phase == .accessDenied {
                 Text(recordsText("Unlock your private workspace to see item prices."))
             } else if isCurrent, let page {
@@ -58,19 +68,24 @@ struct PantryPriceHistoryView: View {
         }
         .navigationTitle(recordsText("Item prices"))
         .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: Text(pantryText("Item or store")))
         .privacySensitive()
         .task {
             if model.phase == .idle { await model.load() }
             await load()
         }
         .onChange(of: model.phase) { _, phase in
-            if phase == .accessDenied { page = nil; rows = []; editing = false; notice = nil }
+            if phase == .accessDenied { page = nil; rows = []; editing = false; notice = nil; query = ""; savedState = nil }
         }
+        .onChange(of: query) { savedState = nil }
+        .onChange(of: onlyPaid) { savedState = nil }
         .sheet(isPresented: $editing) {
             if let page, isCurrent {
                 NavigationStack {
                     PantryPriceEditor(model: model, expected: page.state) {
                         editing = false
+                        savedState = model.snapshot?.state
                         Task { await load() }
                     }
                 }
@@ -79,34 +94,25 @@ struct PantryPriceHistoryView: View {
     }
 
     @ViewBuilder private func priceList(_ loaded: PantryPricePage) -> some View {
-        let listing = ItemPriceListing(rows: rows, onlyPaid: onlyPaid, hasMore: loaded.hasMore)
+        let listing = ItemPriceListing(rows: rows, onlyPaid: onlyPaid, hasMore: loaded.hasMore, query: query)
         Section {
             Toggle(pantryText("Show paid prices only"), isOn: $onlyPaid)
                 .accessibilityIdentifier("prices.onlyPaid")
             if let reason = listing.empty {
                 priceExplanation(reason)
+            } else if loaded.hasMore {
+                Text(pantryFormat("Showing %@ of %@ loaded prices. Load more to keep looking.",
+                                  listing.visible.count.formatted(), rows.count.formatted()))
+                    .font(.subheadline).foregroundStyle(Theme.secondary).monospacedDigit()
+                    .accessibilityIdentifier("prices.searchCoverage")
             }
             if loading {
                 ProgressView(pantryText("Working…"))
             }
         } header: {
-            Text(recordsText("Prices recorded on this iPhone"))
-                .marketJournalTitle(.title3).fixedSize(horizontal: false, vertical: true)
+            HistoryHeading(recordsText("Prices recorded on this iPhone"), symbol: "tag")
         }
-        Section {
-            Button(pantryText("Record a price")) { editing = true }
-                .buttonStyle(PrimaryAction())
-                .disabled(!model.canEdit || loading).accessibilityIdentifier("prices.add")
-            if model.canEdit {
-                NavigationLink {
-                    PutawayHistory(model: model)
-                } label: {
-                    PantryRouteLabel(putawayText("Reviewed purchases"),
-                                      detail: recordsText("Find receipt totals, including food kept out of Pantry"),
-                                      systemImage: pantryReceiptSymbol)
-                }.accessibilityIdentifier("prices.reviewedPurchases")
-            }
-        }
+        if query.isEmpty { priceActions }
         if !listing.visible.isEmpty {
             Section {
                 ForEach(listing.visible) { row in
@@ -115,26 +121,20 @@ struct PantryPriceHistoryView: View {
                             page: $page, loading: $loading) { await load(more: true) }
                     } label: {
                         VStack(alignment: .leading, spacing: 5) {
-                            ViewThatFits(in: .horizontal) {
-                                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                    Text(verbatim: row.name).font(.headline).fixedSize()
-                                    Spacer(minLength: 0)
-                                    amount(row).fixedSize()
-                                }
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(verbatim: row.name).font(.headline)
-                                    amount(row)
-                                }.fixedSize(horizontal: false, vertical: true)
+                            ShopValuePair {
+                                Text(verbatim: row.name).marketJournalTitle(.headline)
+                                amount(row)
                             }
                             let package = [row.variant, row.pack.map(packageLabel)].compactMap { $0 }.joined(separator: " · ")
                             if !package.isEmpty {
                                 Text(verbatim: package).font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
                             }
                             priceSourceLabel(row).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
-                            Text(verbatim: row.store + " · " + dates.purchaseDay(row))
+                            Text(verbatim: [row.store, row.branch, dates.purchaseDay(row)].compactMap { $0 }.joined(separator: " · "))
                                 .font(.footnote).foregroundStyle(Theme.secondary)
                         }
                         .foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.vertical, 4)
                         .accessibilityElement(children: .combine)
                     }
@@ -144,6 +144,30 @@ struct PantryPriceHistoryView: View {
         if loaded.hasMore {
             Button(pantryText("Load more prices")) { Task { await load(more: true) } }
                 .disabled(loading).frame(minHeight: 44).accessibilityIdentifier("prices.more")
+        }
+        if !query.isEmpty { priceActions }
+    }
+
+    private var priceActions: some View {
+        Section {
+            if let savedState, page?.state == savedState {
+                Label(pantryText("Price saved."), systemImage: "checkmark.circle.fill")
+                    .font(.headline).foregroundStyle(Theme.onSelection)
+                    .listRowBackground(Theme.selection)
+                    .accessibilityIdentifier("prices.saved")
+            }
+            Button(pantryText("Record a price")) { savedState = nil; editing = true }
+                .buttonStyle(PrimaryAction())
+                .disabled(!model.canEdit || loading).accessibilityIdentifier("prices.add")
+            if model.canEdit {
+                NavigationLink {
+                    PutawayHistory(model: model)
+                } label: {
+                    HistoryRouteLabel(putawayText("Reviewed purchases"),
+                                      detail: recordsText("Find receipt totals, including food kept out of Pantry"),
+                                      symbol: pantryReceiptSymbol, tint: DinnerTint.honey)
+                }.accessibilityIdentifier("prices.reviewedPurchases")
+            }
         }
     }
 
@@ -161,6 +185,9 @@ struct PantryPriceHistoryView: View {
             case .noPaidPrices:
                 Text(recordsText("No paid item prices found")).font(.headline)
                 Text(recordsText("Only items with a recorded amount paid appear here."))
+            case .noSearchMatches:
+                Text(pantryText(onlyPaid ? "No paid prices match this search." : "No prices match this search.")).font(.headline)
+                Text(pantryText("Try another item or store."))
             case .moreToCheck:
                 Text(recordsText("No matches in the prices loaded so far")).font(.headline)
                 Text(recordsText("Load more prices to keep looking."))
@@ -170,8 +197,12 @@ struct PantryPriceHistoryView: View {
         .fixedSize(horizontal: false, vertical: true)
         .pantryPaper()
         .accessibilityElement(children: .combine).accessibilityIdentifier("prices.empty")
+        if !query.isEmpty {
+            Button(pantryText("Clear search")) { query = "" }
+                .frame(minHeight: 44).accessibilityIdentifier("prices.clearSearch")
+        }
         if onlyPaid {
-            Button(recordsText("Show all item prices")) { onlyPaid = false }
+            Button(recordsText("Show all item prices")) { onlyPaid = false; query = "" }
                 .frame(minHeight: 44).accessibilityIdentifier("prices.clearPaidFilter")
         }
     }
@@ -183,6 +214,8 @@ struct PantryPriceHistoryView: View {
         do {
             let next = try await model.priceHistory(after: more ? page : nil)
             guard !Task.isCancelled, model.phase != .accessDenied else { return }
+            // Returning from a detail must revalidate the shelf without losing later pages.
+            if !more, isCurrent, page?.state == next.state { return }
             rows = ((more ? rows : []) + next.standalone + next.receipts).sorted {
                 $0.date == $1.date ? $0.id.uuidString < $1.id.uuidString : $0.date > $1.date
             }
@@ -241,6 +274,7 @@ private struct PantryPriceDetail: View {
     @Environment(\.dismiss) private var dismiss
     @State private var adjusting = false
     @State private var correcting = false
+    @State private var receipt: ReviewedReceiptHeader?
 
     var body: some View {
         JournalList {
@@ -258,6 +292,15 @@ private struct PantryPriceDetail: View {
                     if case .paidReceipt(let source) = row.source {
                         ReceiptPaperLine(wording: source.originalLine, provenance: source.documentLine.map(receiptProvenance),
                                          title: pantryText("Receipt line"), sourceKind: .receipt)
+                        if let receipt, receipt.id == source.receiptID, model.permitsReceiptCopy(receipt) {
+                            NavigationLink {
+                                PutawayHistoryDetail(model: model, header: receipt)
+                            } label: {
+                                HistoryRouteLabel(pantryText("View reviewed receipt"), symbol: pantryReceiptSymbol,
+                                                  tint: DinnerTint.honey)
+                            }
+                            .accessibilityIdentifier("prices.reviewedReceipt")
+                        }
                         DisclosureGroup(pantryText("Receipt ID")) {
                             Text(verbatim: source.receiptID.uuidString).font(.system(.caption, design: .monospaced))
                         }
@@ -267,38 +310,50 @@ private struct PantryPriceDetail: View {
                 }
                 if Currency(rawValue: row.currencyCode) != nil, row.shelfCurrencyMatches, row.amountMinor != nil, row.isPaidPrice || row.source == .shelf || row.source == .currentQuote,
                    let scope = household.projection, scope.enrolled, scope.grantId == nil, !household.locked, household.identity != nil {
-                    NavigationLink(HistoryCopy.text("Review for a shared shop")) {
+                    NavigationLink {
                         PrivatePricePublicationView(pantry: model, household: household, price: row, state: state)
+                    } label: {
+                        HistoryRouteLabel(HistoryCopy.text("Review for a shared shop"), symbol: "person.2")
                     }
                 }
                 if row.revision > 1 {
-                    NavigationLink(pantryText("Recorded price revisions")) {
+                    NavigationLink {
                         PantryPriceRevisionView(model: model, current: row, state: state)
+                    } label: {
+                        HistoryRouteLabel(pantryText("Recorded price revisions"), symbol: "clock.arrow.circlepath")
                     }
                 }
                 if row.isPaidPrice, row.amountMinor != nil {
-                    Button(pantryText("Review a credit or refund")) { adjusting = true }
+                    Button { adjusting = true } label: {
+                        HistoryRouteLabel(pantryText("Review a credit or refund"), symbol: "creditcard", tint: DinnerTint.sage)
+                    }
                 }
                 if row.source == .paidManual || row.source == .shelf || row.source == .currentQuote {
-                    Button(pantryText("Correct recorded price")) { correcting = true }
+                    Button { correcting = true } label: {
+                        HistoryRouteLabel(pantryText("Correct recorded price"), symbol: "pencil", tint: DinnerTint.honey)
+                    }
                 }
                 if row.isPaidPrice, let unit = row.pack?.perPackage.unit {
-                    Section(pantryText("Comparable paid prices")) {
+                    Section {
                         if row.amountMinor == nil {
                             Text(pantryText("The paid amount for this purchase is unknown."))
                         } else {
                             Text(page?.hasMore == true
                                  ? pantryFormat("Checked %@ loaded price records. More records are available.", history.count.formatted())
                                  : pantryFormat("Checked all %@ price records in this pantry.", history.count.formatted()))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
                                 .accessibilityIdentifier("prices.comparisonCoverage")
                         }
                         ForEach(history.filter { (try? row.comparablePaidPrice(to: $0, in: unit)) == true || $0.id == row.id }) { price in
-                            PantryComparablePrice(model: model, price: price, state: state, unit: unit)
+                            PantryComparablePrice(model: model, price: price, state: state, unit: unit,
+                                                  isSelected: row.id == price.id)
                         }
                         if row.amountMinor != nil, page?.hasMore == true {
                             Button(pantryText("Check more price records")) { Task { await loadMore() } }
-                                .disabled(loading).accessibilityIdentifier("prices.moreComparable")
+                                .disabled(loading).frame(minHeight: 44).accessibilityIdentifier("prices.moreComparable")
                         }
+                    } header: {
+                        HistoryHeading(pantryText("Comparable paid prices"), symbol: "tag")
                     }
                 }
             } else {
@@ -306,6 +361,14 @@ private struct PantryPriceDetail: View {
             }
         }
         .navigationTitle(current ? row.name : "").privacySensitive()
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: model.generation) {
+            receipt = nil
+            guard current, case .paidReceipt(let source) = row.source, model.permitsReceiptSource,
+                  let header = try? await model.savedReceipt(id: source.receiptID),
+                  current, model.permitsReceiptCopy(header), !Task.isCancelled else { return }
+            receipt = header
+        }
         .sheet(isPresented: $adjusting) {
             if current {
                 NavigationStack {
@@ -373,12 +436,19 @@ private struct PantryComparablePrice: View {
     let price: PrivatePriceEvidence
     let state: InventoryState
     let unit: UnitOfMeasure
+    let isSelected: Bool
     @State private var rate: Rational?
 
     var body: some View {
-        VStack(alignment: .leading) {
-            Text(verbatim: price.store + " · " + dates.purchaseDay(price))
-                .font(.subheadline).foregroundStyle(Theme.secondary)
+        VStack(alignment: .leading, spacing: 5) {
+            if isSelected {
+                Text(pantryText("This purchase")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+            }
+            Text(verbatim: [price.store, price.branch, dates.purchaseDay(price)].compactMap { $0 }.joined(separator: " · "))
+                .font(.subheadline.weight(.medium))
+            if let pack = price.pack {
+                Text(verbatim: packageLabel(pack)).font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
+            }
             if let rate {
                 Text(verbatim: (Decimal(rate.numerator) / Decimal(rate.denominator) / 100).formatted(
                     .currency(code: price.currencyCode).presentation(.isoCode).precision(.fractionLength(2...4))) + " / " + pantryUnit(unit))

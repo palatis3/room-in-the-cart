@@ -9,17 +9,20 @@ struct PrivatePricePublicationView: View {
     let price: PrivatePriceEvidence
     let state: InventoryState
     @State private var history: HistoryFeatureModel?
+    @State private var checkedService = false
 
     var body: some View {
         Group {
             if let history, pantry.phase == .ready, pantry.snapshot?.state == state, !household.locked,
                let scope = household.projection, scope.enrolled, scope.grantId == nil, household.identity != nil {
-                PrivatePricePublicationForm(history: history, pantry: pantry, price: price, state: state)
+                PrivatePricePublicationForm(history: history, household: household, pantry: pantry, price: price, state: state)
+            } else if !checkedService {
+                ProgressView(HistoryCopy.text("Checking current access and records…"))
             } else {
                 WorkingForm { Text(HistoryCopy.text("Reopen the private price and the current shared shop.")) }
             }
         }
-        .task { history = household.makeHistoryModel() }
+        .task { history = household.makeHistoryModel(); checkedService = true }
         .onChange(of: household.projection) { _, _ in history?.enforceRuntime() }
         .onChange(of: household.identity?.subject) { _, _ in history?.enforceRuntime() }
         .onChange(of: household.locked) { _, _ in history?.enforceRuntime() }
@@ -29,6 +32,7 @@ struct PrivatePricePublicationView: View {
 
 private struct PrivatePricePublicationForm: View {
     @ObservedObject var history: HistoryFeatureModel
+    @ObservedObject var household: HouseholdModel
     @ObservedObject var pantry: PantryModel
     let price: PrivatePriceEvidence
     let state: InventoryState
@@ -38,87 +42,160 @@ private struct PrivatePricePublicationForm: View {
     @State private var mode: HistoryFulfillmentMode?
     @State private var notice: String?
 
+    @State private var verifying = false
+    @State private var loading = true
+    @AccessibilityFocusState private var headingFocused: Bool
+
+    private var shops: [HistoryOwnedShop] { history.ownedShops.filter { $0.currency == price.currencyCode } }
+    private var selectedShop: HistoryOwnedShop? { shops.first { $0.shopId == shopID } }
+    private var readyForReview: Bool {
+        history.canBeginObservation && selectedShop != nil && mode != nil &&
+            !branch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     var body: some View {
-        WorkingForm {
-            if history.authorized {
-                if let notice { Text(verbatim: notice) }
-                if let notice = history.notice { Text(verbatim: notice) }
-                if let saved = history.selectedObservation {
-                    Text(saved.itemName).font(.headline)
-                    LabeledContent(HistoryCopy.text("Observation reference"), value: saved.id)
-                } else if history.hasUnresolvedWrite {
-                    Text(HistoryCopy.text("Open household price history to reconcile the reviewed write."))
-                } else if case .observation(let review) = history.reviewed {
-                    Section(HistoryCopy.text("Publish selected price evidence")) {
-                        Text(verbatim: review.itemName).font(.headline)
-                        if let variant = review.variant { Text(verbatim: variant) }
-                        if case .exact(let minor) = review.price {
-                            LabeledContent(HistoryCopy.text("Entered price"), value: HistoryCopy.money(minor, currency: review.currency)).monospacedDigit()
+        ScrollViewReader { proxy in
+            WorkingForm {
+                if loading {
+                    ProgressView(HistoryCopy.text("Checking current access and records…"))
+                } else if history.authorized {
+                    if let saved = history.selectedObservation {
+                        Section {
+                            HistoryPanel(HistoryCopy.text("Price shared"), detail: history.notice,
+                                         pose: .checked, tint: DinnerTint.sage)
+                                .accessibilityFocused($headingFocused)
+                            HistoryObservationDetails(observation: saved)
                         }
-                        Text(verbatim: review.packLabel)
-                        Text(verbatim: review.store + " · " + review.branch)
-                        Text(HistoryCopy.mode(review.mode.rawValue))
-                        Text(HistoryCopy.priceKind(review.evidenceKind))
-                        Text(verbatim: review.eligibility)
-                        Text(verbatim: HistoryCopy.date(review.observedAt))
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(HistoryCopy.text("Original source text")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
-                            Text(verbatim: review.sourceText).textSelection(.enabled)
-                        }
-                        if let assigned = history.ownedShops.first(where: { $0.shopId == review.shopId }) { Text(HistoryCopy.shop(assigned)) }
-                        Text(HistoryCopy.text("The household receives these selected fields as a separate price record."))
-                        Button(HistoryCopy.text("Publish this price to the selected shop")) {
-                            Task {
-                                do {
-                                    try await pantry.verifyPriceSource(price, expected: state)
-                                    guard scene == .active, history.authorized, history.reviewed == .observation(review) else { return }
-                                    history.approved = true
-                                    await history.applyReviewed()
-                                } catch { history.cancelReview(); notice = HistoryCopy.text("Reopen the private price and the current shared shop.") }
+                        .id("publication.saved")
+                    } else if history.hasUnresolvedWrite {
+                        Section {
+                            if let notice = history.notice { Text(verbatim: notice) }
+                            Text(HistoryCopy.text("Open household price history to reconcile the reviewed write."))
+                            NavigationLink {
+                                HistoryRecordsEntryView(household: household)
+                            } label: {
+                                HistoryRouteLabel(HistoryCopy.text("Prices and period budgets"), symbol: "tag")
                             }
+                            .disabled(history.busy)
                         }
-                        .buttonStyle(PrimaryAction())
-                        .disabled(history.busy)
-                        Button(pantryText("Cancel")) { history.cancelReview() }
+                        .id("publication.pending")
+                    } else if case .observation(let review) = history.reviewed {
+                        reviewSection(review)
+                    } else {
+                        selection
                     }
                 } else {
-                    Picker(HistoryCopy.text("Assigned shop"), selection: $shopID) {
-                        Text(HistoryCopy.text("Choose shared shop")).tag("")
-                        ForEach(history.ownedShops.filter { $0.currency == price.currencyCode }) { shop in Text(HistoryCopy.shop(shop)).tag(shop.shopId) }
-                    }
-                    if history.ownedShopCursor != nil {
-                        Button(HistoryCopy.text("Load more assigned shops")) { Task { await history.loadOwnedShops(more: true) } }
-                    }
-                    let branchLabel = HistoryCopy.text("Branch or location")
-                    WorkingField(branchLabel) {
-                        TextField(branchLabel, text: $branch, prompt: Text("")).textFieldStyle(WorkingInputStyle())
-                    }
-                    Picker(HistoryCopy.text("Fulfillment mode"), selection: $mode) {
-                        Text(HistoryCopy.text("Choose a fulfillment mode")).tag(nil as HistoryFulfillmentMode?)
-                        ForEach(HistoryFulfillmentMode.allCases, id: \.self) { value in Text(HistoryCopy.mode(value.rawValue)).tag(Optional(value)) }
-                    }
-                    Button(HistoryCopy.text("Review selected fields")) {
-                        do {
-                            guard let assigned = history.ownedShops.first(where: { $0.shopId == shopID }), let mode else { throw HistoryDraftError.invalid }
-                            try history.reviewPublication(try PrivatePricePublication.observation(price, workspace: state.workspaceID, shop: assigned,
-                                branch: branch, mode: mode))
-                            notice = nil
-                        } catch { notice = HistoryCopy.text("Review the selected shop, branch and fulfillment mode.") }
-                    }.disabled(!history.canBeginObservation)
+                    Text(HistoryCopy.text("Reopen the private price and the current shared shop."))
+                }
+            }
+            .onChange(of: history.reviewed) { _, review in
+                if review != nil {
+                    proxy.scrollTo("publication.review", anchor: .top)
+                    headingFocused = true
+                }
+            }
+            .onChange(of: history.busy) { _, busy in
+                guard !busy else { return }
+                if history.selectedObservation != nil {
+                    proxy.scrollTo("publication.saved", anchor: .top)
+                    headingFocused = true
+                } else if history.hasUnresolvedWrite {
+                    proxy.scrollTo("publication.pending", anchor: .top)
                 }
             }
         }
         .navigationTitle(HistoryCopy.text("Review for a shared shop"))
         .task {
+            loading = true
             await history.load()
-            shopID = history.ownedShops.first { $0.shopId == history.currentShopID && $0.currency == price.currencyCode }?.shopId ?? ""
+            shopID = shops.first { $0.shopId == history.currentShopID }?.shopId ?? ""
             branch = price.branch ?? ""
             mode = price.mode.flatMap { HistoryFulfillmentMode(rawValue: $0.rawValue) }
+            loading = false
         }
         .onDisappear { history.cancelReview() }
         .onChange(of: scene) { _, next in if next != .active { history.cancelReview() } }
     }
 
+    @ViewBuilder private var selection: some View {
+        Section {
+            HistoryPanel(price.name, detail: price.store + " · " + price.date.formatted(date: .abbreviated, time: .shortened), pose: .book)
+            if let amount = price.amountMinor, let minor = Int(exactly: amount) {
+                LabeledContent(HistoryCopy.text("Entered price"), value: HistoryCopy.money(minor, currency: price.currencyCode)).monospacedDigit()
+            }
+            Text(HistoryCopy.text("You’ll review the original wording and price before sharing a separate record."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+        }
+        Section {
+            if !shops.isEmpty {
+                Picker(HistoryCopy.text("Assigned shop"), selection: $shopID) {
+                    Text(HistoryCopy.text("Choose shared shop")).tag("")
+                    ForEach(shops) { shop in Text(HistoryCopy.shop(shop)).tag(shop.shopId) }
+                }
+            } else if !history.busy {
+                Text(HistoryCopy.text("Choose a shop assigned to you that uses the same currency as this price."))
+            }
+            if history.ownedShopCursor != nil {
+                Button(HistoryCopy.text("Load more assigned shops")) { Task { await history.loadOwnedShops(more: true) } }
+                    .disabled(history.busy)
+            }
+            if !shops.isEmpty {
+                HistoryInput(HistoryCopy.text("Branch or location"), text: $branch)
+                Picker(HistoryCopy.text("Fulfillment mode"), selection: $mode) {
+                    Text(HistoryCopy.text("Choose a fulfillment mode")).tag(nil as HistoryFulfillmentMode?)
+                    ForEach(HistoryFulfillmentMode.allCases, id: \.self) { value in Text(HistoryCopy.mode(value.rawValue)).tag(Optional(value)) }
+                }
+            }
+            if let notice = notice ?? history.notice { Text(verbatim: notice) }
+            if !shops.isEmpty {
+                Button(HistoryCopy.text("Review selected fields")) {
+                    do {
+                        guard let selectedShop, let mode else { throw HistoryDraftError.invalid }
+                        try history.reviewPublication(try PrivatePricePublication.observation(price, workspace: state.workspaceID,
+                            shop: selectedShop, branch: branch, mode: mode))
+                        notice = nil
+                    } catch { notice = HistoryCopy.text("Review the selected shop, branch and fulfillment mode.") }
+                }
+                .buttonStyle(PrimaryAction())
+                .disabled(!readyForReview)
+            }
+        } header: {
+            HistoryHeading(HistoryCopy.text("Shared shop for this record"), symbol: "person.2")
+        }
+    }
+
+    private func reviewSection(_ review: HistoryPriceObservation) -> some View {
+        Section {
+            Text(HistoryCopy.text("The household receives these selected fields as a separate price record."))
+            if let assigned = history.ownedShops.first(where: { $0.shopId == review.shopId }) { Text(HistoryCopy.shop(assigned)) }
+            HistoryObservationDetails(observation: review)
+            Button(HistoryCopy.text("Publish this price to the selected shop")) {
+                Task {
+                    guard !verifying else { return }
+                    verifying = true
+                    defer { verifying = false }
+                    do {
+                        try await pantry.verifyPriceSource(price, expected: state)
+                        guard scene == .active, history.authorized, history.reviewed == .observation(review) else { return }
+                        history.approved = true
+                        await history.applyReviewed()
+                    } catch {
+                        history.cancelReview()
+                        notice = HistoryCopy.text("Reopen the private price and the current shared shop.")
+                    }
+                }
+            }
+            .buttonStyle(PrimaryAction())
+            .disabled(verifying || history.busy)
+            if verifying { ProgressView(HistoryCopy.text("Checking current access and records…")) }
+            Button(pantryText("Cancel"), role: .cancel) { history.cancelReview() }
+                .disabled(history.busy).frame(minHeight: 44)
+        } header: {
+            HistoryHeading(HistoryCopy.text("Publish selected price evidence"), symbol: "doc.text.magnifyingglass")
+                .accessibilityFocused($headingFocused)
+        }
+        .id("publication.review")
+    }
 }
 
 enum PrivatePricePublication {

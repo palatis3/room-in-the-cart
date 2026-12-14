@@ -3990,6 +3990,38 @@ import XCTest
         XCTAssertTrue(app.buttons["receipt.cameraRecovery.photo"].isHittable)
     }
 
+    func testHistoryRecognizesPrintedAmountWithoutInventingQuantityOrPayment() {
+        launch(reset: true)
+        tap(app.tabBars.buttons["History"])
+        receiptTap(app.buttons["records.privateReceipts"])
+        receiptTap(app.buttons["pantry.setup.apply"])
+        receiptTap(app.buttons["receipt.scan"])
+        let source = app.textViews["scan.sourceEditor"]
+        receiptTap(source)
+        source.typeText("Blueberries USD 3.25\nYogurt USD 4.80")
+        receiptTap(app.buttons["scan.sourceDone"])
+        let count = element("scan.receipt.lineCount")
+        XCTAssertTrue(count.waitForExistence(timeout: 5))
+        XCTAssertTrue(count.label.contains("2"), count.label)
+        capture("History — Two printed lines on receipt paper")
+        let store = app.textFields["scan.receipt.store"]
+        receiptTap(store)
+        store.typeText("Meadow Market")
+        receiptTap(app.buttons["scan.sourceDone"])
+        receiptTap(app.buttons["Review printed lines"])
+        let help = element("scan.receipt.draftHelp")
+        XCTAssertTrue(help.waitForExistence(timeout: 8))
+        let hint = app.staticTexts.matching(identifier: "scan.receipt.printedAmountReading").firstMatch
+        reveal(hint)
+        XCTAssertTrue(hint.label.contains("USD 3.25"), hint.label)
+        XCTAssertEqual(app.textFields["Printed quantity (optional)"].firstMatch.value as? String ?? "", "")
+        XCTAssertEqual(app.textFields["Printed amount (optional)"].firstMatch.value as? String ?? "", "")
+        capture("History — Printed amount suggestion before confirmation")
+        let reviewed = app.switches["I checked the printed lines."]
+        reveal(reviewed)
+        XCTAssertEqual(reviewed.value as? String, "0")
+    }
+
     func testCancelingManualReceiptProtectsUnsavedPrintedLines() {
         launch(reset: true)
         tap(app.tabBars.buttons["History"])
@@ -5882,7 +5914,20 @@ import XCTest
         capture(spanish ? "Grocery repair - original sentence - es-MX" : "Grocery repair - original sentence - en-US")
         tap(repair)
         let field = app.textViews["ledgerImportText"]
-        replaceSelectedText(in: field, from: original, with: corrected)
+        tap(field)
+        XCTAssertEqual(field.value as? String, original)
+        // These fixtures are one paragraph. Select it with the native touch
+        // gesture so the test works with a software keyboard in either locale.
+        guard app.keyboards.firstMatch.waitForExistence(timeout: 5) else {
+            return XCTFail("The original list must have keyboard focus.")
+        }
+        field.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+        field.typeText(XCUIKeyboardKey.delete.rawValue)
+        guard (field.value as? String ?? "").isEmpty else {
+            return XCTFail("The original sentence must be cleared before entering its correction.")
+        }
+        field.typeText(corrected)
+        XCTAssertEqual(field.value as? String, corrected)
         tap(app.buttons["ledgerReviewImport"])
         XCTAssertFalse(commit.isEnabled)
         let include = app.buttons["ledgerImportInclude-1"]

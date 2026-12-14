@@ -423,18 +423,28 @@ struct ComparisonView: View {
                 let first = field.hasPrefix("a")
                 let title = tr(first ? "Pack A" : "Pack B")
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.subheadline.weight(.semibold))
-                    // Preview only validated whole-pack totals. Never turn a blank price into zero.
+                    // Keep the multiplier beside the pack so a full-shop cost cannot look like its unit price.
                     if let inputs = try? model.request(), let result = try? PackComparison.evaluate(inputs),
                        let choice = first ? result.offerA : result.offerB,
                        let count = choice.packsToBuy, count > 0, let cost = choice.totalCost {
                         let amount = moneyText(cost, locale: locale)
+                        let multiplier = title + " × " + count.formatted()
                         ViewThatFits(in: .horizontal) {
-                            Text(shopFormat("%@ today", amount)).fixedSize()
-                            Text(amount).fixedSize()
-                            Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(verbatim: multiplier).font(.subheadline.weight(.semibold))
+                                ViewThatFits(in: .horizontal) {
+                                    Text(shopFormat("%@ today", amount)).fixedSize()
+                                    Text(amount).fixedSize()
+                                }
+                                .font(.footnote).monospacedDigit().foregroundStyle(Theme.secondary)
+                            }
+                            .fixedSize(horizontal: true, vertical: false)
+                            Text(title).font(.subheadline.weight(.semibold))
                         }
-                        .font(.footnote).monospacedDigit().foregroundStyle(Theme.secondary)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(multiplier + ", " + shopFormat("%@ today", amount))
+                    } else {
+                        Text(title).font(.subheadline.weight(.semibold))
                     }
                 }
                 .accessibilityElement(children: .combine)

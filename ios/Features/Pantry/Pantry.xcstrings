@@ -1,6 +1,312 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "No paid prices match this search.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No paid prices match this search."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ningún precio pagado coincide con esta búsqueda."
+          }
+        }
+      }
+    },
+    "Keep a price for later": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep a price for later"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda un precio para consultarlo después"
+          }
+        }
+      }
+    },
+    "Item or store": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Item or store"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artículo o tienda"
+          }
+        }
+      }
+    },
+    "Price saved.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price saved."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se guardó el precio."
+          }
+        }
+      }
+    },
+    "No prices match this search.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No prices match this search."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ningún precio coincide con esta búsqueda."
+          }
+        }
+      }
+    },
+    "Try another item or store.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try another item or store."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prueba con otro artículo u otra tienda."
+          }
+        }
+      }
+    },
+    "Showing %@ of %@ loaded prices. Load more to keep looking.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Showing %@ of %@ loaded prices. Load more to keep looking."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se muestran %@ de los %@ precios cargados. Carga más para seguir buscando."
+          }
+        }
+      }
+    },
+    "Store or receipt reference": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Store or receipt reference"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tienda o referencia del recibo"
+          }
+        }
+      }
+    },
+    "No matches in the receipts loaded so far.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matches in the receipts loaded so far."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay coincidencias entre los recibos cargados hasta ahora."
+          }
+        }
+      }
+    },
+    "No receipts match this search.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No receipts match this search."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ningún recibo coincide con esta búsqueda."
+          }
+        }
+      }
+    },
+    "Showing %@ of %@ loaded receipts. Load more to keep looking.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Showing %@ of %@ loaded receipts. Load more to keep looking."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se muestran %@ de los %@ recibos cargados. Carga más para seguir buscando."
+          }
+        }
+      }
+    },
+    "View reviewed receipt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View reviewed receipt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver el recibo revisado"
+          }
+        }
+      }
+    },
+    "This purchase": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This purchase"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta compra"
+          }
+        }
+      }
+    },
+    "Selected lines · %@ of %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected lines · %@ of %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Líneas seleccionadas · %@ de %@"
+          }
+        }
+      }
+    },
+    "Set quantities on your shopping list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set quantities on your shopping list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indica las cantidades en tu lista de compras."
+          }
+        }
+      }
+    },
+    "Amounts and reasons by food": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amounts and reasons by food"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cantidades y motivos por alimento"
+          }
+        }
+      }
+    },
+    "No discards recorded for this food.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No discards recorded for this food."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se ha registrado que se haya desechado este alimento."
+          }
+        }
+      }
+    },
+    "Batches with discards · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Batches with discards · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lotes con alimentos desechados · %@"
+          }
+        }
+      }
+    },
     "On receipt · %@ of %@": {
       "extractionState": "manual",
       "localizations": {
@@ -902,7 +1208,22 @@
         }
       }
     },
-    "Go to package confirmation": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Go to package confirmation"}}, "es": {"stringUnit": {"state": "translated", "value": "Ir a confirmar los paquetes"}}}},
+    "Go to package confirmation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to package confirmation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ir a confirmar los paquetes"
+          }
+        }
+      }
+    },
     "Your private pantry stays on this iPhone. Open Household to continue with your account.": {
       "extractionState": "manual",
       "localizations": {
@@ -23413,6 +23734,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Para ver «Mis recibos de entrega», elige «Añadir un recibo»."
+          }
+        }
+      }
+    },
+    "No prices saved yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No prices saved yet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay precios guardados"
+          }
+        }
+      }
+    },
+    "Record what you paid or saw on the shelf to check it next time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record what you paid or saw on the shelf to check it next time."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anota el precio que pagaste o viste en el estante para consultarlo después."
+          }
+        }
+      }
+    },
+    "Recorded discards · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorded discards · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartes registrados · %@"
           }
         }
       }

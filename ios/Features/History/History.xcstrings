@@ -5383,6 +5383,363 @@
           }
         }
       }
+    },
+    "Saved references": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved references"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Referencias guardadas"
+          }
+        }
+      }
+    },
+    "Open a reference to check access and see the item and store.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a reference to check access and see the item and store."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre una referencia para verificar tu acceso y ver el artículo y la tienda."
+          }
+        }
+      }
+    },
+    "Find another price": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find another price"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar otro precio"
+          }
+        }
+      }
+    },
+    "Find an item or brand": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find an item or brand"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar un artículo o una marca"
+          }
+        }
+      }
+    },
+    "Match packs at two stores or branches.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Match packs at two stores or branches."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compara presentaciones de dos tiendas o sucursales."
+          }
+        }
+      }
+    },
+    "Find another period": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find another period"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar otro período"
+          }
+        }
+      }
+    },
+    "Choose the first store’s items": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the first store’s items"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige los artículos de la primera tienda"
+          }
+        }
+      }
+    },
+    "Match each item to a dated price at a second store. Only confirmed pairs count toward the totals.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Match each item to a dated price at a second store. Only confirmed pairs count toward the totals."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca para cada artículo un precio con fecha en otra tienda. Los totales solo incluyen los pares que confirmes."
+          }
+        }
+      }
+    },
+    "You need prices in the same currency at two stores or branches. Try a different currency, clear filters or load more prices.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You need prices in the same currency at two stores or branches. Try a different currency, clear filters or load more prices."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Necesitas precios en la misma moneda de dos tiendas o sucursales. Prueba con otra moneda, borra los filtros o carga más precios."
+          }
+        }
+      }
+    },
+    "Back to price records": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to price records"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a los registros de precios"
+          }
+        }
+      }
+    },
+    "No compatible price here. Check the item, variant, channel, fulfillment and offer terms. Both prices must be exact and the pack quantities comparable.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No compatible price here. Check the item, variant, channel, fulfillment and offer terms. Both prices must be exact and the pack quantities comparable."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay un precio compatible. Revisa el artículo, la variante, el canal, la modalidad y las condiciones de la oferta. Ambos precios deben ser exactos y las cantidades de los paquetes deben ser comparables."
+          }
+        }
+      }
+    },
+    "Find a pickup, dish or decision": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find a pickup, dish or decision"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar un pedido, platillo o decisión"
+          }
+        }
+      }
+    },
+    "Store preference": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Store preference"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferencia de compra"
+          }
+        }
+      }
+    },
+    "Meal repair": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meal repair"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajuste de comida"
+          }
+        }
+      }
+    },
+    "Clear search": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear search"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar búsqueda"
+          }
+        }
+      }
+    },
+    "Previous outcome": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous outcome"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resultado anterior"
+          }
+        }
+      }
+    },
+    "Shared decision saved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared decision saved"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se guardó la decisión compartida"
+          }
+        }
+      }
+    },
+    "Close decision": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close decision"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar decisión"
+          }
+        }
+      }
+    },
+    "Price shared": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price shared"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se compartió el precio"
+          }
+        }
+      }
+    },
+    "You’ll review the original wording and price before sharing a separate record.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You’ll review the original wording and price before sharing a separate record."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisarás el texto original y el precio antes de compartir un registro por separado."
+          }
+        }
+      }
+    },
+    "Choose a shop assigned to you that uses the same currency as this price.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a shop assigned to you that uses the same currency as this price."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una compra que tengas asignada y que use la misma moneda que este precio."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
