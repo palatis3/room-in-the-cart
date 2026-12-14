@@ -91,7 +91,8 @@ struct ReceiptRestockLink: View {
         Group {
             if let scope {
                 Button { presented = scope } label: {
-                    Label(restockText("Shop again from this receipt"), systemImage: "cart.badge.plus")
+                    HistoryRouteLabel(restockText("Shop again from this receipt"), symbol: "cart.badge.plus",
+                                      tint: DinnerTint.sage)
                 }
                 .accessibilityIdentifier("receipt.restock.open")
                 .sheet(item: $presented) { review in
@@ -129,6 +130,8 @@ private struct ReceiptRestockEditor: View {
     @State private var loading = true
     @State private var applying = false
     @State private var problem: String?
+    private enum Focus: Hashable { case source, saved, problem }
+    @AccessibilityFocusState private var focus: Focus?
 
     private var openShops: [ShoppingLedger] {
         ledger.workspace.shops.filter { pickup.canEditPrivateShoppingList($0.id) }
@@ -137,11 +140,48 @@ private struct ReceiptRestockEditor: View {
     private var target: ShoppingLedger? { choices.first { $0.id == destination } }
 
     var body: some View {
+        ScrollViewReader { reader in
+            form
+                .onChange(of: preview != nil) { _, _ in
+                    if problem == nil { reveal(.source, using: reader) }
+                }
+                .onChange(of: savedTo) { _, saved in
+                    if saved != nil { reveal(.saved, using: reader) }
+                }
+                .onChange(of: problem) { _, message in
+                    if message != nil { reveal(.problem, using: reader) }
+                }
+        }
+        .privacySensitive().navigationTitle(restockText("Shop again"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(pantryText(savedTo == nil && preview?.additions.isEmpty != true ? "Cancel" : "Done")) { dismiss() }.disabled(applying) } }
+        .interactiveDismissDisabled(applying)
+        .task { await load() }
+    }
+
+    private func reveal(_ target: Focus, using reader: ScrollViewProxy) {
+        reader.scrollTo(target, anchor: .top)
+        if UIAccessibility.isVoiceOverRunning { focus = target }
+    }
+
+    private var form: some View {
         WorkingForm {
             if authorized(), let savedTo {
                 Section {
-                    Label(String(format: restockText("Added to %@"), listLabel(savedTo)), systemImage: "checkmark.circle")
+                    HistoryPanel(String(format: restockText("Added to %@"), listLabel(savedTo)),
+                                 detail: pantryText("Set quantities on your shopping list."),
+                                 pose: .checked, tint: DinnerTint.sage, acknowledgement: preview?.additions.count)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("receipt.restock.saved")
+                        .accessibilityFocused($focus, equals: .saved)
+                        .id(Focus.saved)
                     openListButton(savedTo, requiresRevision: false)
+                        .buttonStyle(PrimaryAction())
+                    if let preview {
+                        ForEach(preview.additions, id: \.self) { name in
+                            Text(verbatim: name).font(.headline)
+                        }
+                    }
                 }
             } else if authorized() {
                 Section {
@@ -149,29 +189,40 @@ private struct ReceiptRestockEditor: View {
                         Text(verbatim: header.merchant).marketJournalTitle(.title3)
                         Text(dates.storedPurchaseDay(header.purchaseDay, recordedAt: header.date))
                             .font(.subheadline).foregroundStyle(Theme.secondary)
-                        ReceiptPerforation()
-                        Text(restockText("Choose food names for a new shopping need. Set amounts on your list."))
-                            .font(.subheadline)
+                        if preview == nil {
+                            ReceiptPerforation()
+                            Text(restockText("Choose food names for a new shopping need. Set amounts on your list."))
+                                .font(.subheadline)
+                        }
                     }
                     .receiptSlip()
+                    .accessibilityElement(children: .combine)
+                    .accessibilityFocused($focus, equals: .source)
+                    .id(Focus.source)
                 }
                 if loading {
                     ProgressView(pantryText("Working…"))
                 } else if let preview {
-                    Section(String(format: restockText("Will add to %@"), listLabel(preview.destination))) {
+                    Section {
                         if preview.additions.isEmpty { Text(restockText("No new items to add.")) }
-                        ForEach(preview.additions, id: \.self) { Text(verbatim: $0) }
+                        ForEach(preview.additions, id: \.self) { Text(verbatim: $0).font(.headline) }
+                    } header: {
+                        let name = listLabel(preview.destination)
+                        HistoryHeading(preview.additions.isEmpty ? name : String(format: restockText("Will add to %@"), name),
+                                       symbol: preview.additions.isEmpty ? "list.bullet" : "cart.badge.plus")
                     }
                     if !preview.alreadyListed.isEmpty {
-                        Section(restockText("Already on this list")) {
+                        Section {
                             ForEach(preview.alreadyListed, id: \.self) { Text(verbatim: $0) }
+                        } header: {
+                            HistoryHeading(restockText("Already on this list"), symbol: "list.bullet")
                         }
                     }
                     if preview.additions.isEmpty {
                         openListButton(preview.destination, requiresRevision: true)
                     }
                     Button(restockText("Change selection")) { self.preview = nil; problem = nil }
-                        .disabled(applying || ledger.hasPendingSave)
+                        .disabled(applying || ledger.hasPendingSave).frame(minHeight: 44)
                     if preview.draft != nil {
                         Button(restockText("Add to shopping list")) { Task { await apply(preview) } }
                             .buttonStyle(PrimaryAction())
@@ -187,11 +238,17 @@ private struct ReceiptRestockEditor: View {
                             ForEach(choices) { shop in Text(verbatim: privateListLabel(shop, among: choices)).tag(Optional(shop.id)) }
                         }
                         if ledger.workspace.shops.isEmpty { Text(restockText("Your first list will be created when you add these items.")) }
-                        ForEach(rows) { row in
-                            Toggle(isOn: Binding(get: { selected.contains(row.id) }, set: { isOn in
-                                if isOn { selected.insert(row.id) } else { selected.remove(row.id) }
-                            })) { Text(verbatim: row.name) }
-                            .accessibilityIdentifier("receipt.restock.food.\(row.ordinal)")
+                        Section {
+                            ForEach(rows) { row in
+                                Toggle(isOn: Binding(get: { selected.contains(row.id) }, set: { isOn in
+                                    if isOn { selected.insert(row.id) } else { selected.remove(row.id) }
+                                })) { Text(verbatim: row.name).fixedSize(horizontal: false, vertical: true) }
+                                .frame(minHeight: 44)
+                                .accessibilityIdentifier("receipt.restock.food.\(row.ordinal)")
+                            }
+                        } header: {
+                            HistoryHeading(pantryFormat("Selected lines · %@ of %@", selected.count.formatted(), rows.count.formatted()),
+                                           symbol: "checklist")
                         }
                         Button(restockText("Review shopping items")) {
                             guard let target, authorized() else { return }
@@ -204,17 +261,16 @@ private struct ReceiptRestockEditor: View {
                 } else if problem == nil {
                     Text(restockText("This receipt has no food names to add to a shopping list."))
                 }
-                if let problem {
-                    Text(problem).foregroundStyle(Theme.warning)
-                    if rows.isEmpty { Button(pantryText("Try again")) { Task { await load() } } }
+            }
+            if authorized(), let problem {
+                Text(problem).foregroundStyle(Theme.warning)
+                    .accessibilityFocused($focus, equals: .problem)
+                    .id(Focus.problem)
+                if rows.isEmpty && savedTo == nil {
+                    Button(pantryText("Try again")) { Task { await load() } }.disabled(loading).frame(minHeight: 44)
                 }
             }
-            if savedTo != nil, authorized(), let problem { Text(problem).foregroundStyle(Theme.warning) }
         }
-        .privacySensitive().navigationTitle(restockText("Shop again"))
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(pantryText(savedTo == nil && preview?.additions.isEmpty != true ? "Cancel" : "Done")) { dismiss() }.disabled(applying) } }
-        .interactiveDismissDisabled(applying)
-        .task { await load() }
     }
 
     private func listLabel(_ reviewed: ReceiptRestockPreview.Destination) -> String {

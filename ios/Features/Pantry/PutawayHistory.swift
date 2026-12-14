@@ -224,28 +224,53 @@ struct PutawayOverlapReview: View {
 struct PutawayHistory: View {
     @ObservedObject var model: PantryModel
     var isReadOnly = false
+    private(set) var dates = ReceiptDateDisplay()
     @State private var headers: [ReviewedReceiptHeader] = []
+    @State private var query = ""
+    @State private var loadedState: InventoryState?
     @State private var more = true
     @State private var busy = false
     @State private var failed = false
 
+    // Preserve the ID order for pagination. Only the visible subset is sorted by date.
+    private var matches: [ReviewedReceiptHeader] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return headers.filter {
+            term.isEmpty || $0.merchant.localizedStandardContains(term) || $0.reference?.localizedStandardContains(term) == true
+        }.sorted {
+            $0.date == $1.date ? $0.id.uuidString < $1.id.uuidString : $0.date > $1.date
+        }
+    }
+
     var body: some View {
-        JournalList {
+        JournalList(sectionSpacing: 12) {
             if model.canEdit {
-                ForEach(headers) { header in
-                    NavigationLink { PutawayHistoryDetail(model: model, header: header, isReadOnly: isReadOnly) } label: {
-                        ReviewedReceiptHeading(header: header)
+                let visible = matches
+                if !headers.isEmpty {
+                    if more {
+                        Text(pantryFormat("Showing %@ of %@ loaded receipts. Load more to keep looking.",
+                                          visible.count.formatted(), headers.count.formatted()))
+                            .font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
+                            .accessibilityIdentifier("receipt.searchCoverage")
                     }
-                    .listRowBackground(Theme.surface)
+                    if visible.isEmpty {
+                        Text(pantryText(more ? "No matches in the receipts loaded so far." : "No receipts match this search."))
+                            .accessibilityIdentifier("receipt.searchEmpty")
+                        Button(pantryText("Clear search")) { query = "" }
+                            .frame(minHeight: 44).accessibilityIdentifier("receipt.clearSearch")
+                    }
+                    ForEach(visible) { header in
+                        NavigationLink { PutawayHistoryDetail(model: model, header: header, isReadOnly: isReadOnly) } label: {
+                            purchase(header)
+                        }
+                        .accessibilityIdentifier("receipt.purchase." + header.id.uuidString)
+                    }
                 }
                 if failed { Text(putawayText("Could not load receipt decisions.")) }
                 if headers.isEmpty && !more {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(putawayText("No reviewed purchases yet.")).marketJournalTitle(.title3)
-                        Text(pantryText("Save a reviewed receipt to see its total and what you put away."))
-                            .font(.subheadline).foregroundStyle(Theme.secondary)
-                    }
-                    .pantryPaper()
+                    HistoryPanel(putawayText("No reviewed purchases yet."),
+                                 detail: pantryText("Save a reviewed receipt to see its total and what you put away."),
+                                 pose: .book, tint: DinnerTint.honey)
                 }
                 if more {
                     if busy {
@@ -253,22 +278,56 @@ struct PutawayHistory: View {
                     } else {
                         Button(failed ? pantryText("Try again") : putawayText("Load more purchases")) {
                             Task { await load() }
-                        }.frame(minHeight: 44)
+                        }.frame(minHeight: 44).accessibilityIdentifier("receipt.morePurchases")
                     }
                 }
             }
         }
         .privacySensitive()
         .navigationTitle(putawayText("Reviewed purchases"))
-        .task(id: model.snapshot?.state.workspaceID) { headers = []; more = true; await load() }
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: Text(pantryText("Store or receipt reference")))
+        .task(id: model.snapshot?.state.workspaceID) {
+            if let loadedState, loadedState == model.snapshot?.state { return }
+            if loadedState?.workspaceID != model.snapshot?.state.workspaceID { query = "" }
+            headers = []; more = true; failed = false; loadedState = nil
+            await load()
+        }
+    }
+
+    private func purchase(_ header: ReviewedReceiptHeader) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            ShopValuePair {
+                Text(verbatim: header.merchant).marketJournalTitle(.headline)
+                if let total = header.totalMinor {
+                    let amount = receiptMoney(total, currencyCode: header.currencyCode)
+                    Text(verbatim: amount).font(.headline).monospacedDigit().foregroundStyle(Theme.action)
+                        .accessibilityLabel(putawayText("Paid receipt total") + " · " + amount)
+                } else {
+                    Text(putawayText("Paid receipt total unknown")).font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+            }
+            Text(dates.storedPurchaseDay(header.purchaseDay, recordedAt: header.date))
+                .font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
+            if let reference = header.reference {
+                Text(verbatim: reference).font(.system(.footnote, design: .monospaced)).foregroundStyle(Theme.secondary)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
     }
 
     private func load() async {
-        guard !busy, more, model.canEdit else { return }
+        guard !busy, more, model.canEdit, let state = model.snapshot?.state else { return }
         busy = true
         defer { busy = false }
         do {
             let next = try await model.reviewedReceiptHeaders(after: headers.last?.id)
+            guard !Task.isCancelled, model.snapshot?.state == state else { return }
+            loadedState = state
             headers += next
             more = next.count == 30
             failed = false
@@ -331,17 +390,17 @@ struct PutawayHistoryDetail: View {
         JournalList {
             if model.canEdit, let state = model.snapshot?.state {
                 ReviewedReceiptHeading(header: header).listRowBackground(Theme.surface)
+                if !isReadOnly, pageState == state, header.purchaseDay != nil,
+                   rows.contains(where: { ReceiptRestockPreview.foodName($0) != nil }) {
+                    ReceiptRestockLink(model: model, header: header)
+                }
                 if !isReadOnly, pageState == state, model.permitsReceiptCopy(header), !rows.isEmpty {
                     Button {
                         copyScope = ReceiptCopyScope(id: model.generation, inventory: state)
                     } label: {
-                        Label(putawayText("Choose receipt details to share"), systemImage: "square.and.arrow.up")
+                        HistoryRouteLabel(putawayText("Choose receipt details to share"), symbol: "square.and.arrow.up")
                     }
                     .accessibilityIdentifier("receipt.copy.choose")
-                }
-                if !isReadOnly, pageState == state, header.purchaseDay != nil,
-                   rows.contains(where: { ReceiptRestockPreview.foodName($0) != nil }) {
-                    ReceiptRestockLink(model: model, header: header)
                 }
                 if !isReadOnly {
                     let token = model.generation
@@ -350,22 +409,29 @@ struct PutawayHistoryDetail: View {
                     })
                 }
                 if pageState == state, !rows.isEmpty {
+                    if rows.contains(where: { $0.lotID != nil }) {
+                        NavigationLink {
+                            PantryReceiptHistory(model: model, receiptID: header.id, showsDone: false, isReadOnly: isReadOnly)
+                        } label: {
+                            HistoryRouteLabel(putawayText("Pantry quantities and price revisions"),
+                                              symbol: "shippingbox", tint: DinnerTint.honey)
+                        }
+                    }
                     Section {
                         ForEach(rows.sorted { $0.ordinal < $1.ordinal }) { row in
                             PutawayDecisionLabel(row: row, currencyCode: header.currencyCode)
                         }
                     } header: {
-                        Text(putawayText("Reviewed receipt lines")).marketJournalTitle(.title3)
-                    }
-                }
-                if rows.contains(where: { $0.lotID != nil }) {
-                    NavigationLink(putawayText("Pantry quantities and price revisions")) {
-                        PantryReceiptHistory(model: model, receiptID: header.id, showsDone: false, isReadOnly: isReadOnly)
+                        HistoryHeading(putawayText("Reviewed receipt lines"), symbol: pantryReceiptSymbol)
                     }
                 }
                 if failed { Text(putawayText("Could not load receipt decisions.")) }
                 if more {
-                    Button(pantryText("Load receipt lines")) { Task { await load() } }.disabled(busy)
+                    if busy {
+                        ProgressView(pantryText("Working…"))
+                    } else {
+                        Button(pantryText("Load receipt lines")) { Task { await load() } }.frame(minHeight: 44)
+                    }
                 }
             }
         }

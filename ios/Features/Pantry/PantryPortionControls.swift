@@ -100,6 +100,7 @@ struct PantryPortionControls: View {
         }
         WorkingField(pantryText("Reason (optional)")) {
             TextField("", text: $reason, axis: .vertical).lineLimit(1...4).textFieldStyle(WorkingInputStyle())
+                .accessibilityIdentifier("pantry.discardReason")
         }
         if reason.utf8.count > 256 {
             Text(pantryText("Shorten the reason to continue.")).font(.subheadline).foregroundStyle(Theme.error)
@@ -159,37 +160,122 @@ struct PantryPortionSummary: View {
     }
 }
 
+/// Discards belong to a product, even when several batches share it. Resolve only the
+/// chosen product's events, including undo, through the same reader as the batch screen.
+struct PantryDiscardProducts: View {
+    @ObservedObject var pickup: PickupModel
+    let original: PantryFoodHistoryBasis
+    @Environment(\.pantryDigestAccess) private var access
+    @Environment(\.scenePhase) private var scene
+    @State private var loaded: PantryModel?
+    @State private var failed = false
+    @State private var attempt = UUID()
+
+    private var current: Bool {
+        PantryFoodHistoryBasis.current(pickup: pickup, access: access, scene: scene) == original
+    }
+
+    private struct Product: Identifiable {
+        let id: UUID
+        let name: String
+        let batches: String
+    }
+
+    private func products(_ lots: [InventoryLot]) -> [Product] {
+        let recorded = lots.filter { ($0.discardedTimes ?? 0) > 0 }
+        return Dictionary(grouping: recorded, by: \.foodID).compactMap { id, group -> Product? in
+            guard let first = group.first else { return nil }
+            let batches = group.count == 1 ? pantryFormat("Batch %@", String(first.id.uuidString.suffix(8)))
+                : pantryFormat("Batches with discards · %@", group.count.formatted())
+            return Product(id: id, name: first.name, batches: batches)
+        }.sorted { lhs, rhs in
+            let order = lhs.name.localizedStandardCompare(rhs.name)
+            return order == .orderedSame ? lhs.id.uuidString < rhs.id.uuidString : order == .orderedAscending
+        }
+    }
+
+    var body: some View {
+        Group {
+            if !current {
+                Text(pantryText("This review is unavailable. Return to My Pantry."))
+            } else if let loaded, loaded.canEdit, let snapshot = loaded.snapshot, snapshot.state == original.state {
+                let foods = products(snapshot.lots)
+                if foods.count == 1, let only = foods.first {
+                    PantryDiscardHistory(model: loaded, foodID: only.id, authorized: { current })
+                } else {
+                    JournalList {
+                        ForEach(foods) { product in
+                            NavigationLink {
+                                PantryDiscardHistory(model: loaded, foodID: product.id, authorized: { current })
+                            } label: {
+                                HistoryRouteLabel(product.name, detail: product.batches, symbol: "shippingbox", tint: DinnerTint.honey)
+                            }.accessibilityIdentifier("records.foodDiscarded.product." + product.id.uuidString)
+                        }
+                    }
+                }
+            } else if failed {
+                Button(pantryText("Try again")) { attempt = UUID() }.frame(minHeight: 44)
+            } else {
+                ProgressView(pantryText("Working…"))
+            }
+        }
+        .navigationTitle(pantryText("Discard history")).privacySensitive()
+        .task(id: attempt) {
+            guard current, loaded == nil else { return }
+            failed = false
+            guard let model = pickup.makePantryModel() else { failed = true; return }
+            await model.loadDigestReview(waitForShelfRead: true) { current }
+            guard !Task.isCancelled, current else { return }
+            guard model.canEdit, model.snapshot?.state == original.state else { failed = true; return }
+            loaded = model
+        }
+    }
+}
+
 private struct PantryDiscardHistory: View {
     @ObservedObject var model: PantryModel
     let foodID: UUID
+    var authorized: @MainActor () -> Bool = { true }
     @State private var rows: [PantryDiscardRow] = []
     @State private var loaded: InventoryState?
     @State private var failed = false
 
     var body: some View {
         JournalList {
-            if model.canEdit, let basis = model.snapshot?.state, loaded == basis {
+            if authorized(), model.canEdit, let basis = model.snapshot?.state, loaded == basis {
+                if let lot = model.snapshot?.lots.first(where: { $0.foodID == foodID }) {
+                    HistoryPanel(lot.name, detail: pantryText("Recorded discards for this product") + " · " + rows.count.formatted(),
+                                 pose: .date, tint: DinnerTint.honey)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("pantry.discardCount")
+                }
+                if rows.isEmpty { Text(pantryText("No discards recorded for this food.")) }
                 ForEach(rows) { row in
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(pantryBatchQuantity(row.amount)).font(.headline).monospacedDigit()
-                        if let reason = row.reason { Text(verbatim: reason) }
-                        Text(row.date.formatted(date: .abbreviated, time: .shortened))
-                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    VStack(alignment: .leading, spacing: 7) {
+                        ShopValuePair {
+                            Text(row.amount == nil ? pantryText("Amount unknown") : pantryBatchQuantity(row.amount))
+                                .font(.headline).monospacedDigit()
+                            Text(row.date.formatted(date: .abbreviated, time: .shortened))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                        }
+                        if let reason = row.reason { Text(verbatim: reason).foregroundStyle(Theme.ink) }
                         Text(pantryFormat("Batch %@", String(row.lotID.uuidString.suffix(8))))
                             .font(.caption).foregroundStyle(Theme.secondary)
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, 4)
                     .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("pantry.discardEvent." + row.id.uuidString)
                 }
-            } else if failed || !model.canEdit { Text(pantryText("This review is unavailable. Return to My Pantry.")) }
+            } else if !authorized() || failed || !model.canEdit { Text(pantryText("This review is unavailable. Return to My Pantry.")) }
             else { ProgressView() }
         }
         .task(id: model.snapshot?.state) {
             rows = []; loaded = nil; failed = false
-            guard let basis = model.snapshot?.state, model.canEdit else { return }
+            guard authorized(), let basis = model.snapshot?.state, model.canEdit else { return }
             do {
                 let result = try await model.discardHistory(foodID: foodID, basis: basis)
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, authorized(), model.snapshot?.state == basis else { return }
                 rows = result; loaded = basis
             } catch { if !Task.isCancelled { failed = true } }
         }

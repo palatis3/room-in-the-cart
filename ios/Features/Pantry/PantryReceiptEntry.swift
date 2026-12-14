@@ -1767,12 +1767,13 @@ struct PantryReceiptHistory: View {
 
     var body: some View {
         let loading = busy || savedReceiptRefresh != nil
-        JournalList {
+        JournalList(sectionSpacing: 12) {
             if let message { Text(message) }
             if loading && facts.isEmpty { ProgressView(pantryText("Working…")) }
             if !isReadOnly, receiptID == nil, permittedLines == nil, model.canEdit {
                 Section {
                     ReceiptStartButton(model: model, presentingReceipt: newReceipt, identifier: "receipt.history.start",
+                                       highlightsDraft: true,
                                        resume: { route in resumeRoute = route; newReceipt = true }) {
                         resumeRoute = nil
                         newReceipt = true
@@ -1788,14 +1789,20 @@ struct PantryReceiptHistory: View {
                 NavigationLink {
                     PutawayHistory(model: model, isReadOnly: isReadOnly)
                 } label: {
-                    PantryRouteLabel(putawayText("Reviewed purchases"),
+                    HistoryRouteLabel(putawayText("Reviewed purchases"),
                                       detail: putawayText("Receipt totals and decisions, including food you ate"),
-                                      systemImage: pantryReceiptSymbol)
+                                      symbol: pantryReceiptSymbol, tint: DinnerTint.honey)
                 }.accessibilityIdentifier("receipt.putawayHistory")
             }
             if facts.isEmpty && !hasPutaway && !loading && !hasMore && model.phase == .ready {
                 Section {
-                    Text(pantryText("No confirmed receipt lines yet.")).marketJournalTitle(.title3)
+                    if !isReadOnly, receiptID == nil, permittedLines == nil {
+                        HistoryPanel(pantryText("No confirmed receipt lines yet."),
+                                     detail: pantryText("Save a reviewed receipt to see its total and what you put away."),
+                                     pose: .book, tint: DinnerTint.honey)
+                    } else {
+                        Text(pantryText("No confirmed receipt lines yet.")).marketJournalTitle(.title3)
+                    }
                     if !isReadOnly, receiptID == nil, permittedLines == nil, model.permitsPrivateReceiptDraft {
                         ReceiptDraftHelpLink()
                     }
@@ -1805,8 +1812,7 @@ struct PantryReceiptHistory: View {
                 Section {
                     ForEach(facts) { row in confirmedLine(row) }
                 } header: {
-                    Text(putawayText("Pantry quantities and price revisions"))
-                        .marketJournalTitle(.title3).textCase(nil)
+                    HistoryHeading(putawayText("Pantry quantities and price revisions"), symbol: "shippingbox")
                         .accessibilityIdentifier("receipt.history.confirmedLines")
                 }
             }
@@ -1873,9 +1879,9 @@ struct PantryReceiptHistory: View {
                 .font(.subheadline).foregroundStyle(Theme.secondary)
             let received = Text(pantryFormat("Received %@", pantryQuantity(row.received)))
             let usable = Text(pantryFormat("Usable %@", pantryQuantity(row.usable))).fontWeight(.semibold)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { received; usable }.fixedSize()
-                VStack(alignment: .leading, spacing: 4) { received; usable }
+            ShopValuePair(spread: false) {
+                received
+                usable
             }
             .monospacedDigit()
             if case .added(let location) = row.stock {

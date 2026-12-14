@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Items appear here when you check them off, mark them handled or move them to Trash.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Items appear here when you check them off, mark them handled or move them to Trash."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los productos aparecen aquí cuando los marcas en la lista, los señalas como atendidos o los mueves a la Papelera."
+          }
+        }
+      }
+    },
+    "Choose another list and review a separate grocery.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose another list and review a separate grocery."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige otra lista y revisa el producto que se agregará por separado."
+          }
+        }
+      }
+    },
     "Add several groceries": {
       "extractionState": "manual",
       "localizations": {

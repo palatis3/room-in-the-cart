@@ -1768,8 +1768,11 @@ struct GroceryHistoryChange {
     }
 }
 
-struct CheckedGroceriesHistoryLink: View {
+/// Keep the heading with its authorized rows. A setup route alone doesn't imply a live shelf.
+struct GroceriesAndFoodHistorySection: View {
     @ObservedObject var model: LedgerModel
+    @ObservedObject var pickup: PickupModel
+    @Environment(\.pantryDigestAccess) private var pantryAccess
     @EnvironmentObject private var access: WorkspaceAccess
     @EnvironmentObject private var household: HouseholdModel
     @Environment(\.guardianChildCoordinator) private var child
@@ -1797,38 +1800,18 @@ struct CheckedGroceriesHistoryLink: View {
     }
 
     var body: some View {
+        let source = scope == nil ? nil : model.workspace.checkedGroceryHistorySource
+        let shelf = PantryFoodHistoryBasis.current(pickup: pickup, access: pantryAccess, scene: scene)
         Group {
-            if let current = scope, let source = model.workspace.checkedGroceryHistorySource {
-                let name = privateListLabel(source.shop, among: model.workspace.shops)
-                Button {
-                    guard scope == current else { return }
-                    opened = Target(id: source.shop.id, scope: current, presentation: ListHistoryPresentation())
-                } label: {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(ledgerText("List history")).font(.headline).foregroundStyle(Theme.ink)
-                            Text(ledgerText("Recently checked, Handled and Trash"))
-                                .font(.subheadline).foregroundStyle(Theme.secondary)
-                            Text(verbatim: name).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
-                            if let latest = source.latest, let checkedAt = latest.checkedAt {
-                                Text(quickGroceryFormat("Checked %@", latest.name)).foregroundStyle(Theme.ink)
-                                Text(checkedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
-                                    .font(.footnote).foregroundStyle(Theme.secondary)
-                            }
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
-                            .foregroundStyle(Theme.secondary).accessibilityHidden(true)
+            if source != nil || shelf != nil {
+                Section {
+                    if let current = scope, let source {
+                        checkedLink(source.shop, latest: source.latest, scope: current)
                     }
-                    .multilineTextAlignment(.leading).padding(.vertical, 4)
-                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                    PantryFoodUseHistoryLink(pickup: pickup)
+                } header: {
+                    HistoryHeading(recordsText("Groceries and food"), symbol: "basket")
                 }
-                .buttonStyle(.plain)
-                .privacySensitive()
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("records.checkedGroceries")
-                .accessibilityFocused($linkFocused)
             }
         }
         .onChange(of: scope) { _, current in
@@ -1846,6 +1829,31 @@ struct CheckedGroceriesHistoryLink: View {
                 }
             }
         }
+    }
+
+    private func checkedLink(_ shop: ShoppingLedger, latest: ShoppingLine?, scope current: Scope) -> some View {
+        let name = privateListLabel(shop, among: model.workspace.shops)
+        let groups = ledgerText("Recently checked, Handled and Trash")
+        let detail = latest.map { line in
+            let date = line.checkedAt?.formatted(date: .abbreviated, time: .shortened)
+            return [quickGroceryFormat("Checked %@", line.name), name, date].compactMap { $0 }.joined(separator: " · ")
+        } ?? (name + " · " + groups)
+        return Button {
+            guard scope == current else { return }
+            opened = Target(id: shop.id, scope: current, presentation: ListHistoryPresentation())
+        } label: {
+            HStack {
+                HistoryRouteLabel(ledgerText("List history"), detail: detail, symbol: "checklist", tint: DinnerTint.sage)
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.secondary).accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .privacySensitive()
+        .accessibilityHint(latest == nil ? "" : groups)
+        .accessibilityIdentifier("records.checkedGroceries")
+        .accessibilityFocused($linkFocused)
     }
 }
 
@@ -1976,7 +1984,7 @@ struct LedgerHistoryView: View {
                     presentation.selectedSource = id
                 }
             } label: {
-                ShopActionLabel(name, detail: ledgerText("Change list for history only"), systemImage: "list.bullet.rectangle")
+                HistoryRouteLabel(name, detail: ledgerText("Change list for history only"), symbol: "list.bullet.rectangle")
             }
             .disabled(busy)
             .accessibilityIdentifier("history.checked.source")
@@ -2023,8 +2031,9 @@ struct LedgerHistoryView: View {
         }
         if checked.isEmpty && handled.isEmpty && trash.isEmpty {
             if presentation.result == nil || presentation.resultRevision != model.revision {
-                Label(ledgerText("No items in this list’s history yet."), systemImage: "clock.arrow.circlepath")
-                    .foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                HistoryPanel(ledgerText("No items in this list’s history yet."),
+                             detail: ledgerText("Items appear here when you check them off, mark them handled or move them to Trash."),
+                             pose: .book, tint: DinnerTint.sage)
             }
         } else {
             if !editable && !busy {
@@ -2048,35 +2057,40 @@ struct LedgerHistoryView: View {
                 } else {
                     NavigationLink { LedgerIngredientView(model: model, shopID: shop.id, lineID: line.id) } label: { label }
                 }
-                Button {
-                    change(GroceryHistoryChange(shop: shop, line: line, workspaceRevision: model.revision))
-                } label: {
-                    Label(ledgerFormat(status == .trash ? "Restore %@" : "Reopen %@", line.name),
-                          systemImage: "arrow.uturn.backward")
-                        .font(.body.weight(.medium))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
-                }
-                .listRowSeparator(.hidden, edges: .top)
-                .disabled(busy || !editable || !canRestore)
-                if repeatable {
+                let reopen = ledgerFormat(status == .trash ? "Restore %@" : "Reopen %@", line.name)
+                ShopValuePair {
                     Button {
-                        presentation.result = nil
-                        buyAgain = BuyAgainSource(shop: shop, line: line, workspaceRevision: model.revision)
+                        change(GroceryHistoryChange(shop: shop, line: line, workspaceRevision: model.revision))
                     } label: {
-                        Label(tripFormat("Buy %@ again", line.name), systemImage: "cart.badge.plus")
+                        Label(repeatable ? ledgerText("Reopen") : reopen, systemImage: "arrow.uturn.backward")
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                     }
-                    .disabled(busy)
-                    .accessibilityIdentifier("history.buyAgain-" + line.id.uuidString)
+                    .accessibilityLabel(reopen)
+                    .disabled(busy || !editable || !canRestore)
+                    if repeatable {
+                        Button {
+                            presentation.result = nil
+                            buyAgain = BuyAgainSource(shop: shop, line: line, workspaceRevision: model.revision)
+                        } label: {
+                            Label(tripText("Buy again"), systemImage: "cart.badge.plus")
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(tripFormat("Buy %@ again", line.name))
+                        .accessibilityHint(ledgerText("Choose another list and review a separate grocery."))
+                        .disabled(busy)
+                        .accessibilityIdentifier("history.buyAgain-" + line.id.uuidString)
+                    }
                 }
+                .font(.body.weight(.medium))
+                .buttonStyle(.borderless)
+                .listRowSeparator(.hidden, edges: .top)
             }
         } header: {
-            HStack {
-                Text(verbatim: status.title).fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                Text(lines.count.formatted()).monospacedDigit()
+            ShopValuePair {
+                HistoryHeading(status.title, symbol: status == .trash ? "trash" : status == .handled ? "hand.raised" : "checkmark.circle")
+                Text(lines.count.formatted()).font(.headline).monospacedDigit().foregroundStyle(Theme.secondary)
             }
         }
     }
@@ -2091,7 +2105,8 @@ struct LedgerHistoryView: View {
                     Text(shelfFormat("Picked · %@", ledgerQuantity(amount)))
                 }
                 if let price = shop.priceForCurrentPick(lineID: line.id)?.includedTotal {
-                    Text(shelfFormat("Picked line total · %@", moneyText(price))).monospacedDigit()
+                    Text(shelfFormat("Picked line total · %@", moneyText(price)))
+                        .fontWeight(.semibold).monospacedDigit().foregroundStyle(Theme.ink)
                 }
             }
             if let who = line.handledBy { Text(ledgerFormat("Handled by %@", who)) }
@@ -2113,6 +2128,7 @@ struct LedgerHistoryView: View {
                 if line.tripPick != nil || line.packagePick != nil || line.pickedPrice != nil ||
                     line.stopObservation != nil || line.tripUndo != nil {
                     Text(ledgerText("This also clears the amount picked, its price, any decision at this stop and the option to undo the pick."))
+                        .foregroundStyle(Theme.warning)
                 }
             }
         }
@@ -2196,10 +2212,10 @@ private struct CheckedGroceryBuyAgain: View {
             if let source, let line = source.lines.first(where: { $0.id == original.id }),
                GroceryHistoryStatus(line) == .checked,
                let row = source.previousGroceryRows.first(where: { $0.id == original.id }) {
-                Section(tripFormat("Checked on %@", privateListLabel(source, among: model.workspace.shops))) {
-                    Text(verbatim: line.name).font(.headline)
-                    if let date = line.checkedAt { Text(date, format: .dateTime.year().month().day().hour().minute()) }
-                }
+                let list = tripFormat("Checked on %@", privateListLabel(source, among: model.workspace.shops))
+                let date = line.checkedAt?.formatted(date: .abbreviated, time: .shortened)
+                HistoryPanel(line.name, detail: [list, date].compactMap { $0 }.joined(separator: " · "),
+                             pose: .basket, tint: DinnerTint.sage)
                 if let reviewedRevision {
                     if let destination, destination.revisionID == reviewedRevision {
                         review(row, in: destination)
@@ -2213,11 +2229,9 @@ private struct CheckedGroceryBuyAgain: View {
                         HistoryListChooser(model: model, selected: destinationID, buyingFrom: source.id,
                                            authorize: { self.source != nil }) { destinationID = $0 }
                     } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(tripText("Receiving list")).font(.headline)
-                            Text(verbatim: destination.map { privateListLabel($0, among: model.workspace.shops) }
-                                 ?? tripText("Choose a list")).foregroundStyle(Theme.action)
-                        }.fixedSize(horizontal: false, vertical: true).frame(minHeight: 44)
+                        HistoryRouteLabel(tripText("Receiving list"),
+                                          detail: destination.map { privateListLabel($0, among: model.workspace.shops) }
+                                              ?? tripText("Choose a list"), symbol: "list.bullet.rectangle")
                     }
                     .disabled(busy).accessibilityIdentifier("history.buyAgain.destination")
                     Button(tripText("Review grocery")) { reviewedRevision = destination?.revisionID }
@@ -2244,11 +2258,12 @@ private struct CheckedGroceryBuyAgain: View {
     }
 
     private func review(_ row: ShoppingKitRow, in target: ShoppingLedger) -> some View {
-        Section(shoppingFormat("Add to %@", privateListLabel(target, among: model.workspace.shops))) {
-            Text(verbatim: row.name)
+        Section {
+            Text(verbatim: row.name).font(.headline)
             if !row.exclusions.isEmpty { Text(ledgerFormat("Exclusions: %@", row.exclusions.joined(separator: ", "))) }
             if row.overlaps(in: target).contains(where: { !$0.isChecked && !$0.isHandled }) {
                 Text(tripText("Already on this list. Adding it creates a separate grocery."))
+                    .foregroundStyle(Theme.warning).fontWeight(.medium)
             }
             Text(ledgerText("Only the name and exclusions carry over. Set the new quantity on the receiving list."))
             Button {
@@ -2261,6 +2276,8 @@ private struct CheckedGroceryBuyAgain: View {
             }
             .buttonStyle(PrimaryAction()).disabled(busy)
             .accessibilityIdentifier("history.buyAgain.apply")
+        } header: {
+            HistoryHeading(shoppingFormat("Add to %@", privateListLabel(target, among: model.workspace.shops)), symbol: "cart.badge.plus")
         }
     }
 

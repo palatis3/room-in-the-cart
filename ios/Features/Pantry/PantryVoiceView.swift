@@ -1236,9 +1236,13 @@ extension PantryUsageHistoryRow {
                     } == true
                     PantryBatchHeading(lot: lot, showsBatchIdentifier: similarBatch ||
                         lot.intakeOrdinal != nil || lot.packageCode?.gs1?.lot != nil)
+                        .listRowBackground(DinnerTint.sage)
                 }
                 Section {
-                    LabeledContent(pantryText("Amount remaining"), value: pantryCount(lot.count, estimate: lot.countWording))
+                    LabeledContent(pantryText("Amount remaining")) {
+                        Text(pantryCount(lot.count, estimate: lot.countWording))
+                            .font(.headline).monospacedDigit().foregroundStyle(Theme.ink)
+                    }
                     LabeledContent(pantryText("Recorded uses"), value: entries.count.formatted())
                         .accessibilityIdentifier("pantry.usageCount")
                     TimelineView(.everyMinute) { _ in
@@ -1250,20 +1254,31 @@ extension PantryUsageHistoryRow {
                         LabeledContent(pantryText("Last used"), value: latest.occurredAt.formatted(date: .abbreviated, time: .shortened))
                     }
                 }
-                ForEach(Array(entries.enumerated()), id: \.element.id) { index, row in
-                    VStack(alignment: .leading, spacing: 4) {
-                        switch row.kind {
-                        case .measured(let quantity): LabeledContent(pantryText("Amount used"), value: pantryQuantity(quantity))
-                        case .some: Text(pantryText("Used some"))
-                        case .all: Text(pantryText("Used all of the selected batch"))
+                if !entries.isEmpty {
+                    Section {
+                        ForEach(Array(entries.enumerated()), id: \.element.id) { index, row in
+                            VStack(alignment: .leading, spacing: 5) {
+                                Group {
+                                    switch row.kind {
+                                    case .measured(let quantity): LabeledContent(pantryText("Amount used"), value: pantryQuantity(quantity))
+                                    case .some: Text(pantryText("Used some"))
+                                    case .all: Text(pantryText("Used all of the selected batch"))
+                                    }
+                                }
+                                .font(.headline).monospacedDigit()
+                                if let wording = row.remainingWording {
+                                    Text(pantryFormat("Remaining estimate: %@", wording))
+                                }
+                                Text(row.occurredAt.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("pantry.usageEvent.\(index)")
                         }
-                        if let wording = row.remainingWording {
-                            Text(pantryFormat("Remaining estimate: %@", wording)).font(.headline)
-                        }
-                        Text(row.occurredAt.formatted(date: .abbreviated, time: .shortened))
-                            .font(.subheadline).foregroundStyle(Theme.secondary)
-                    }.accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("pantry.usageEvent.\(index)")
+                    } header: {
+                        HistoryHeading(pantryText("Recorded uses"), symbol: "clock.arrow.circlepath")
+                    }
                 }
             } else if failed {
                 Button(pantryText("Retry usage history")) { Task { await read() } }
@@ -1282,16 +1297,26 @@ extension PantryUsageHistoryRow {
     }
 }
 
+/// Use the same live, authorized shelf for the section, its summaries and each drill-down.
+struct PantryFoodHistoryBasis: Equatable {
+    let scope: PantryDigestScope
+    let generation: UUID
+    let state: InventoryState
+
+    @MainActor static func current(pickup: PickupModel, access: PantryDigestAccess?, scene: ScenePhase) -> Self? {
+        guard scene == .active, let access, access.authorized(), pickup.pantryReadIsCurrent,
+              !pickup.saving, !pickup.hasPendingSave,
+              let state = pickup.pantrySnapshot?.state, state.active, state.workspaceID == access.scope.origin else { return nil }
+        return .init(scope: access.scope, generation: pickup.privatePantryGeneration, state: state)
+    }
+}
+
 /// History reads the live private shelf without activating a pantry or replaying a pending change.
 struct PantryFoodUseHistoryLink: View {
     @ObservedObject var pickup: PickupModel
     @Environment(\.pantryDigestAccess) private var access
     @Environment(\.scenePhase) private var scene
-    private struct Basis: Equatable {
-        let scope: PantryDigestScope
-        let generation: UUID
-        let state: InventoryState
-    }
+    private typealias Basis = PantryFoodHistoryBasis
     private struct ReadRequest: Equatable {
         let basis: Basis
         let attempt: UUID
@@ -1307,10 +1332,7 @@ struct PantryFoodUseHistoryLink: View {
     @State private var attempt = UUID()
 
     private var basis: Basis? {
-        guard scene == .active, let access, access.authorized(), pickup.pantryReadIsCurrent,
-              !pickup.saving, !pickup.hasPendingSave,
-              let state = pickup.pantrySnapshot?.state, state.active, state.workspaceID == access.scope.origin else { return nil }
-        return .init(scope: access.scope, generation: pickup.privatePantryGeneration, state: state)
+        .current(pickup: pickup, access: access, scene: scene)
     }
 
     var body: some View {
@@ -1321,13 +1343,14 @@ struct PantryFoodUseHistoryLink: View {
                         destination(loaded)
                     } label: {
                         let latest = loaded.batches.first
-                        WorkingRouteLabel(pantryText("Food I used"), detail: latest.map { $0.lot.name + " · " + $0.summary }
-                            ?? pantryText("No uses recorded for Pantry batches yet"))
+                        HistoryRouteLabel(pantryText("Food I used"), detail: latest.map { $0.lot.name + " · " + $0.summary }
+                            ?? pantryText("No uses recorded for Pantry batches yet"), symbol: "fork.knife", tint: DinnerTint.sage)
                     }.accessibilityIdentifier("records.foodUsed")
                 } else {
                     Button { attempt = UUID() } label: {
-                        WorkingRouteLabel(pantryText("Food I used"),
-                                          detail: pantryText(failed == basis ? "Retry usage history" : "Loading uses by batch…"))
+                        HistoryRouteLabel(pantryText("Food I used"),
+                                          detail: pantryText(failed == basis ? "Retry usage history" : "Loading uses by batch…"),
+                                          symbol: "fork.knife", tint: DinnerTint.sage)
                     }
                     .disabled(failed != basis)
                     .accessibilityIdentifier("records.foodUsed")
@@ -1336,6 +1359,14 @@ struct PantryFoodUseHistoryLink: View {
                     .task(id: ReadRequest(basis: basis, attempt: attempt)) {
                         await read(basis, access: access)
                     }
+                }
+                if pickup.pantrySnapshot?.lots.contains(where: { ($0.discardedTimes ?? 0) > 0 }) == true {
+                    NavigationLink {
+                        PantryDiscardProducts(pickup: pickup, original: basis)
+                    } label: {
+                        HistoryRouteLabel(pantryText("Discard history"), detail: pantryText("Amounts and reasons by food"),
+                                          symbol: "trash", tint: DinnerTint.honey)
+                    }.accessibilityIdentifier("records.foodDiscarded")
                 }
             }
         }
@@ -1350,23 +1381,20 @@ struct PantryFoodUseHistoryLink: View {
                 } else {
                     JournalList {
                         if opened.batches.isEmpty {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(pantryText("No food uses recorded yet.")).font(.headline)
-                                Text(pantryText("Record a use from a batch in My Pantry. “Ate this” stays on the receipt."))
-                                    .foregroundStyle(Theme.secondary)
-                            }
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityElement(children: .combine)
-                            .accessibilityIdentifier("records.foodUsed.empty")
+                            HistoryPanel(pantryText("No food uses recorded yet."),
+                                         detail: pantryText("Record a use from a batch in My Pantry. “Ate this” stays on the receipt."),
+                                         pose: .cook, tint: DinnerTint.sage)
+                                .accessibilityElement(children: .combine)
+                                .accessibilityIdentifier("records.foodUsed.empty")
                         }
                         ForEach(opened.batches) { batch in
                             NavigationLink {
                                 history(batch, in: opened)
                             } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(verbatim: batch.lot.name).marketJournalTitle(.headline)
-                                    Text(verbatim: pantryPlacePath(batch.lot.location, batch.lot.namedPlace) + " · " + batch.lot.packageBatchLabel)
-                                    Text(verbatim: batch.summary).foregroundStyle(Theme.secondary)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    PantryBatchHeading(lot: batch.lot)
+                                    Text(verbatim: batch.summary).font(.subheadline.weight(.medium))
+                                        .monospacedDigit().foregroundStyle(Theme.ink)
                                 }
                                 .fixedSize(horizontal: false, vertical: true)
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
