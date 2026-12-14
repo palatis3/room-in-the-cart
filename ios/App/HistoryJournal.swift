@@ -122,7 +122,10 @@ struct HistoryReceiptLabel: View {
     var body: some View {
         HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 8) {
-                Label(recordsText("On this iPhone"), systemImage: "lock.fill")
+                HStack(spacing: 5) {
+                    Image(systemName: "lock.fill").accessibilityHidden(true)
+                    Text(recordsText("On this iPhone"))
+                }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.action)
                 Text(recordsText("Find a receipt")).marketJournalTitle(.title)
@@ -139,7 +142,7 @@ struct HistoryReceiptLabel: View {
             }
         }
         .padding(.leading, 18)
-        .padding(.trailing, 4)
+        .padding(.trailing, 2)
         .padding(.top, 16)
         .padding(.bottom, 22)
         .multilineTextAlignment(.leading)
@@ -170,20 +173,27 @@ struct HistoryReceiptPaper: View {
     var body: some View {
         LinearGradient(colors: [DinnerTint.lavender.opacity(0.6), DinnerTint.lavender],
                        startPoint: .topLeading, endPoint: .bottomTrailing)
-            .overlay(alignment: .bottom) {
-                Canvas { context, size in
-                    let count = max(1, Int(size.width / 13))
-                    let width = size.width / CGFloat(count)
-                    var edge = Path()
-                    edge.move(to: CGPoint(x: 0, y: size.height))
-                    for n in 0..<count {
-                        edge.addLine(to: CGPoint(x: (CGFloat(n) + 0.5) * width, y: 0))
-                        edge.addLine(to: CGPoint(x: CGFloat(n + 1) * width, y: size.height))
-                    }
-                    context.fill(edge, with: .color(Theme.canvas))
-                }.frame(height: 6)
-            }
+            .clipShape(ReceiptPaperEdge())
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+}
+
+struct ReceiptPaperEdge: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: rect.origin)
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        let edge = rect.maxY - min(4, rect.height)
+        path.addLine(to: CGPoint(x: rect.maxX, y: edge))
+        let teeth = max(1, Int((rect.width / 10).rounded()))
+        let pitch = rect.width / CGFloat(teeth)
+        for index in 0..<teeth {
+            let start = rect.maxX - CGFloat(index) * pitch
+            path.addLine(to: CGPoint(x: start - pitch / 2, y: rect.maxY))
+            path.addLine(to: CGPoint(x: start - pitch, y: edge))
+        }
+        path.closeSubpath()
+        return path
     }
 }

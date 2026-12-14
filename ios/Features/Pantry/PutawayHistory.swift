@@ -66,25 +66,6 @@ struct ReceiptPaperLine: View {
     }
 }
 
-private struct ReceiptPaperEdge: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: rect.origin)
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-        let edge = rect.maxY - min(4, rect.height)
-        path.addLine(to: CGPoint(x: rect.maxX, y: edge))
-        let teeth = max(1, Int((rect.width / 10).rounded()))
-        let pitch = rect.width / CGFloat(teeth)
-        for index in 0..<teeth {
-            let start = rect.maxX - CGFloat(index) * pitch
-            path.addLine(to: CGPoint(x: start - pitch / 2, y: rect.maxY))
-            path.addLine(to: CGPoint(x: start - pitch, y: edge))
-        }
-        path.closeSubpath()
-        return path
-    }
-}
-
 struct ReceiptIntactToggle: View {
     @Binding var line: ReceiptImportDraft.Line
     let lots: [InventoryLot]

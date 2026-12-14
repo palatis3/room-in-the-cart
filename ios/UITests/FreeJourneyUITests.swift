@@ -3990,6 +3990,38 @@ import XCTest
         XCTAssertTrue(app.buttons["receipt.cameraRecovery.photo"].isHittable)
     }
 
+    func testHistoryRecognizesPrintedAmountWithoutInventingQuantityOrPayment() {
+        launch(reset: true)
+        tap(app.tabBars.buttons["History"])
+        receiptTap(app.buttons["records.privateReceipts"])
+        receiptTap(app.buttons["pantry.setup.apply"])
+        receiptTap(app.buttons["receipt.scan"])
+        let source = app.textViews["scan.sourceEditor"]
+        receiptTap(source)
+        source.typeText("Blueberries USD 3.25\nYogurt USD 4.80")
+        receiptTap(app.buttons["scan.sourceDone"])
+        let count = element("scan.receipt.lineCount")
+        XCTAssertTrue(count.waitForExistence(timeout: 5))
+        XCTAssertTrue(count.label.contains("2"), count.label)
+        capture("History — Two printed lines on receipt paper")
+        let store = app.textFields["scan.receipt.store"]
+        receiptTap(store)
+        store.typeText("Meadow Market")
+        receiptTap(app.buttons["scan.sourceDone"])
+        receiptTap(app.buttons["Review printed lines"])
+        let help = element("scan.receipt.draftHelp")
+        XCTAssertTrue(help.waitForExistence(timeout: 8))
+        let hint = app.staticTexts.matching(identifier: "scan.receipt.printedAmountReading").firstMatch
+        reveal(hint)
+        XCTAssertTrue(hint.label.contains("USD 3.25"), hint.label)
+        XCTAssertEqual(app.textFields["Printed quantity (optional)"].firstMatch.value as? String ?? "", "")
+        XCTAssertEqual(app.textFields["Printed amount (optional)"].firstMatch.value as? String ?? "", "")
+        capture("History — Printed amount suggestion before confirmation")
+        let reviewed = app.switches["I checked the printed lines."]
+        reveal(reviewed)
+        XCTAssertEqual(reviewed.value as? String, "0")
+    }
+
     func testCancelingManualReceiptProtectsUnsavedPrintedLines() {
         launch(reset: true)
         tap(app.tabBars.buttons["History"])

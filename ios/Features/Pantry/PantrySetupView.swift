@@ -10,7 +10,7 @@ struct PantrySetupView: View {
     private var title: String {
         switch destination {
         case .home: pantryText("My Pantry")
-        case .prices: pantryText("Private price history")
+        case .prices: recordsText("Item prices")
         case .receipts: pantryText("Receipt history")
         }
     }
@@ -45,7 +45,7 @@ struct PantrySetupView: View {
 
     private func setupExplanation(startsEmpty: Bool) -> String {
         guard startsEmpty else { return "Review the food and reservations from your saved pickups. You can add food by hand after setup." }
-        if destination == .prices { return "Save a shelf price, checkout quote or amount you paid on this iPhone." }
+        if destination == .prices { return "Record what you paid or saw on the shelf to check it next time." }
         return "Add your first food by hand or review a receipt."
     }
 
@@ -118,7 +118,7 @@ struct PantrySetupView: View {
                                          detail: shopText("My Pantry keeps receipts on this iPhone and lets you review food before adding it."),
                                          pose: .book, tint: DinnerTint.honey)
                         } else if startsEmpty && destination == .prices {
-                            HistoryPanel(pantryText("Keep a price for later"),
+                            HistoryPanel(pantryText("No prices saved yet"),
                                          detail: pantryText(setupExplanation(startsEmpty: true)), pose: .math)
                         }
                         Section {
@@ -192,7 +192,7 @@ struct PantrySetupView: View {
         }
         .privacySensitive()
         .navigationTitle(title)
-        .navigationBarTitleDisplayMode(destination == .prices ? .automatic : .inline)
+        .navigationBarTitleDisplayMode(destination == .prices && !typeSize.isAccessibilitySize ? .automatic : .inline)
         .onChange(of: pickup.pantrySetupAvailable) { _, available in
             if available, case .waitingForStores = phase {
                 Task { await perform(.inspect) }

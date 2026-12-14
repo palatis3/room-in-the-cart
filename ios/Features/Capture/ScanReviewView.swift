@@ -43,6 +43,7 @@ import CoreDomain
     let correctionScope: CaptureCorrectionScope?
     private let initialLabel: String
     private let focusReceiptText: Bool
+    private let explainsReceiptDraft: Bool
     private var cameraPermission: SourceCameraPermission
     @StateObject private var model: ScanModel
     @StateObject private var corrections = CaptureCorrectionsModel()
@@ -88,7 +89,7 @@ import CoreDomain
 
     init(kind: ScanKind, target: CaptureTarget, initialLabel: String = "",
          correctionScope: CaptureCorrectionScope? = nil, recipeCameraScope: RecipeCameraPromptScope? = nil,
-         focusReceiptText: Bool = false,
+         focusReceiptText: Bool = false, explainsReceiptDraft: Bool = false,
          authorize: @escaping () -> Bool,
          onReviewed: @escaping (ReviewedScan) -> Void) {
         _model = StateObject(wrappedValue: ScanModel(service: OnDeviceScanService(receiptReadings: kind == .receipt)))
@@ -96,6 +97,7 @@ import CoreDomain
         self.correctionScope = correctionScope; _label = State(initialValue: initialLabel)
         self.initialLabel = initialLabel
         self.focusReceiptText = focusReceiptText
+        self.explainsReceiptDraft = explainsReceiptDraft
         cameraPermission = SourceCameraPermission(recipeScope: recipeCameraScope)
     }
     var body: some View {
@@ -176,7 +178,7 @@ import CoreDomain
                     }
                 }
                 let sourceLabel = kind == .receipt ? captureText("Type or paste receipt lines") : captureText("Editable source text")
-                Section(sourceLabel) {
+                Section {
                     if largeReceiptText && !protectReceiptSource {
                         Text(captureText("Enter one printed line per row."))
                             .font(.subheadline).foregroundStyle(Theme.secondary)
@@ -198,12 +200,7 @@ import CoreDomain
                                     .allowsHitTesting(false).accessibilityHidden(true)
                             }
                         }
-                        .overlay {
-                            if kind == .receipt {
-                                RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.controlEdge)
-                                    .allowsHitTesting(false).accessibilityHidden(true)
-                            }
-                        }
+                        .modifier(ReceiptStationery(enabled: kind == .receipt))
                         .accessibilityLabel(sourceLabel)
                         .accessibilityHint(kind == .receipt && !largeReceiptText ? captureText("Enter one printed line per row.") : "")
                         .id("scan.sourceEditor")
@@ -217,7 +214,12 @@ import CoreDomain
                         }
                         .accessibilityIdentifier("scan.receipt.editSource")
                     }
-                    if kind == .receipt { pasteSourceButton }
+                    if kind == .receipt {
+                        ViewThatFits(in: .horizontal) {
+                            HStack { pasteSourceButton; Spacer(); receiptLineCount.fixedSize() }
+                            VStack(alignment: .leading, spacing: 8) { pasteSourceButton; receiptLineCount }
+                        }
+                    }
                     if kind == .receipt {
                         Text(captureText("Include the currency when shown, as in “Black beans USD 2.40”. Omit your address and payment details."))
                             .accessibilityIdentifier("scan.receipt.currencyExample")
@@ -232,6 +234,12 @@ import CoreDomain
                             Text(source.originalText).textSelection(.enabled)
                             if !source.uncertainLines.isEmpty { Text(captureText("Some wording was uncertain. Compare it with the source and correct it.")) }
                         }
+                    }
+                } header: {
+                    if kind == .receipt {
+                        HistoryHeading(sourceLabel, symbol: "receipt")
+                    } else {
+                        Text(verbatim: sourceLabel)
                     }
                 }
                 if kind == .recipe {
@@ -410,6 +418,18 @@ import CoreDomain
             Text(captureText(title))
         }.disabled(!canReview || !localPhotoConsent)
     }
+    @ViewBuilder private var receiptLineCount: some View {
+        let count = model.text.split(whereSeparator: \.isNewline).lazy.filter {
+            !$0.allSatisfy(\.isWhitespace)
+        }.count
+        if count > 0 {
+            Label(captureText("Lines entered") + " · " + count.formatted(), systemImage: "list.number")
+                .font(.footnote.weight(.medium)).monospacedDigit()
+                .foregroundStyle(Theme.secondary)
+                .accessibilityIdentifier("scan.receipt.lineCount")
+        }
+    }
+
     private var pasteSourceButton: some View {
         PasteButton(payloadType: String.self) { values in
             Task { @MainActor in
@@ -476,8 +496,10 @@ import CoreDomain
     private func receiptFields(_ scroll: ScrollViewProxy) -> some View {
         let storeIssue = receiptStoreIssue(label)
         let storeLabel = captureText("Store or receipt name (required)")
-        return Section(captureText("Receipt lines are evidence only")) {
-            Text(captureText("Leaving the app clears this text screen. Leave unclear amounts blank."))
+        return Section(captureText("Name this receipt")) {
+            Text(captureText("These lines don’t record a purchase yet. Leaving the app clears this text. Leave unclear amounts blank."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             WorkingField(storeLabel) {
                 // Preserve the single-line Return key and one editable VoiceOver element.
                 // When editing ends, let the same field show the name at its full height.
@@ -518,7 +540,9 @@ import CoreDomain
                         error = nil
                     }
                     catch { self.error = captureText("Shorten the text or type the source again, then review.") }
-                }.disabled(!canReview || model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .buttonStyle(PrimaryAction())
+                .disabled(!canReview || model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } else {
                 Text(captureText("Printed lines to check"))
                     .font(.headline)
@@ -526,6 +550,13 @@ import CoreDomain
                     .accessibilityFocused($printedReviewFocused)
                     .id("scan.receipt.printedHeading")
                     .accessibilityIdentifier("scan.receipt.printedHeading")
+                if explainsReceiptDraft {
+                    Label(captureText("Check the printed lines, then continue to receipt details to save a draft on this iPhone."),
+                          systemImage: "square.and.arrow.down")
+                        .font(.subheadline).foregroundStyle(Theme.action)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("scan.receipt.draftHelp")
+                }
                 ForEach(receiptLines ?? []) { snapshot in
                     let row = captureDraftBinding(ScanReceiptLine(id: snapshot.id, originalText: ""), in: receiptBinding)
                     let edited = row.wrappedValue
@@ -574,8 +605,7 @@ import CoreDomain
                                 .focused($focusedField, equals: .receiptPrice(snapshot.id))
                         }
                         if edited.priceNote.isEmpty {
-                            receiptFormatHint(captureText("Use the printed currency, for example USD 2.40. Leave blank if unsure."),
-                                              identifier: "scan.receipt.printedAmountExample")
+                            ReceiptAmountHint(line: edited)
                         } else if let proposal, proposal.amount == nil,
                            proposal.acceptsFieldNotes || proposal.hasConflictingCurrency {
                             receiptFormatHint(captureText(proposal.hasConflictingCurrency
@@ -793,6 +823,7 @@ private struct EditedReceiptText: View {
                 Section(captureText("Receipt text")) {
                     TextEditor(text: $wording)
                         .frame(minHeight: 150)
+                        .modifier(ReceiptStationery(enabled: true))
                         .accessibilityLabel(captureText("Receipt text"))
                         .accessibilityIdentifier("scan.receipt.replacementText")
                 }
@@ -1197,5 +1228,57 @@ private struct ReceiptSectionCapture: View {
         generation = UUID(); job?.cancel(); job = nil
         draft = ReceiptSectionDraft(); item = nil; omitted = []; review = nil; error = nil; camera = false
         cameraNeedsAlternative = false; typing = false; typedSource = nil
+    }
+}
+
+/// Keep the system editor and caret, including its full width at accessibility sizes.
+private struct ReceiptStationery: ViewModifier {
+    let enabled: Bool
+    @Environment(\.dynamicTypeSize) private var size
+
+    func body(content: Content) -> some View {
+        if enabled {
+            if size.isAccessibilitySize {
+                content.overlay {
+                    RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.controlEdge)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            } else {
+                content
+                    .font(.system(.body, design: .monospaced))
+                    .scrollContentBackground(.hidden)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 12)
+                    .background(DinnerTint.honey.opacity(0.72), in: ReceiptPaperEdge())
+                    .overlay {
+                        ReceiptPaperEdge().stroke(Theme.controlEdge, lineWidth: 1)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// Report only a clear reading in the original currency. The shopper still decides what was paid.
+private struct ReceiptAmountHint: View {
+    let line: ScanReceiptLine
+
+    var body: some View {
+        let evidence = ReceiptPrintedEvidence(line, knownStorage: [:])
+        Group {
+            if evidence.kind == .item, line.uncertainOCR != true, evidence.acceptsFieldNotes,
+               evidence.name != nil, evidence.currencyEvidence.currency != nil,
+               evidence.amount != nil, let wording = evidence.priceWording {
+                Text(verbatim: String(format: captureText("Found %@ on this line. Leave the field blank if that’s correct."), wording))
+                    .accessibilityIdentifier("scan.receipt.printedAmountReading")
+            } else {
+                Text(captureText("Use the printed currency, for example USD 2.40. Leave blank if unsure."))
+                    .accessibilityIdentifier("scan.receipt.printedAmountExample")
+            }
+        }
+        .font(.subheadline).foregroundStyle(Theme.secondary)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }

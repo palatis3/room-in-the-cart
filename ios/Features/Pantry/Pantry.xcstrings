@@ -1208,7 +1208,22 @@
         }
       }
     },
-    "Go to package confirmation": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Go to package confirmation"}}, "es": {"stringUnit": {"state": "translated", "value": "Ir a confirmar los paquetes"}}}},
+    "Go to package confirmation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to package confirmation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ir a confirmar los paquetes"
+          }
+        }
+      }
+    },
     "Your private pantry stays on this iPhone. Open Household to continue with your account.": {
       "extractionState": "manual",
       "localizations": {
@@ -23719,6 +23734,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Para ver «Mis recibos de entrega», elige «Añadir un recibo»."
+          }
+        }
+      }
+    },
+    "No prices saved yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No prices saved yet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay precios guardados"
+          }
+        }
+      }
+    },
+    "Record what you paid or saw on the shelf to check it next time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record what you paid or saw on the shelf to check it next time."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anota el precio que pagaste o viste en el estante para consultarlo después."
           }
         }
       }

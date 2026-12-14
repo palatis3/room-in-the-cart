@@ -161,7 +161,7 @@ private struct ReceiptRestockEditor: View {
 
     private func reveal(_ target: Focus, using reader: ScrollViewProxy) {
         reader.scrollTo(target, anchor: .top)
-        if UIAccessibility.isVoiceOverRunning { focus = target }
+        focus = target
     }
 
     private var form: some View {

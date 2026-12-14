@@ -98,12 +98,14 @@ struct RecordsPantrySection: View {
                             Task { await model.open(copy) }
                         }
                         .disabled(!model.canStart).frame(minHeight: 44)
+                        .accessibilityValue(String(copy.id.uuidString.suffix(8)))
                         if case .ready = copy.materialization {
                             Button(recordsText("Save this edited copy to Files")) {
                                 requestedAction = true
                                 Task { await model.prepareExport(copy: copy) }
                             }
                             .disabled(!canExport).frame(minHeight: 44)
+                            .accessibilityValue(String(copy.id.uuidString.suffix(8)))
                         } else {
                             Text(recordsText("Open this recovered pantry before exporting its current contents."))
                                 .font(.footnote).foregroundStyle(Theme.secondary)

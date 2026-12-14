@@ -217,7 +217,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ocultar la clave de importación"
+            "value": "Ocultar clave de importación"
           }
         }
       }
@@ -251,7 +251,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mostrar la clave de importación"
+            "value": "Mostrar clave de importación"
           }
         }
       }
@@ -7590,7 +7590,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Precios pagados, de anaquel y cotizaciones"
+            "value": "Precios pagados, de estante y cotizaciones"
           }
         }
       }
@@ -8747,6 +8747,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tu trabajo actual se conserva. Una versión distinta se guarda como copia aparte. Si es idéntica, se abre la copia guardada. Un conflicto o un registro eliminado anteriormente bloquean toda la importación."
+          }
+        }
+      }
+    },
+    "Restoring a file gives no one access to your household.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restoring a file gives no one access to your household."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recuperar un archivo no da acceso a tu hogar."
           }
         }
       }

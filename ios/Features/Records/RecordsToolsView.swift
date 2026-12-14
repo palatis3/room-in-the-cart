@@ -40,6 +40,7 @@ private struct RecordsRecoveryKeyField: View {
     let concealTitle: String
     @Binding var key: String
     @Environment(\.scenePhase) private var scene
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var revealed = false
 
     var body: some View {
@@ -47,9 +48,16 @@ private struct RecordsRecoveryKeyField: View {
         Button {
             revealed.toggle()
         } label: {
-            Label(revealed ? concealTitle : revealTitle, systemImage: revealed ? "eye.slash" : "eye")
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
+            HStack(spacing: 8) {
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: revealed ? "eye.slash" : "eye").accessibilityHidden(true)
+                }
+                Text(verbatim: revealed ? concealTitle : revealTitle)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
         .accessibilityIdentifier(identifier + ".reveal")
@@ -706,6 +714,9 @@ struct RecordsToolsView: View {
                 .font(.subheadline.weight(.medium))
                 .id(Tool.restore).accessibilityFocused($focusedTool, equals: .restore)
                 .accessibilityIdentifier("records.restoreIntroduction")
+            Text(recordsText("Restoring a file gives no one access to your household."))
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
             Text(recordsText("A file can’t restore membership, consent, permissions or a retailer order."))
                 .font(.footnote).foregroundStyle(Theme.secondary)
             Text(recordsText("Use the original key for an encrypted backup. Helper files open without a key."))

@@ -86,23 +86,6 @@
         }
       }
     },
-    "Leaving the app clears this text screen. Leave unclear amounts blank.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leaving the app clears this text screen. Leave unclear amounts blank."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Al salir de la app se borra el texto de esta pantalla. Deja en blanco los importes que no estén claros."
-          }
-        }
-      }
-    },
     "Use the printed currency, for example USD 2.40. Leave blank if unsure.": {
       "extractionState": "manual",
       "localizations": {
@@ -5176,22 +5159,6 @@
         }
       }
     },
-    "Receipt lines are evidence only": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Receipt lines are evidence only"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las líneas del recibo son solo evidencia"
-          }
-        }
-      }
-    },
     "Recipe notes and instructions": {
       "localizations": {
         "en": {
@@ -7434,6 +7401,90 @@
           "stringUnit": {
             "state": "translated",
             "value": "Escribe el importe impreso del artículo, por ejemplo, MXN 4.82 o USD 4.82. Déjalo en blanco si no está clara la moneda."
+          }
+        }
+      }
+    },
+    "Lines entered": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lines entered"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Líneas ingresadas"
+          }
+        }
+      }
+    },
+    "Name this receipt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name this receipt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dale un nombre al recibo"
+          }
+        }
+      }
+    },
+    "Check the printed lines, then continue to receipt details to save a draft on this iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the printed lines, then continue to receipt details to save a draft on this iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa las líneas impresas y continúa a los detalles del recibo para guardar un borrador en este iPhone."
+          }
+        }
+      }
+    },
+    "Found %@ on this line. Leave the field blank if that’s correct.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found %@ on this line. Leave the field blank if that’s correct."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se detectó %@ en esta línea. Si es correcto, deja el campo en blanco."
+          }
+        }
+      }
+    },
+    "These lines don’t record a purchase yet. Leaving the app clears this text. Leave unclear amounts blank.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These lines don’t record a purchase yet. Leaving the app clears this text. Leave unclear amounts blank."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estas líneas aún no registran una compra. Al salir de la app se borra este texto. Deja en blanco los importes que no estén claros."
           }
         }
       }

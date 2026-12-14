@@ -636,7 +636,9 @@ struct PantryReceiptEntry: View {
             if let state = model.snapshot?.state {
                 NavigationStack {
                     ScanReviewView(kind: .receipt, target: .init(workspaceID: state.workspaceID, containerID: targetID,
-                        objectID: targetID, revision: state.revision, kind: .receiptEvidence), authorize: {
+                        objectID: targetID, revision: state.revision, kind: .receiptEvidence),
+                        explainsReceiptDraft: allowsPrivatePutawayDraft && draftSession.ready && draftSession.saved == nil,
+                        authorize: {
                             model.canEdit && model.snapshot?.state.workspaceID == state.workspaceID
                         }) { result in
                             if case .evidence(let source) = result { accept(source) }
