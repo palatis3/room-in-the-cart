@@ -5914,7 +5914,20 @@ import XCTest
         capture(spanish ? "Grocery repair - original sentence - es-MX" : "Grocery repair - original sentence - en-US")
         tap(repair)
         let field = app.textViews["ledgerImportText"]
-        replaceSelectedText(in: field, from: original, with: corrected)
+        tap(field)
+        XCTAssertEqual(field.value as? String, original)
+        // These fixtures are one paragraph. Select it with the native touch
+        // gesture so the test works with a software keyboard in either locale.
+        guard app.keyboards.firstMatch.waitForExistence(timeout: 5) else {
+            return XCTFail("The original list must have keyboard focus.")
+        }
+        field.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+        field.typeText(XCUIKeyboardKey.delete.rawValue)
+        guard (field.value as? String ?? "").isEmpty else {
+            return XCTFail("The original sentence must be cleared before entering its correction.")
+        }
+        field.typeText(corrected)
+        XCTAssertEqual(field.value as? String, corrected)
         tap(app.buttons["ledgerReviewImport"])
         XCTAssertFalse(commit.isEnabled)
         let include = app.buttons["ledgerImportInclude-1"]
