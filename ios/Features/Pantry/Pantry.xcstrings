@@ -23771,6 +23771,23 @@
           }
         }
       }
+    },
+    "Recorded discards · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorded discards · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartes registrados · %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

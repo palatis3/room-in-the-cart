@@ -423,10 +423,13 @@ import CoreDomain
             !$0.allSatisfy(\.isWhitespace)
         }.count
         if count > 0 {
-            Label(captureText("Lines entered") + " · " + count.formatted(), systemImage: "list.number")
-                .font(.footnote.weight(.medium)).monospacedDigit()
-                .foregroundStyle(Theme.secondary)
-                .accessibilityIdentifier("scan.receipt.lineCount")
+            HStack(spacing: 5) {
+                Image(systemName: "list.number").accessibilityHidden(true)
+                Text(verbatim: captureText("Lines entered") + " · " + count.formatted())
+                    .accessibilityIdentifier("scan.receipt.lineCount")
+            }
+            .font(.footnote.weight(.medium)).monospacedDigit()
+            .foregroundStyle(Theme.secondary)
         }
     }
 
@@ -551,8 +554,7 @@ import CoreDomain
                     .id("scan.receipt.printedHeading")
                     .accessibilityIdentifier("scan.receipt.printedHeading")
                 if explainsReceiptDraft {
-                    Label(captureText("Check the printed lines, then continue to receipt details to save a draft on this iPhone."),
-                          systemImage: "square.and.arrow.down")
+                    Text(captureText("Check the printed lines, then continue to receipt details to save a draft on this iPhone."))
                         .font(.subheadline).foregroundStyle(Theme.action)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("scan.receipt.draftHelp")
@@ -633,9 +635,6 @@ import CoreDomain
                     }
                     .accessibilityIdentifier("scan.receipt.storeIssue")
                     .disabled(!canReview)
-                } else if !model.confirmed {
-                    Text(captureText("Mark the printed lines as reviewed to continue."))
-                        .foregroundStyle(Theme.secondary)
                 }
                 Button(captureText(model.confirmed ? "Review receipt details" : "Check printed lines to continue")) {
                     guard canReview, storeIssue == nil else { return }

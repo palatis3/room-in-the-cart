@@ -136,10 +136,12 @@ struct PantrySetupView: View {
                                     startPriceEntry = true
                                     Task { await perform(.apply) }
                                 }.buttonStyle(PrimaryAction()).accessibilityIdentifier("pantry.setup.firstPrice")
+                                .listRowSeparator(.hidden, edges: .bottom)
                             } else if startsEmpty && destination == .receipts {
                                 Button(pantryText("Add a receipt")) {
                                     Task { await perform(.apply, opening: .receipt) }
                                 }.buttonStyle(PrimaryAction()).accessibilityIdentifier("pantry.setup.apply")
+                                .listRowSeparator(.hidden, edges: .bottom)
                             }
                             if !startsEmpty {
                                 VStack(alignment: .leading, spacing: 12) {

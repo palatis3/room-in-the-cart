@@ -1256,7 +1256,7 @@ struct RecordsView: View {
                 NavigationLink(value: RestorableDestination.savedComparisons(
                     actorID: access.localActorID, workspaceID: workspace)) {
                     HistoryRouteLabel(recordsText("Saved comparisons"),
-                                      detail: recordsText("Find a pack calculation by item name"),
+                                      detail: recordsText("Find by item name or compare new packs"),
                                       symbol: "scalemass", tint: DinnerTint.honey)
                 }.accessibilityIdentifier("records.findComparison")
             } else if model.unavailableRecords.isEmpty {

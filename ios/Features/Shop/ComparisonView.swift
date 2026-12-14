@@ -423,18 +423,24 @@ struct ComparisonView: View {
                 let first = field.hasPrefix("a")
                 let title = tr(first ? "Pack A" : "Pack B")
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.subheadline.weight(.semibold))
-                    // Preview only validated whole-pack totals. Never turn a blank price into zero.
+                    // Keep the multiplier beside the pack so a full-shop cost cannot look like its unit price.
                     if let inputs = try? model.request(), let result = try? PackComparison.evaluate(inputs),
                        let choice = first ? result.offerA : result.offerB,
                        let count = choice.packsToBuy, count > 0, let cost = choice.totalCost {
                         let amount = moneyText(cost, locale: locale)
+                        ViewThatFits(in: .horizontal) {
+                            Text(verbatim: title + " × " + count.formatted()).fixedSize()
+                            Text(title).fixedSize()
+                        }
+                        .font(.subheadline.weight(.semibold))
                         ViewThatFits(in: .horizontal) {
                             Text(shopFormat("%@ today", amount)).fixedSize()
                             Text(amount).fixedSize()
                             Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
                         }
                         .font(.footnote).monospacedDigit().foregroundStyle(Theme.secondary)
+                    } else {
+                        Text(title).font(.subheadline.weight(.semibold))
                     }
                 }
                 .accessibilityElement(children: .combine)

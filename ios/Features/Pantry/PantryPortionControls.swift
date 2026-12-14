@@ -244,10 +244,13 @@ private struct PantryDiscardHistory: View {
         JournalList {
             if authorized(), model.canEdit, let basis = model.snapshot?.state, loaded == basis {
                 if let lot = model.snapshot?.lots.first(where: { $0.foodID == foodID }) {
-                    HistoryPanel(lot.name, detail: pantryText("Recorded discards for this product") + " · " + rows.count.formatted(),
-                                 pose: .date, tint: DinnerTint.honey)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("pantry.discardCount")
+                    Section {
+                        HistoryPanel(lot.name,
+                                     detail: pantryFormat("Recorded discards · %@", rows.count.formatted()),
+                                     pose: .date, tint: DinnerTint.honey)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("pantry.discardCount")
+                    }
                 }
                 if rows.isEmpty { Text(pantryText("No discards recorded for this food.")) }
                 ForEach(rows) { row in

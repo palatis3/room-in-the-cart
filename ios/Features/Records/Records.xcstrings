@@ -7612,23 +7612,6 @@
         }
       }
     },
-    "Find a pack calculation by item name": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Find a pack calculation by item name"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Busca un cálculo por nombre del producto"
-          }
-        }
-      }
-    },
     "See which pack costs less and save the calculation": {
       "extractionState": "manual",
       "localizations": {
@@ -8764,6 +8747,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recuperar un archivo no da acceso a tu hogar."
+          }
+        }
+      }
+    },
+    "Find by item name or compare new packs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find by item name or compare new packs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca por nombre o compara otros paquetes"
           }
         }
       }
