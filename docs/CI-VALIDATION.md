@@ -468,26 +468,28 @@ and the final required result on the next candidate; local checks do not
 measure hosted savings. Before dispatching a diagnostic, check existing runs
 for the same source and selectors and use the smallest missing group.
 
-The reviewed Bitrise configuration now contains only `bitrise-runner-A1`
-(M4 Large, 5 cores/14 GB, six machines) and `bitrise-runner-A2`
-(M2 Pro Large, 6 cores/14 GB, six machines), both on `osx-tahoe-27`.
-The twelve repository-wide queues are `ritc-bitrise-a1-slot-0..5` and
-`ritc-bitrise-a2-slot-0..5`. These match the separate 30 M4 and 36 M2 Pro
-vCPU budgets. Five standard GitHub macOS jobs remain available for GitHub-only
-jobs and trusted-outage/untrusted fallback. Configured limits are not proof of
-live availability or seventeen simultaneous executions.
+As of December 14, 2026, the Room in the Cart repository uses a single
+Build Hub pool named A1. The maximum is six on-demand M6 Large machines
+(6 vCPU, 14 GB RAM each) on `osx-tahoe-27`. Each machine advertises all
+three existing labels, `bitrise-runner-A1`, `bitrise-runner-A2` and
+`bitrise-runner-a3`. The provider names and slot numbers in a workflow
+plan are scheduling labels. They share the same six-machine limit.
+Keep `RITC_BITRISE_A3_ENABLED=true` while the third label is attached.
+Build Hub handles GitHub Actions caching. The repository variable above
+separately controls Xcode compilation caching. The two native device checks
+use the project in `.bitrise-cli.yml` and a separate push-only webhook.
 
 The contributor and Dinner producers use A1 provider admission; the app/model
 and unsigned Release producers use A2 provider admission. Their concurrency
 keys contain the workflow, job, run and attempt, so another candidate's producer
 or consumer cannot block them behind an artificial slot 0/1 while a machine is
-free. The real provider pools still limit total execution to six machines each.
+free. Build Hub admits up to six simultaneous jobs across these labels.
 StoreKit retains A2 slot 2.
 Core and fixture consumers use their existing duration estimates to assign
 whole shards longest-first to the least-loaded of twelve lanes, preserving
-selector membership and matrix order. Ties alternate pools, starting with A2
+selector membership and matrix order. Ties alternate labels, starting with A2
 for core and A1 for fixtures. This spreads estimated long work without claiming
-a measured speed ratio between the different CPUs. Plans are generated per
+a measured speedup. Plans are generated per
 workflow; consumer queue names remain shared when separate matrices choose the
 same lane. Producers bypass those consumer queues, but remain in the same
 six-machine provider pool. GitHub fallback remains independent provider admission
@@ -499,7 +501,7 @@ observed idle A1/A2 machines while products from separate candidate runs waited
 behind shared slots 0/1; it makes no throughput claim until the next grouped run.
 It does not change selectors, test groups, cache gates or required checks.
 
-Both pools retain gated compilation caching on the four build producers.
+The pool retains gated compilation caching on the four build producers.
 The source migration does not enable provider settings or establish a cache
 hit: fresh pool execution and cold/warm invocation evidence must be verified
 separately. Existing source, build configuration, toolchain and product identity
@@ -590,7 +592,7 @@ job times for expired quote, filled financial fields and stale save were 5m34s,
 and 16m36s. These times cover each job individually. The full batch also
 depends on other suites. [GitHub fixture run](https://github.com/palatis3/room-in-the-cart/actions/runs/43191347210) · [M4 fixture run](https://github.com/palatis3/room-in-the-cart/actions/runs/43203604221)
 
-Current Bitrise consumer rows use `provider` (`bitrise-A1` or `bitrise-A2`)
+Current Bitrise consumer rows use `provider` (`bitrise-A1`, `bitrise-A2` or `bitrise-A3`)
 and `pool_slot` (0–5). `macos_slot` remains legacy GitHub matrix metadata;
 GitHub admission does not depend on it. Unknown providers fall back to GitHub. Canonical trusted events select
 the exact pool label and queue; external forks, other repositories and unsupported
@@ -648,8 +650,8 @@ fixed GitHub lane scheme, on November 11 the five admitted contributor rows incl
 slots3/4 and only two executing on slots0/3, while core UI09 occupied slot4.
 The next quote rows for available slots1/2 had not been admitted. Removing that
 redundant window let all rows reach their existing slot queues without changing
-the then-five-job cap, coverage or cancellation policy. The Bitrise addition
-above supplies six A1 and six A2 native slots.
+the then-five-job cap, coverage or cancellation policy. The original Bitrise arrangement
+provided six A1 and six A2 slots before the M6 migration.
 Confirm utilization on the next combined run; no speedup is claimed from local
 workflow validation alone. GitHub documents the separate
 [matrix limit](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations#defining-the-maximum-number-of-concurrent-jobs)
