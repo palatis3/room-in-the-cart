@@ -68,6 +68,33 @@ import XCTest
         assertLot(wheat, contains: "5 units")
     }
 
+    func testDiscardHistoryKeepsTheReasonAndShowsOneEventAfterRelaunch() {
+        openPantry(reset: true)
+        let id = addLot("Peaches", amount: "4")
+        tap(app.buttons[id])
+        tap(app.buttons["pantry.discarded"])
+        let reason = element("pantry.discardReason")
+        tap(reason)
+        reason.typeText("Bruised on the way home")
+        tap(app.buttons["Review discard"])
+        let confirm = app.buttons["pantry.confirm"]
+        tap(confirm)
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 8))
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "--reset-test-workspace" }
+        app.launch()
+        tap(app.tabBars.buttons["History"])
+        let link = app.buttons["records.foodDiscarded"]
+        XCTAssertTrue(link.waitForExistence(timeout: 12))
+        tap(link)
+        let events = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH %@", "pantry.discardEvent."))
+        XCTAssertTrue(events.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(events.count, 1)
+        XCTAssertTrue(events.firstMatch.label.contains("Bruised on the way home"))
+        capture("History — One discard with its original reason")
+    }
+
     func testHistoryFindsOneUnmeasuredUseAfterColdReturnEnglish() {
         verifyUnmeasuredUseFromHistory(spanish: false)
     }
