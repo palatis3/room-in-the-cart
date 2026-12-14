@@ -436,12 +436,21 @@ struct EnteredQuoteValueField: View {
     let identifier: String
     let focus: FocusState<String?>.Binding
     var body: some View {
-        WorkingField(title, onTitleTap: { focus.wrappedValue = identifier }) {
+        // Keep the currency and meaning of a filled quote readable independently of the input.
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture { focus.wrappedValue = identifier }
             TextField(title, text: $value, prompt: Text(verbatim: ""))
                 .textFieldStyle(WorkingInputStyle())
                 .focused(focus, equals: identifier)
                 .accessibilityIdentifier(identifier)
         }
+        .padding(.vertical, 3)
     }
 }
 
