@@ -826,17 +826,56 @@ struct PickupActivitySheet: UIViewControllerRepresentable {
     }
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
+/// Search only the dated report and its confirmations. A newer draft or the
+/// currently selected pickup must not supply a store or item for this report.
+private struct PickupOrderListing: Identifiable {
+    let id: UUID
+    let shopID: UUID
+    let reportedAt: Date
+    let context: CheckoutContext?
+    let item: String?
+    let amended: Bool
+
+    init?(_ journey: PickupJourney, matching term: String = "") {
+        guard let basket = journey.basket, let report = basket.placements.first else { return nil }
+        id = report.id
+        shopID = journey.id
+        reportedAt = report.reportedAt
+        context = journey.frozenQuotes[report.snapshotID]?.context
+        amended = !basket.amendments.isEmpty
+        let original = basket.reportedOrderLines ?? []
+        if term.isEmpty || context?.storeID.localizedStandardContains(term) == true ||
+            context?.branchID.localizedStandardContains(term) == true {
+            item = original.first?.name
+        } else if let line = original.first(where: { $0.name.localizedStandardContains(term) }) {
+            item = line.name
+        } else if let line = basket.amendments.reversed().lazy.flatMap(\.lines)
+            .first(where: { $0.name.localizedStandardContains(term) }) {
+            item = String(format: pTr("Later change · %@"), line.name)
+        } else { return nil }
+    }
+
+    func reported(time: Date.FormatStyle.TimeStyle) -> String {
+        String(format: pTr("Reported %@"), reportedAt.formatted(date: .abbreviated, time: time))
+    }
+}
+
 struct PickupPlacedOrdersLink: View {
     @ObservedObject var model: PickupModel
     @EnvironmentObject private var access: WorkspaceAccess
 
     var body: some View {
-        if access.unlocked, model.journeys.contains(where: { $0.basket?.phase == .reportedPlaced }) {
+        if access.unlocked, let latest = model.journeys.lazy.compactMap({ PickupOrderListing($0) })
+            .max(by: { $0.reportedAt < $1.reportedAt }) {
+            let title = latest.context?.storeID ?? latest.item ?? pTr("Pickup")
             NavigationLink {
                 PickupPlacedOrdersView(model: model)
             } label: {
-                WorkingRouteLabel(pTr("Placed orders"), detail: pTr("Original reports and later order changes"))
+                HistoryRouteLabel(pTr("Placed orders"), detail: title + " · " + latest.reported(time: .omitted),
+                                  symbol: "shippingbox", tint: DinnerTint.sage)
             }
+            .privacySensitive()
+            .accessibilityHint(pTr("Original reports and later order changes"))
             .accessibilityIdentifier("records.placedOrders")
         }
     }
@@ -845,48 +884,75 @@ struct PickupPlacedOrdersLink: View {
 private struct PickupPlacedOrdersView: View {
     @ObservedObject var model: PickupModel
     @EnvironmentObject private var access: WorkspaceAccess
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var query = ""
 
     var body: some View {
-        JournalList {
-            if access.unlocked {
-                let orders = model.journeys.compactMap { journey in
-                    journey.basket?.placements.first.map { (journey: journey, placement: $0) }
-                }.sorted { $0.placement.reportedAt > $1.placement.reportedAt }
-                if orders.isEmpty {
-                    PickupReportUnavailable()
-                } else {
-                    Text(pTr("Opening a report keeps your current pickup selected."))
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
-                }
-                ForEach(orders, id: \.placement.id) { record in
-                    let journey = record.journey
-                    let context = journey.frozenQuotes[record.placement.snapshotID]?.context
-                    NavigationLink {
-                        PickupPlacedOrderRecordView(model: model, shopID: journey.id, placementID: record.placement.id,
-                                                    workspaceID: model.sourceWorkspaceID)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(verbatim: context?.storeID ?? pTr("Pickup")).font(.headline).foregroundStyle(Theme.ink)
-                            if let context { Text(verbatim: context.branchID + " · " + context.slot) }
-                            if let line = journey.basket?.reportedOrderLines?.first {
-                                Text(verbatim: line.name)
-                            }
-                            Text(String(format: pTr("Reported %@"), record.placement.reportedAt.formatted(date: .abbreviated, time: .shortened)))
-                                .monospacedDigit()
-                            if journey.basket?.amendments.isEmpty == false {
-                                Text(pTr("Includes later changes")).foregroundStyle(Theme.action)
-                            }
+        Group {
+            if access.unlocked, model.journeys.contains(where: { $0.basket?.phase == .reportedPlaced }) {
+                let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                let orders = model.journeys.compactMap { PickupOrderListing($0, matching: term) }
+                    .sorted { $0.reportedAt > $1.reportedAt }
+                JournalList {
+                    if orders.isEmpty {
+                        HistoryPanel(pTr("No placed orders match this search."), detail: pTr("Try a store, branch or item name."))
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("records.orderSearchEmpty")
+                        Button { query = "" } label: {
+                            ShopActionLabel(pTr("Clear search"), systemImage: "xmark.circle")
                         }
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .accessibilityElement(children: .combine)
+                    } else {
+                        Section {
+                            ForEach(orders) { order in
+                                let featured = order.id == orders.first?.id
+                                NavigationLink {
+                                    PickupPlacedOrderRecordView(model: model, shopID: order.shopID, placementID: order.id,
+                                                                workspaceID: model.sourceWorkspaceID)
+                                } label: {
+                                    orderRow(order, featured: featured)
+                                }
+                                .listRowBackground(featured ? DinnerTint.sage : Theme.surface)
+                                .accessibilityIdentifier("records.placedOrder.\(order.id)")
+                            }
+                        } footer: {
+                            Text(pTr("Opening a report keeps your current pickup selected."))
+                        }
                     }
-                    .privacySensitive()
-                    .accessibilityIdentifier("records.placedOrder.\(record.placement.id)")
                 }
-            } else { PickupReportUnavailable() }
-        }.navigationTitle(pTr("Placed orders"))
+                .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                            prompt: Text(pTr("Store, branch or item")))
+                .privacySensitive()
+            } else {
+                JournalList { PickupReportUnavailable() }
+            }
+        }
+        .navigationTitle(pTr("Placed orders"))
+        .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
+        .onChange(of: access.unlocked) { _, _ in query = "" }
+        .onChange(of: model.sourceWorkspaceID) { _, _ in query = "" }
+    }
+
+    private func orderRow(_ order: PickupOrderListing, featured: Bool) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(verbatim: order.context?.storeID ?? pTr("Pickup"))
+                    .font(Theme.editorialFont(featured ? .title2 : .headline)).foregroundStyle(Theme.ink)
+                Text(order.reported(time: .shortened)).fontWeight(.medium).monospacedDigit()
+                if let context = order.context { Text(verbatim: context.branchID + " · " + context.slot) }
+                if let item = order.item { Text(verbatim: item).foregroundStyle(Theme.ink) }
+                if order.amended {
+                    Label(pTr("Includes later changes"), systemImage: "clock.arrow.circlepath")
+                        .fontWeight(.semibold).foregroundStyle(Theme.action)
+                }
+            }
+            .font(.subheadline).foregroundStyle(Theme.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            if featured, !typeSize.isAccessibilitySize { DinnerPear(.date, size: 64) }
+        }
+        .padding(.vertical, featured ? 6 : 2)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -905,12 +971,14 @@ private struct PickupPlacedOrderRecordView: View {
     }
 
     var body: some View {
-        WorkingForm {
-            if access.unlocked, let workspaceID, model.sourceWorkspaceID == workspaceID,
-               let journey = model.journeys.first(where: { $0.id == shopID }),
-               journey.basket?.placements.first?.id == placementID {
-                PickupPlacedOrderSections(journey: journey).privacySensitive()
-            } else { PickupReportUnavailable() }
+        ScrollViewReader { proxy in
+            WorkingForm {
+                if access.unlocked, let workspaceID, model.sourceWorkspaceID == workspaceID,
+                   let journey = model.journeys.first(where: { $0.id == shopID }),
+                   journey.basket?.placements.first?.id == placementID {
+                    PickupPlacedOrderSections(journey: journey, scroll: proxy).privacySensitive()
+                } else { PickupReportUnavailable() }
+            }
         }.navigationTitle(pTr("Placement report"))
     }
 }
@@ -921,49 +989,86 @@ private struct PickupReportUnavailable: View {
     var body: some View {
         Section {
             Text(pTr("This pickup report is unavailable. Go back to check your saved orders."))
-            Button(pTr("Back")) { dismiss() }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Button { dismiss() } label: {
+                ShopActionLabel(pTr("Back"), systemImage: "chevron.backward")
+            }
         }
     }
 }
 
 private struct PickupPlacedOrderSections: View {
     let journey: PickupJourney
+    var scroll: ScrollViewProxy? = nil
     @Environment(\.locale) private var locale
     @EnvironmentObject private var access: WorkspaceAccess
+    @AccessibilityFocusState private var changesFocused: Bool
 
     var body: some View {
         if let basket = journey.basket, let placement = basket.placements.first,
            let snapshot = basket.snapshots.first(where: { $0.id == placement.snapshotID }) {
             let quote = journey.frozenQuotes[snapshot.id]
-            Section(pTr(basket.amendments.isEmpty ? "Placement report" : "Original placed order")) {
+            Section {
                 Text(pTr("The shopper reported placing this order. Check the store receipt for payment and delivery details."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("pickup.reportSource")
-                LabeledContent(pTr("Reported by"), value: pickupReporterLabel(placement.reportedByLocalActorID, localActorID: access.localActorID)).accessibilityIdentifier("pickup.placementReporter")
-                LabeledContent(pTr("Reported at"), value: placement.reportedAt.formatted(date: .long, time: .shortened))
+                VStack(alignment: .leading, spacing: 8) {
+                    fact(pTr("Reported by"), pickupReporterLabel(placement.reportedByLocalActorID, localActorID: access.localActorID))
+                        .accessibilityIdentifier("pickup.placementReporter")
+                    fact(pTr("Reported at"), placement.reportedAt.formatted(date: .long, time: .shortened))
+                }
                 if let quote {
-                    LabeledContent(pTr("Store"), value: quote.context.storeID)
-                    LabeledContent(pTr("Branch"), value: quote.context.branchID)
-                    LabeledContent(pTr("Pickup or delivery slot"), value: quote.context.slot)
+                    VStack(alignment: .leading, spacing: 8) {
+                        fact(pTr("Store"), quote.context.storeID)
+                        fact(pTr("Branch"), quote.context.branchID)
+                        fact(pTr("Pickup or delivery slot"), quote.context.slot)
+                    }
                     if let result = try? CheckoutEngine.evaluate(quote, cap: nil) {
-                        LabeledContent(shopFormat("Estimate · %@", pickupScopeLabel(quote.scope)), value: pickupResultText(result))
+                        fact(shopFormat("Estimate · %@", pickupScopeLabel(quote.scope)), pickupResultText(result))
                             .font(.headline).monospacedDigit()
+                            .listRowBackground(DinnerTint.sage)
                             .accessibilityIdentifier("pickup.placementReviewedTotal")
                     }
                 } else {
                     Text(pTr("No checkout quote was saved with this report.")).foregroundStyle(Theme.secondary)
                 }
+                if let scroll, !basket.amendments.isEmpty {
+                    Button {
+                        scroll.scrollTo(basket.id, anchor: .top)
+                        changesFocused = true
+                    } label: {
+                        ShopActionLabel(pTr("See later changes"), systemImage: "arrow.down")
+                    }
+                    .accessibilityIdentifier("records.orderChanges")
+                }
+            } header: {
+                HistoryHeading(pTr(basket.amendments.isEmpty ? "Placement report" : "Original placed order"), symbol: "shippingbox")
             }
-            Section(pTr("Dated snapshot")) {
+            Section {
                 Text(verbatim: HandoffCopy.retailer(snapshot, language: locale.language.languageCode?.identifier == "es" ? "es-US" : "en-US").fullText)
                     .accessibilityIdentifier("pickup.placedSnapshot").textSelection(.enabled)
+                    .lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .shopPaper().privacySensitive()
+                    .listRowInsets(EdgeInsets())
+            } header: {
+                HistoryHeading(pTr("Dated snapshot"), symbol: "doc.text")
             }
             PickupHandoffHistory(actions: basket.handoffActions.filter { $0.snapshotID == snapshot.id })
-            PickupAmendmentHistory(basket: basket)
+            PickupAmendmentHistory(basket: basket, changesFocused: $changesFocused)
         } else { PickupReportUnavailable() }
+    }
+
+    private func fact(_ title: String, _ value: String) -> some View {
+        ShopValuePair {
+            Text(verbatim: title).font(.subheadline).foregroundStyle(Theme.secondary)
+            Text(verbatim: value).fontWeight(.medium)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -971,8 +1076,18 @@ private struct PickupHandoffHistory: View {
     let actions: [HandoffAction]
     var body: some View {
         if !actions.isEmpty {
-            Section(pTr("Handoff history")) {
-                ForEach(actions) { event in Text("\(pTr(event.kind.rawValue)) · \(event.occurredAt.formatted())") }
+            Section {
+                ForEach(actions) { event in
+                    ShopValuePair {
+                        Text(pTr(event.kind.rawValue)).fontWeight(.medium)
+                        Text(event.occurredAt.formatted()).monospacedDigit()
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+                }
+            } header: {
+                HistoryHeading(pTr("Handoff history"), symbol: "clock.arrow.circlepath")
             }
         }
     }

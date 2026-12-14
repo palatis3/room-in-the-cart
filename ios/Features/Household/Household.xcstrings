@@ -1,6 +1,57 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Includes closed pickups": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes closed pickups"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incluye compras cerradas"
+          }
+        }
+      }
+    },
+    "Try active shops to find other pickups you can open.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try active shops to find other pickups you can open."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulta las compras activas para ver otras compras que puedes abrir."
+          }
+        }
+      }
+    },
+    "Switch to your assigned shops to see closed pickups.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to your assigned shops to see closed pickups."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambia a tus compras asignadas para ver las compras cerradas."
+          }
+        }
+      }
+    },
     "Confirm your lists and plans will stay private to enable Join.": {
       "localizations": {
         "en": {

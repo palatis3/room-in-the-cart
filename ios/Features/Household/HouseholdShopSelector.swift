@@ -36,48 +36,50 @@ struct HouseholdShopSelector: View {
         WorkingForm {
             if household.canChooseSharedShop, let scope = household.projection {
                 Section {
-                    HouseholdScopeHeading(scope: scope)
-                    Text(ht("Choosing a pickup changes the selected shop throughout the app. Go back to keep your current selection."))
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("household.shopChoiceScope")
-                }
-                Picker(ht("Show shops"), selection: $owned) {
-                    Text(ht("Active shops")).tag(false)
-                    Text(ht("Shops assigned to me")).tag(true)
-                }
-                ForEach(loadedQuery == query ? shops : []) { shop in
-                    let selected = scope.shopId.flatMap(UUID.init(uuidString:)) == shop.id
-                    Button {
-                        Task {
-                            guard loadedQuery == query else { return }
-                            await choose(shop.id)
-                        }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Label(phaseName(shop.phase), systemImage: shopPhaseSymbol(shop.phase))
-                                .font(.headline).foregroundStyle(Theme.ink)
-                            if let date = serviceDate(shop.createdAt) {
-                                Text(String(format: ht("Created %@"), date.formatted(date: .abbreviated, time: .shortened)))
-                            }
-                            Text(shop.role == "shopper" ? ht("Assigned shopper") : ht("Contributor"))
-                            Text(verbatim: reference(for: shop.id)).font(.caption.monospaced())
-                            if selected { BrandScopeLabel(ht("Selected pickup"), systemImage: "checkmark", showsSelection: true) }
-                        }
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
-                        .accessibilityElement(children: .combine)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HouseholdScopeHeading(scope: scope).privacySensitive()
+                        Text(ht("Choosing a pickup changes the selected shop throughout the app. Go back to keep your current selection."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("household.shopChoiceScope")
                     }
-                    .privacySensitive()
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                    .accessibilityIdentifier("household.shopChoice." + shop.id.uuidString.lowercased())
+                    .dinnerPaper(DinnerTint.sage)
+                    .listRowInsets(EdgeInsets())
                 }
-                if failed { Button(ht("Retry loading shops")) { Task { await load(more: false) } } }
-                else if !busy && shops.isEmpty { Text(ht("No shops in this view.")) }
-                if cursor != nil { Button(ht("Load more shops")) { Task { await load(more: true) } } }
-                if busy { ProgressView() }
+                Section {
+                    Picker(ht("Show shops"), selection: $owned) {
+                        Text(ht("Active shops")).tag(false)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(ht("Shops assigned to me"))
+                            Text(ht("Includes closed pickups")).font(.subheadline).foregroundStyle(Theme.secondary)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .tag(true)
+                    }
+                    .labelsHidden().pickerStyle(.inline)
+                } header: {
+                    HistoryHeading(ht("Show shops"), symbol: "line.3.horizontal.decrease.circle")
+                }
+                Section {
+                    ForEach(loadedQuery == query ? shops : []) { shop in
+                        shopChoice(shop, selected: scope.shopId.flatMap(UUID.init(uuidString:)) == shop.id)
+                    }
+                    if failed {
+                        Button { Task { await load(more: false) } } label: {
+                            ShopActionLabel(ht("Retry loading shops"), systemImage: "arrow.clockwise")
+                        }
+                    } else if !busy, loadedQuery == query, shops.isEmpty, cursor == nil {
+                        HistoryPanel(ht("No shops in this view."),
+                                     detail: ht(owned ? "Try active shops to find other pickups you can open."
+                                                      : "Switch to your assigned shops to see closed pickups."))
+                    }
+                    if loadedQuery == query, cursor != nil {
+                        Button { Task { await load(more: true) } } label: {
+                            ShopActionLabel(ht("Load more shops"), systemImage: "arrow.down")
+                        }
+                    }
+                    if busy { ProgressView(ht("Checking service…")) }
+                }
                 Section {
                     Button { Task { await choose(nil) } } label: {
                         ShopActionLabel(ht("Use household overview"), systemImage: "house")
@@ -110,6 +112,38 @@ struct HouseholdShopSelector: View {
         .task(id: query) { await load(more: false) }
         .onDisappear { loadID = UUID() }
     }
+    private func shopChoice(_ shop: HouseholdShopChoice, selected: Bool) -> some View {
+        Button {
+            Task {
+                guard loadedQuery == query else { return }
+                await choose(shop.id)
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                Label(phaseName(shop.phase), systemImage: shopPhaseSymbol(shop.phase))
+                    .font(Theme.editorialFont(.headline)).foregroundStyle(Theme.ink)
+                if let date = serviceDate(shop.createdAt) {
+                    Text(String(format: ht("Created %@"), date.formatted(date: .abbreviated, time: .shortened)))
+                        .monospacedDigit()
+                }
+                ShopValuePair {
+                    Text(shop.role == "shopper" ? ht("Assigned shopper") : ht("Contributor"))
+                    Text(verbatim: reference(for: shop.id)).font(.caption.monospaced())
+                }
+                if selected { BrandScopeLabel(ht("Selected pickup"), systemImage: "checkmark", showsSelection: true) }
+            }
+            .font(.subheadline).foregroundStyle(Theme.secondary)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+        }
+        .privacySensitive()
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("household.shopChoice." + shop.id.uuidString.lowercased())
+    }
+
     @MainActor private func choose(_ id: UUID?) async {
         if await household.selectShop(id) { dismiss() }
         else { selectionFailed = household.projection != nil && !household.locked }
