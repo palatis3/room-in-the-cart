@@ -3,14 +3,23 @@ import SwiftUI
 struct RecordsPantryErasureSection: View {
     @ObservedObject var model: RecordsPantryErasureModel
     var didDismiss: @MainActor () async -> Void = {}
+    var introFocus: AccessibilityFocusState<RecordsToolsView.Tool?>.Binding? = nil
     @State private var presenting = false
 
     var body: some View {
-        Section(recordsText("Pantry on this iPhone")) {
-            Text(recordsText("Choose individual records or the entire pantry on this iPhone. Review what will be removed before you confirm."))
-                .font(.footnote).foregroundStyle(Theme.secondary)
+        Section {
+            let introduction = Text(recordsText("Choose individual records or the entire pantry on this iPhone. Review what will be removed before you confirm."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+                .accessibilityIdentifier("records.pantryCleanupIntroduction")
+            if let introFocus {
+                introduction.id(RecordsToolsView.Tool.pantryCleanup).accessibilityFocused(introFocus, equals: .pantryCleanup)
+            } else {
+                introduction
+            }
             Button(recordsText("Delete pantry data"), role: .destructive) { presenting = true }
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        } header: {
+            HistoryHeading(recordsText("Pantry on this iPhone"), symbol: "trash")
         }
         .sheet(isPresented: $presenting, onDismiss: { Task { await didDismiss() } }) {
             NavigationStack {
@@ -29,38 +38,62 @@ struct RecordsPantryErasureSection: View {
 private struct PantryErasureReviewView: View {
     @ObservedObject var model: RecordsPantryErasureModel
     @AccessibilityFocusState private var resultFocused: Bool
+    @AccessibilityFocusState private var reviewFocused: Bool
 
     var body: some View {
-        WorkingForm {
-            if let review = model.review {
-                PantryErasureImpactView(model: model, review: review).id(review.id)
-            } else if model.listed {
-                Section(recordsText("Choose what to delete")) {
-                    ForEach(model.choices) { choice in
-                        Button {
-                            Task { await model.prepare(choice) }
-                        } label: {
-                            VStack(alignment: .leading) {
-                                Text(choiceTitle(choice))
-                                if let detail = choiceDetail(choice) { Text(detail).font(.caption) }
-                            }
-                            .frame(minHeight: 44, alignment: .leading)
+        ScrollViewReader { reader in
+            WorkingForm {
+                if let notice = model.notice {
+                    Section {
+                        Text(message(notice))
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(notice == .deleted || notice == .noPendingCleanup ? Theme.ink : Theme.warning)
+                            .accessibilityFocused($resultFocused)
+                            .accessibilityIdentifier("records.pantryCleanupResult")
+                            .id("records.pantryCleanupResult")
+                        if notice == .cleanupPending {
+                            Button(recordsText("Retry confirmed cleanup")) { Task { await model.recoverCleanup() } }
+                                .frame(minHeight: 44)
                         }
                     }
-                    if model.choices.isEmpty { Text(recordsText("There are no pantry records to delete.")) }
                 }
-            }
-            if let notice = model.notice {
-                Section {
-                    Text(message(notice)).accessibilityFocused($resultFocused)
-                    if notice == .cleanupPending {
-                        Button(recordsText("Retry confirmed cleanup")) { Task { await model.recoverCleanup() } }
+                if let review = model.review {
+                    if let choice = model.choices.first(where: { $0.selection == review.selection }) {
+                        Section {
+                            choiceLabel(choice)
+                                .accessibilityElement(children: .combine)
+                                .accessibilityFocused($reviewFocused)
+                                .accessibilityIdentifier("records.pantryCleanupSelection")
+                                .id("records.pantryCleanupSelection")
+                        } header: {
+                            HistoryHeading(recordsText("Review pantry deletion"), symbol: "trash")
+                        }
                     }
+                    PantryErasureImpactView(model: model, review: review).id(review.id)
+                } else if model.listed {
+                    choices
+                }
+                if model.busy { ProgressView(recordsText("Working…")) }
+                if model.review == nil, model.notice != .cleanupPending, !model.busy {
+                    Button(recordsText("Refresh pantry deletion choices")) { Task { await model.load() } }
+                        .frame(minHeight: 44)
                 }
             }
-            if model.busy { ProgressView(recordsText("Working…")) }
-            if model.review == nil, model.notice != .cleanupPending, !model.busy {
-                Button(recordsText("Refresh pantry deletion choices")) { Task { await model.load() } }
+            .task(id: model.review?.id) {
+                guard let id = model.review?.id else { return }
+                await Task.yield()
+                guard !Task.isCancelled, model.review?.id == id else { return }
+                reader.scrollTo("records.pantryCleanupSelection", anchor: .top)
+                await Task.yield()
+                if !Task.isCancelled, model.review?.id == id { reviewFocused = true }
+            }
+            .task(id: model.notice) {
+                guard let notice = model.notice else { return }
+                await Task.yield()
+                guard !Task.isCancelled, model.notice == notice else { return }
+                reader.scrollTo("records.pantryCleanupResult", anchor: .top)
+                await Task.yield()
+                if !Task.isCancelled, model.notice == notice { resultFocused = true }
             }
         }
         .disabled(model.busy)
@@ -68,7 +101,43 @@ private struct PantryErasureReviewView: View {
         .navigationTitle(recordsText("Delete pantry data"))
         .task { await model.load() }
         .onDisappear { model.invalidate() }
-        .onChange(of: model.notice) { _, value in resultFocused = value != nil }
+    }
+
+    @ViewBuilder private var choices: some View {
+        let records = model.choices.filter { $0.selection != .wholeOrigin }
+        if !records.isEmpty || model.choices.isEmpty {
+            Section {
+                ForEach(records) { choice in
+                    Button { Task { await model.prepare(choice) } } label: { choiceLabel(choice) }
+                }
+                if model.choices.isEmpty { Text(recordsText("There are no pantry records to delete.")) }
+            } header: {
+                HistoryHeading(recordsText("Choose what to delete"), symbol: "list.bullet")
+            }
+        }
+        if let whole = model.choices.first(where: { $0.selection == .wholeOrigin }) {
+            Section {
+                Button { Task { await model.prepare(whole) } } label: {
+                    choiceLabel(whole)
+                }
+                .accessibilityIdentifier("records.pantryCleanupWhole")
+            } header: {
+                HistoryHeading(recordsText("Review all pantry data"), symbol: "exclamationmark.triangle")
+            }
+        }
+    }
+
+    private func choiceLabel(_ choice: RecordsPantryErasureModel.Choice) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(choiceTitle(choice)).font(.headline)
+            if let detail = choiceDetail(choice) {
+                Text(detail).font(.caption).foregroundStyle(Theme.secondary)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     private func choiceTitle(_ choice: RecordsPantryErasureModel.Choice) -> String {
@@ -104,7 +173,7 @@ private struct PantryErasureImpactView: View {
     @State private var acknowledged = false
 
     var body: some View {
-        Section(recordsText("Review pantry deletion")) {
+        Section {
             switch review.selection {
             case .lot:
                 if review.foodNames.count > 1 {
@@ -144,7 +213,7 @@ private struct PantryErasureImpactView: View {
             }
         }
         if !review.canCommit || !review.blockers.isEmpty || !review.collateralPickups.isEmpty {
-            Section(recordsText("Deletion is blocked")) {
+            Section {
                 if review.blockers.contains(.collateralPickups) || !review.collateralPickups.isEmpty {
                     Text(recordsText("Other pickups contain related records. Your selection does not include those pickups."))
                 }
@@ -160,19 +229,24 @@ private struct PantryErasureImpactView: View {
                 if review.blockers.contains(.recoveredRecords) {
                     Text(recordsText("Related recovered records must be reviewed separately."))
                 }
+            } header: {
+                HistoryHeading(recordsText("Deletion is blocked"), symbol: "exclamationmark.triangle")
             }
         } else {
             Section {
                 Toggle(recordsText("I reviewed the records and permanent changes listed above."), isOn: $acknowledged)
+                    .frame(minHeight: 44)
                 Button(recordsText("Permanently delete reviewed pantry data"), role: .destructive) {
                     Task { await model.commit(reviewID: review.id) }
                 }
                 .disabled(!acknowledged || model.busy)
+                .frame(minHeight: 44)
             } footer: {
                 Text(recordsText("Files you previously exported stay wherever you saved them."))
             }
         }
         Button(recordsText("Cancel deletion review"), role: .cancel) { model.cancelReview() }
+            .frame(minHeight: 44)
     }
 
     @ViewBuilder private func pickupRows(_ title: String, _ pickups: [RecordsPantryErasureModel.Pickup]) -> some View {
