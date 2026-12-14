@@ -24,8 +24,9 @@ struct RecordsRecoveryLink: View {
                 }), dinnerModel: dinnerModel)
         } label: {
             if showsFileSummary {
-                WorkingRouteLabel(recordsText("Export or recover records"),
-                                  detail: recordsText("Save a copy, restore a file or manage local data"))
+                HistoryRouteLabel(recordsText("Export or recover records"),
+                                  detail: recordsText("Save a copy, restore a file or manage local data"),
+                                  symbol: "folder.badge.gearshape")
             } else if dinnerModel == nil {
                 Label(recordsText("Export or recover records"), systemImage: "archivebox")
             } else {

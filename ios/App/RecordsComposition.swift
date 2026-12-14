@@ -360,8 +360,12 @@ private struct RecordsRecoveredDinnersView: View {
         Group {
             if ledger.shop == nil {
                 JournalList {
-                    Text(recordsText("Start a shopping list in this separate recovered workspace to review and choose from its dinner library."))
-                    NavigationLink(recordsText("Open recovered shopping list")) { LedgerHomeView(model: ledger) }
+                    HistoryPanel(recordsText("Recovered workspace"),
+                                 detail: recordsText("Start a shopping list in this separate recovered workspace to review and choose from its dinner library."),
+                                 pose: .book, tint: DinnerTint.sage)
+                    NavigationLink { LedgerHomeView(model: ledger) } label: {
+                        HistoryRouteLabel(recordsText("Open recovered shopping list"), symbol: "cart", tint: DinnerTint.sage)
+                    }
                 }
             } else {
                 DinnerPlanningHome(ledger: ledger, access: { shopID in
@@ -1170,9 +1174,15 @@ private struct RecordsLedgerDeletionView: View {
     var body: some View {
         WorkingForm {
             Section {
-                Text(recordsText("Delete the entire local ledger")).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                Label(recordsText("Delete the entire local ledger"), systemImage: "exclamationmark.triangle")
+                    .marketJournalTitle(.title2)
+                    .foregroundStyle(Theme.error)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
                 Text(recordsText("This permanently deletes every shopping list, dinner plan, reusable dinner and saved revision in this ledger."))
                 Text(String(format: recordsText("%lld shopping lists · %lld reusable dinners"), Int64(effectiveReview.shopCount), Int64(effectiveReview.reusableDinnerCount)))
+                    .font(.headline).monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
                 if let tokens = effectiveReview.draftTokens {
                     Text(String(format: recordsText("Shopping drafts to delete: %lld"), Int64(tokens.count)))
                     if !tokens.isEmpty {

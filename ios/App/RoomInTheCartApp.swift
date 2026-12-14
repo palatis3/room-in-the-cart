@@ -1006,11 +1006,12 @@ struct SavedRow: View {
     }
 }
 
-/// Only names in the current local comparison listing are searchable here.
+/// Search stays local to the comparison library. Item names are never sent to a search service.
 struct SavedComparisonsFinder: View {
     @ObservedObject var model: AppModel
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var query = ""
+    @State private var oldestFirst = false
 
     var body: some View {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1018,18 +1019,35 @@ struct SavedComparisonsFinder: View {
             let name = record.title.isEmpty ? tr("One item") : record.title
             return term.isEmpty || name.localizedStandardContains(term)
         }
-        JournalList {
-            Section {
-                if matches.isEmpty {
-                    Text(recordsText(term.isEmpty ? "No saved comparisons yet." : "No saved comparisons match this name."))
-                        .foregroundStyle(Theme.secondary)
-                        .accessibilityIdentifier("records.comparisonSearchEmpty")
+        JournalList(sectionSpacing: 14) {
+            if matches.isEmpty {
+                Section {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 10) {
+                            Text(recordsText(term.isEmpty ? "No saved comparisons yet." : "No saved comparisons match this name."))
+                                .marketJournalTitle(.title3)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("records.comparisonSearchEmpty")
+                            Spacer(minLength: 0)
+                            if !typeSize.isAccessibilitySize { DinnerPear(.search, size: 74) }
+                        }
+                        if !term.isEmpty {
+                            Button { query = "" } label: {
+                                JournalActionLabel(recordsText("Show all comparisons"), systemImage: "arrow.uturn.backward")
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityIdentifier("records.clearComparisonSearch")
+                        }
+                    }.padding(.vertical, 8)
                 }
-                ForEach(matches) { record in
-                    SavedRow(record: record, showsDeviceLabel: false)
+            } else {
+                Section {
+                    ForEach(oldestFirst ? Array(matches.reversed()) : matches) { record in
+                        SavedRow(record: record, showsDeviceLabel: false, showsPack: true)
+                    }
+                } header: {
+                    HistoryHeading(recordsText("Comparisons on this iPhone"), symbol: "scalemass")
                 }
-            } header: {
-                Text(recordsText("Comparisons on this iPhone")).marketJournalTitle(.title3)
             }
             if !model.unavailableRecords.isEmpty {
                 Text(recordsText("Some comparisons could not be read. You can review them in History."))
@@ -1041,6 +1059,66 @@ struct SavedComparisonsFinder: View {
         .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                     prompt: Text(tr("Item name")))
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink { NewComparisonDestination() } label: {
+                    Label(tr("Compare pack prices"), systemImage: "plus")
+                }
+                .accessibilityIdentifier("records.newComparison")
+            }
+            if model.records.count > 1 {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Picker(recordsText("Sort comparisons"), selection: $oldestFirst) {
+                            Text(recordsText("Newest first")).tag(false)
+                            Text(recordsText("Oldest first")).tag(true)
+                        }
+                    } label: {
+                        Label(recordsText("Sort comparisons"), systemImage: oldestFirst ? "arrow.up" : "arrow.down")
+                    }
+                    .accessibilityValue(recordsText(oldestFirst ? "Oldest first" : "Newest first"))
+                    .accessibilityIdentifier("records.sortComparisons")
+                }
+            }
+        }
+    }
+}
+
+private struct RecentHistoryComparison: View {
+    let record: SavedComparison
+    let isLatest: Bool
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var packSummary: (id: UUID, revision: Int64, text: String)?
+
+    var body: some View {
+        RestorableSavedComparisonLink(record: record) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(recordsText(isLatest ? "Latest saved comparison" : "Saved comparison"))
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                    Text(verbatim: record.title.isEmpty ? tr("One item") : record.title)
+                        .marketJournalTitle(.title2)
+                    if let packSummary, packSummary.id == record.id, packSummary.revision == record.revision {
+                        Text(verbatim: packSummary.text).font(.headline).monospacedDigit()
+                    }
+                    Text(record.savedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !type.isAccessibilitySize { DinnerPear(.math, size: 72) }
+            }
+            .padding(.vertical, 9)
+            .multilineTextAlignment(.leading)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+        }
+        .accessibilityIdentifier("savedComparison")
+        .privacySensitive()
+        .listRowBackground(DinnerTint.honey)
+        .task(id: record.revision) {
+            packSummary = AppModel.savedPackSummary(record).map { (record.id, record.revision, $0) }
+        }
     }
 }
 
@@ -1062,14 +1140,9 @@ struct RecordsView: View {
     }
 
     var body: some View {
-        JournalList {
+        JournalList(sectionSpacing: 14) {
             purchases
-            if pickup.pantryRouteAvailable || !ledger.workspace.shops.isEmpty {
-                Section {
-                    CheckedGroceriesHistoryLink(model: ledger)
-                    PantryFoodUseHistoryLink(pickup: pickup)
-                } header: { heading(recordsText("Groceries and food")) }
-            }
+            GroceriesAndFoodHistorySection(model: ledger, pickup: pickup)
             if !pickup.journeys.isEmpty || hasLocalPlacement {
                 pickupRecords
             }
@@ -1078,74 +1151,77 @@ struct RecordsView: View {
             }
             Section {
                 RecordsRecoveryLink(showsFileSummary: true)
-            } header: { heading(recordsText("Files and recovery")) }
+            } header: { HistoryHeading(recordsText("Files and recovery"), symbol: "archivebox") }
             footer: {
                 Text(recordsText("Sending a file doesn’t give someone access to your household."))
                     .fixedSize(horizontal: false, vertical: true)
             }
             Section {
                 Button { navigation.select(.shop) } label: {
-                    WorkingRouteLabel(tr("Shop"), detail: recordsText("Groceries you still need"), systemImage: "cart")
+                    HistoryRouteLabel(tr("Shop"), detail: recordsText("Groceries you still need"), symbol: "cart", tint: DinnerTint.sage)
                 }.accessibilityIdentifier("records.goToShop")
                 Button { navigation.select(.dinners) } label: {
-                    WorkingRouteLabel(tr("Dinners"), detail: recordsText("Your meal plan and saved recipes"), systemImage: "fork.knife")
+                    HistoryRouteLabel(tr("Dinners"), detail: recordsText("Your meal plan and saved recipes"), symbol: "fork.knife", tint: DinnerTint.honey)
                 }.accessibilityIdentifier("records.goToDinners")
-            } header: { heading(recordsText("Current lists and plans")) }
+            } header: { HistoryHeading(recordsText("Current lists and plans"), symbol: "arrow.up.right") }
         }
         .navigationTitle(tr("History"))
         .settingsButton()
         .task { await model.refresh() }
     }
 
-    private func heading(_ text: String) -> some View {
-        Text(verbatim: text)
-            .marketJournalTitle(.title3)
-            .fixedSize(horizontal: false, vertical: true)
+    private var recentComparison: SavedComparison? {
+        guard model.ready, model.error == nil, model.hasLoadedRecords else { return nil }
+        return model.records.first
     }
 
     @ViewBuilder private var purchases: some View {
-        Section {
-            if pickup.pantryRouteAvailable {
+        if let recent = recentComparison {
+            Section {
+                RecentHistoryComparison(record: recent, isLatest: model.unavailableRecords.isEmpty)
+                    .id(recent.id)
+            } header: {
+                BrandScopeLabel(recordsText("On this iPhone"), systemImage: "lock").textCase(nil)
+            }
+        } else if pickup.pantryRouteAvailable {
+            Section {
                 NavigationLink {
                     PantrySetupView(pickup: pickup, ledger: ledger, destination: .receipts)
                 } label: {
-                    WorkingRouteLabel(recordsText("Receipts and drafts"),
-                                      detail: recordsText("Continue a draft or find a reviewed receipt"))
-                }.accessibilityIdentifier("records.privateReceipts")
+                    HistoryReceiptLabel()
+                }
+                .buttonStyle(HistoryReceiptStyle())
+                .listRowBackground(HistoryReceiptPaper())
+                .listRowInsets(EdgeInsets())
+                .accessibilityIdentifier("records.privateReceipts")
+            }
+        }
+        Section {
+            if pickup.pantryRouteAvailable {
+                if recentComparison != nil {
+                    NavigationLink {
+                        PantrySetupView(pickup: pickup, ledger: ledger, destination: .receipts)
+                    } label: {
+                        HistoryRouteLabel(recordsText("Receipts and drafts"),
+                                          detail: recordsText("Add a receipt, finish a draft or review a purchase."),
+                                          symbol: "receipt")
+                    }.accessibilityIdentifier("records.privateReceipts")
+                }
                 NavigationLink {
                     PantrySetupView(pickup: pickup, ledger: ledger, destination: .prices)
                 } label: {
-                    WorkingRouteLabel(recordsText("Item prices"),
-                                      detail: recordsText("Paid prices, shelf prices and quotes"))
+                    HistoryRouteLabel(recordsText("Item prices"),
+                                      detail: recordsText("Paid prices, shelf prices and quotes"),
+                                      symbol: "tag", tint: DinnerTint.sage)
                 }.accessibilityIdentifier("records.privatePrices")
             }
             comparisonRoute
         } header: {
-            VStack(alignment: .leading, spacing: 16) {
-                BrandScopeLabel(recordsText("On this iPhone"), systemImage: "lock")
-                    .textCase(nil)
-                heading(recordsText("Receipts and prices"))
-            }
-        }
-        if model.ready, model.error == nil, model.hasLoadedRecords, let recent = model.records.first {
-            Section {
-                RestorableSavedComparisonLink(record: recent) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(recordsText(model.unavailableRecords.isEmpty ? "Latest saved comparison" : "Saved comparison"))
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
-                        Text(recent.title.isEmpty ? tr("One item") : recent.title)
-                            .marketJournalTitle(.title2)
-                        Text(recent.savedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
-                            .font(.subheadline).foregroundStyle(Theme.secondary)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .accessibilityElement(children: .combine)
-                }
-                .accessibilityIdentifier("savedComparison")
-                .privacySensitive()
-                .listRowBackground(Theme.selection)
+            if recentComparison == nil && !pickup.pantryRouteAvailable {
+                BrandScopeLabel(recordsText("On this iPhone"), systemImage: "lock").textCase(nil)
+            } else if pickup.pantryRouteAvailable {
+                HistoryHeading(recordsText(recentComparison == nil ? "Prices and comparisons" : "Receipts and prices"),
+                               symbol: "chart.line.uptrend.xyaxis")
             }
         }
         if !model.unavailableRecords.isEmpty {
@@ -1179,16 +1255,20 @@ struct RecordsView: View {
             if !model.records.isEmpty {
                 NavigationLink(value: RestorableDestination.savedComparisons(
                     actorID: access.localActorID, workspaceID: workspace)) {
-                    WorkingRouteLabel(recordsText("Saved comparisons"),
-                                      detail: recordsText("Find a pack calculation by item name"))
+                    HistoryRouteLabel(recordsText("Saved comparisons"),
+                                      detail: recordsText("Find a pack calculation by item name"),
+                                      symbol: "scalemass", tint: DinnerTint.honey)
                 }.accessibilityIdentifier("records.findComparison")
             } else if model.unavailableRecords.isEmpty {
                 NavigationLink {
                     NewComparisonDestination()
                 } label: {
-                    WorkingRouteLabel(tr("Compare pack prices"),
-                                      detail: recordsText("See which pack costs less and save the calculation"))
-                }.accessibilityIdentifier("records.startComparison")
+                    HistoryRouteLabel(tr("Compare pack prices"),
+                                      detail: recordsText("See which pack costs less and save the calculation"),
+                                      symbol: "scalemass", tint: DinnerTint.honey)
+                }
+                .accessibilityLabel(tr("Compare pack prices") + ", " + recordsText("See which pack costs less and save the calculation"))
+                .accessibilityIdentifier("records.startComparison")
             }
         }
     }
@@ -1203,19 +1283,21 @@ struct RecordsView: View {
                 NavigationLink {
                     PlacementRecordsEntryView(household: household)
                 } label: {
-                    WorkingRouteLabel(PlacementCopy.text("Open my saved placement records"),
-                                      detail: recordsText("Unlock reports kept on this iPhone"))
+                    HistoryRouteLabel(PlacementCopy.text("Open my saved placement records"),
+                                      detail: recordsText("Unlock reports kept on this iPhone"),
+                                      symbol: "lock.doc")
                 }.accessibilityIdentifier("records.sharedPlacementReports")
             }
             if !pickup.journeys.isEmpty {
                 NavigationLink {
                     PickupHomeView(model: pickup).environment(\.pickupLedger, ledger)
                 } label: {
-                    WorkingRouteLabel(tr("Pickup, repairs and handoffs"),
-                                      detail: recordsText("Continue a pickup or resolve an unfinished step"))
+                    HistoryRouteLabel(tr("Pickup, repairs and handoffs"),
+                                      detail: recordsText("Continue a pickup or resolve an unfinished step"),
+                                      symbol: "bag", tint: DinnerTint.sage)
                 }
             }
-        } header: { heading(pTr("Pickup")) }
+        } header: { HistoryHeading(pTr("Pickup"), symbol: "bag") }
     }
 
     @ViewBuilder private func sharedRecords(hasShop: Bool) -> some View {
@@ -1224,8 +1306,9 @@ struct RecordsView: View {
                 NavigationLink {
                     HouseholdShopSelector(household: household, includingClosed: true)
                 } label: {
-                    WorkingRouteLabel(ht("Find a past shared pickup"),
-                                      detail: recordsText("Choosing a pickup changes the shared shop across the app"))
+                    HistoryRouteLabel(ht("Find a past shared pickup"),
+                                      detail: recordsText("Choosing a pickup changes the shared shop across the app"),
+                                      symbol: "magnifyingglass")
                 }.accessibilityIdentifier("records.chooseSharedPickup")
             } else {
                 Text(ht("Your current access doesn’t allow you to change the shared pickup."))
@@ -1237,33 +1320,37 @@ struct RecordsView: View {
                 NavigationLink {
                     HouseholdShopView(model: household)
                 } label: {
-                    WorkingRouteLabel(ht("Open selected shared pickup"),
-                                      detail: recordsText("See the shared pickup you selected"))
+                    HistoryRouteLabel(ht("Open selected shared pickup"),
+                                      detail: recordsText("See the shared pickup you selected"),
+                                      symbol: "basket", tint: DinnerTint.sage)
                 }.accessibilityIdentifier("records.sharedPickup")
             }
             NavigationLink {
                 PlacementRecordsEntryView(household: household)
             } label: {
-                WorkingRouteLabel(PlacementCopy.text("Store order outcomes"),
-                                  detail: recordsText("What a shopper reported to the household"))
+                HistoryRouteLabel(PlacementCopy.text("Store order outcomes"),
+                                  detail: recordsText("What a shopper reported to the household"),
+                                  symbol: "doc.text", tint: DinnerTint.honey)
             }.accessibilityIdentifier("records.sharedPlacementReports")
             NavigationLink {
                 HistoryRecordsEntryView(household: household)
             } label: {
-                WorkingRouteLabel(HistoryCopy.text("Prices and period budgets"),
-                                  detail: recordsText("Prices and budgets for shared shops"))
+                HistoryRouteLabel(HistoryCopy.text("Prices and period budgets"),
+                                  detail: recordsText("Prices and budgets for shared shops"),
+                                  symbol: "chart.bar", tint: DinnerTint.sage)
             }.accessibilityIdentifier("records.priceBudgetHistory")
             if household.decisionAccess != nil {
                 NavigationLink {
                     FamilyDecisionsEntry()
                 } label: {
-                    WorkingRouteLabel(HistoryCopy.text("Family decision history"),
-                                      detail: recordsText("Agreements and outcomes recorded for shared shops"))
+                    HistoryRouteLabel(HistoryCopy.text("Family decision history"),
+                                      detail: recordsText("Agreements and outcomes recorded for shared shops"),
+                                      symbol: "person.2")
                 }
             }
-        } header: { heading(recordsText("Household records")) }
+        } header: { HistoryHeading(recordsText("Household records"), symbol: "house") }
         if let current = contextualScope(household), current.permits(.managedViews) {
-            Section { ManagedViewsContextLink() } header: { heading(recordsText("Sharing access")) }
+            Section { ManagedViewsContextLink() } header: { HistoryHeading(recordsText("Sharing access"), symbol: "person.2.badge.key") }
         }
     }
 }
