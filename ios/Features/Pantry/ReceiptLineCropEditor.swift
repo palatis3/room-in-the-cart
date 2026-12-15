@@ -53,15 +53,20 @@ struct ReceiptLineCropEditor: View {
     @State private var left = 0.02
     @State private var right = 0.98
     @State private var failed = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @AccessibilityFocusState private var errorFocused: Bool
 
     private var area: CGRect { CGRect(x: left, y: top, width: right-left, height: bottom-top) }
 
     var body: some View {
         NavigationStack {
             GeometryReader { bounds in
+                // Leave a usable scrolling region for the controls even when a
+                // large label or the error would otherwise fill the entire sheet.
+                let compact = bounds.size.height < 500 || typeSize.isAccessibilitySize
                 VStack(spacing: 0) {
                     source
-                        .frame(maxWidth: .infinity, maxHeight: min(290, bounds.size.height * 0.34))
+                        .frame(maxWidth: .infinity, maxHeight: min(260, bounds.size.height * 0.30))
                         .padding(.horizontal, 16)
                     WorkingForm {
                         Section {
@@ -72,22 +77,14 @@ struct ReceiptLineCropEditor: View {
                             edge("Left edge", $left, 0...max(0, right-0.04))
                             edge("Right edge", $right, min(1, left+0.04)...1)
                         }
-                        Section {
-                            Button(pantryText("Preview this crop")) {
-                                do {
-                                    let crop = try ReceiptLineCrop.selected(from: image, rectangle: area)
-                                    select(crop, crop.sourceDigest(in: image, rectangle: area))
-                                    dismiss()
-                                } catch { failed = true }
-                            }
-                            .buttonStyle(PrimaryAction(journal: true))
-                            .accessibilityIdentifier("receipt.assistance.previewCrop")
-                            if failed {
-                                Text(pantryText("Choose a smaller box around a legible line.")).foregroundStyle(Theme.warning)
-                            }
-                        } footer: {
-                            Text(pantryText("Previewing the crop won’t send it to OpenAI."))
+                        if compact {
+                            Section { previewControls }
                         }
+                    }
+                    if !compact {
+                        previewControls
+                            .padding(.horizontal, 16).padding(.vertical, 8)
+                            .background(Theme.surface)
                     }
                 }
             }
@@ -96,6 +93,31 @@ struct ReceiptLineCropEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(pantryText("Cancel")) { dismiss() } } }
         }.privacySensitive()
+    }
+
+    private var previewControls: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if failed {
+                Text(pantryText("Choose a smaller box around a legible line."))
+                    .foregroundStyle(Theme.warning)
+                    .accessibilityFocused($errorFocused)
+            }
+            Button(pantryText("Preview this crop")) {
+                do {
+                    let crop = try ReceiptLineCrop.selected(from: image, rectangle: area)
+                    select(crop, crop.sourceDigest(in: image, rectangle: area))
+                    dismiss()
+                } catch {
+                    failed = true
+                    errorFocused = true
+                }
+            }
+            .buttonStyle(PrimaryAction(journal: true))
+            .accessibilityIdentifier("receipt.assistance.previewCrop")
+            Text(pantryText("Previewing the crop won’t send it to OpenAI."))
+                .font(.footnote).foregroundStyle(Theme.secondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     // Keep the source in view while the edge controls scroll, including at large text sizes.

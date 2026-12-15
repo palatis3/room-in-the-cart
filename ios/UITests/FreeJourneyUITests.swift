@@ -2474,7 +2474,11 @@ import XCTest
         let edge = app.sliders["Left edge"]
         reveal(edge)
         edge.adjust(toNormalizedSliderPosition: 0.21)
-        tap(app.buttons["receipt.assistance.previewCrop"])
+        let previewCrop = app.buttons["receipt.assistance.previewCrop"]
+        XCTAssertTrue(previewCrop.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(app.frame.contains(previewCrop.frame))
+        capture("Checkout crop keeps local preview within reach")
+        tap(previewCrop)
         let localReading = app.buttons["Use this local text instead of sharing the crop"]
         reveal(localReading)
         XCTAssertFalse(app.buttons["assistance.useWording"].exists)
