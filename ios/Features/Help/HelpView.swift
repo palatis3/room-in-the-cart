@@ -443,7 +443,7 @@ private struct HelpArticleView: View {
                 }
             case .membership:
                 guideSection(mtr("Included with Free"), symbol: "checkmark.circle") {
-                    paragraph(helpText("Use your private shopping list, plan dinners by hand, save one dinner to use again and export your records. You buy groceries from the retailer."))
+                    paragraph(helpText("Use your private shopping list, plan dinners by hand, save three favorites and export your records. You buy groceries from the retailer."))
                 }
                 guideSection(mtr("What Household adds"), symbol: "person.2") {
                     paragraph(mtr("Save dinner rotations and compare what two plans put on your shopping list. Household includes up to two named adult planners."))

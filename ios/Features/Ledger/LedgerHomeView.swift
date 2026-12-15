@@ -87,6 +87,7 @@ struct GroceryImportUndo {
 }
 
 struct LedgerHomeView: View {
+    @Environment(\.stapleProducts) private var staples
     private var dinnerPantry = ShoppingDinnerPantry()
     @ObservedObject var model: LedgerModel
     let offersHouseholdSettings: Bool
@@ -100,6 +101,8 @@ struct LedgerHomeView: View {
     @State private var showingShopPicker = false
     @State private var showingListOptions = false
     @State private var showingReuseOptions = false
+    @Environment(\.cookingHandoffHousehold) private var handoffHousehold
+    @State private var favoriteListID: UUID?
     @State private var stapleRecallShopID: UUID?
     private enum Focus: Hashable { case result, error, undo, empty, line(UUID), amount(UUID) }
     @State private var editedAmountID: UUID?
@@ -129,6 +132,7 @@ struct LedgerHomeView: View {
 
     var body: some View {
         ledgerContent
+            .discardReminders(model: model, shopID: model.shop?.id)
             .modifier(QuickGroceryKeyboardInset())
             .background(Theme.canvas)
             .toolbar {
@@ -153,6 +157,11 @@ struct LedgerHomeView: View {
                 }
             }
             .task { await model.open() }
+            .navigationDestination(item: $favoriteListID) { shopID in
+                if let handoffHousehold {
+                    ShopFavoriteDinners(ledger: model, shopID: shopID, household: handoffHousehold)
+                }
+            }
             .navigationDestination(item: $stapleRecallShopID) { shopID in
                 StapleRecallView(ledger: model, targetID: shopID)
             }
@@ -291,6 +300,10 @@ struct LedgerHomeView: View {
                         }
                         Section {
                             factsSummary(shop)
+                            if !model.isRecoveredCopy {
+                                CouponFollowUpLink(model: model)
+                                HomeItemCheckLink(item: nil)
+                            }
                             Button { sheet = .history(shop.id) } label: {
                                 ShopActionLabel(ledgerText("Recently checked, Handled and Trash"), systemImage: "clock.arrow.circlepath")
                             }.accessibilityIdentifier("ledgerHistory")
@@ -703,6 +716,10 @@ struct LedgerHomeView: View {
         }
         Button(shoppingText("Shopping kits")) { sheet = .kits(shop.id) }
         Button(shoppingText("Standing list")) { sheet = .standing }
+        if let handoffHousehold, !model.isRecoveredCopy, !handoffHousehold.guardianChildOnly,
+           handoffHousehold.projection?.grantId == nil, !model.workspace.dinnerFavorites.isEmpty {
+            Button(favoriteText("Favorite dinners")) { favoriteListID = shop.id }
+        }
         Button(ledgerText("Review prior staples")) { stapleRecallShopID = shop.id }
         Button(ledgerText("Cancel"), role: .cancel) {}
     }
@@ -919,7 +936,7 @@ struct LedgerHomeView: View {
         let review = shop.pickReviewLabel(for: line)
         let compact = dynamicTypeSize <= .xLarge
         let department = compact ? model.workspace.listLayout.department(for: line, in: shop) : ""
-        let details = [outcome ?? "", spokenAmount ?? "", exclusions ?? "", line.notes, line.aisle, tripReason].filter { !$0.isEmpty }.joined(separator: ", ")
+        let details = [outcome ?? "", spokenAmount ?? "", exclusions ?? "", line.notes, line.aisle, tripReason, model.isRecoveredCopy ? "" : (staples[line.name]?.spoken ?? "")].filter { !$0.isEmpty }.joined(separator: ", ")
         let editItem = {
             guard !model.saving, !model.hasPendingSave, model.shop?.id == shop.id,
                   let workspace = model.sourceWorkspaceID else { return }
@@ -970,6 +987,7 @@ struct LedgerHomeView: View {
                             if let outcome { Text(verbatim: outcome).foregroundStyle(Theme.secondary) }
                             TripRequestSummary(shop: shop, line: line)
                             if let exclusions { Text(verbatim: exclusions) }
+                            if !model.isRecoveredCopy, let pin = staples[line.name] { StapleProductLabel(pin: pin) }
                             if !line.notes.isEmpty { Text(verbatim: line.notes).font(.subheadline) }
                             if !department.isEmpty {
                                 // The adjacent picker announces the same value.
@@ -1008,6 +1026,7 @@ struct LedgerHomeView: View {
                 }
             }
         }
+        .discardReminder(for: line)
         .listRowInsets(compact ? EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12) : nil)
         .alignmentGuide(.listRowSeparatorLeading) { _ in 50 }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -1183,6 +1202,7 @@ struct GroceryNameAndAmount: View {
 }
 
 struct ShopGroceryPreview: View {
+    @Environment(\.stapleProducts) private var staples
     @ObservedObject var model: LedgerModel
     let shop: ShoppingLedger
     let dinner: ShoppingDinnerPantry.Status
@@ -1298,6 +1318,7 @@ struct ShopGroceryPreview: View {
                                     VStack(alignment: .leading, spacing: 3) {
                                         GroceryNameAndAmount(name: line.name, amount: source == nil ? amount : nil,
                                                              opensDetails: true, checked: line.isChecked)
+                                        if !model.isRecoveredCopy, let pin = staples[line.name] { StapleProductLabel(pin: pin) }
                                         if !line.notes.isEmpty {
                                             Text(verbatim: line.notes).font(.subheadline).foregroundStyle(Theme.secondary)
                                                 .multilineTextAlignment(.leading)
@@ -1315,7 +1336,7 @@ struct ShopGroceryPreview: View {
                                     }.frame(minHeight: 48).contentShape(Rectangle())
                                 }
                                 .accessibilityLabel(ledgerFormat("Inspect %@", line.name))
-                                .accessibilityValue([outcome, shop.tripAmountLabel(line, measure: measure), line.notes.isEmpty ? nil : line.notes]
+                                .accessibilityValue([outcome, shop.tripAmountLabel(line, measure: measure), line.notes.isEmpty ? nil : line.notes, model.isRecoveredCopy ? nil : staples[line.name]?.spoken]
                                     .compactMap { $0 }.joined(separator: ", "))
                                 .accessibilityIdentifier("shop.inspect-\(line.id)")
                                 if needsGrocerySource(contributions, directBatches: typedItemBatches) {
@@ -1333,6 +1354,7 @@ struct ShopGroceryPreview: View {
                             }
                         }
                     }
+                    .discardReminder(for: line)
                     .padding(.vertical, 3)
                     .frame(minHeight: retainedHeights[line.id], alignment: .top)
                     .background {

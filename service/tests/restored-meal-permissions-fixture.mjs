@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 export async function restoredMealPermissions(admin, family, recipient) {
   const {h, shopId, owner} = family;
   const target = randomUUID(), invite = randomUUID(), question = randomUUID(), step = randomUUID();
-  const common = [h, shopId, owner.id];
+  const itemCheck = randomUUID(), common = [h, shopId, owner.id];
   await admin.query('INSERT INTO ritc.billing_account(household_id,purchaser_id,app_account_token) VALUES($1,$2,$3)', [h,owner.id,randomUUID()]);
   await admin.query("INSERT INTO ritc.billing_state(household_id,purchaser_id,subscription,verified_at) VALUES($1,$2,'{}',now())", [h,owner.id]);
   await admin.query("INSERT INTO ritc.billing_seat VALUES($1,1,$2,'Shopper'),($1,2,$3,'Planner')", [h,owner.id,recipient.id]);
@@ -14,6 +14,10 @@ export async function restoredMealPermissions(admin, family, recipient) {
     VALUES($1,$2,$3,$4,$5,$6,'attendance',NULL,NULL,1,1,1,now(),now()+interval '1 day','home',now()),
           ($1,$2,$3,$4,$5,$7,'cookStep','Rinse rice',$3,1,1,1,now(),now()+interval '1 day','accepted',now())`,
     [...common,recipient.id,target,question,step]);
+  await admin.query(`INSERT INTO ritc.home_item_check(household_id,shop_id,shopper_id,recipient_id,check_id,
+    authority_epoch,item,asked_at,expires_at,answer,quantity,answered_at,decision)
+    VALUES($1,$2,$3,$4,$5,1,'Rice',now(),now()+interval '2 hours','low',1,now(),'buy')`,
+    [...common,recipient.id,itemCheck]);
   await admin.query(`INSERT INTO ritc.invite(household_id,invite_id,token_hash,kind,created_by,expires_at,
     dinner_shop_id,dinner_occurrence_id,dinner_authority_epoch)
     VALUES($1,$4,repeat('d',64),'adult_contributor',$3,now()+interval '1 day',$2,$5,1)`, [...common,invite,target]);
@@ -37,6 +41,11 @@ export async function restoredMealPermissions(admin, family, recipient) {
       {check_id:question,withdrawn:retired,answer:retired?null:'home',step_text:null},
       {check_id:step,withdrawn:retired,answer:retired?null:'accepted',step_text:retired?null:'Rinse rice'}
     ]);
+    const item=(await db.query(`SELECT item,answer,quantity,answered_at IS NOT NULL AS answered,decision
+      FROM ritc.home_item_check WHERE household_id=$1 AND check_id=$2`,[h,itemCheck])).rows[0];
+    assert.deepEqual(item,retired
+      ? {item:null,answer:null,quantity:null,answered:false,decision:null}
+      : {item:'Rice',answer:'low',quantity:1,answered:true,decision:'buy'});
     const invitation=(await db.query('SELECT revoked_at IS NOT NULL AS retired FROM ritc.invite WHERE invite_id=$1',[invite])).rows[0];
     assert.equal(invitation.retired,retired);
     for (const table of ['shared_repeat_week','saved_week_change']) {

@@ -341,6 +341,17 @@ extension PantryRepository {
     /// Cook corrections and undo live on the latest journey head. Its original ingredient
     /// part is the use, even when a later correction identifies the batch or amount.
     func cookUsageHistory(lotID: UUID?, basis: InventoryState) async throws -> [UUID: [PantryUsageHistoryRow]] {
+        var rows: [UUID: [PantryUsageHistoryRow]] = [:]
+        try await visitActiveCooks(basis: basis) { cook in
+            for (id, use) in try cook.batchUses(matching: lotID) {
+                rows[id, default: []].append(use)
+            }
+        }
+        return rows
+    }
+
+    /// Both ingredient history and container labels need the same bounded, validated cooking receipts.
+    func visitActiveCooks(basis: InventoryState, visit: (PantryCookRecord) throws -> Void) async throws {
         try requireAccess()
         let source = try await store.inventorySourceToken()
         try requireAccess()
@@ -348,7 +359,6 @@ extension PantryRepository {
         var cursor: UUID?
         var bytes = 0
         var heads = 0
-        var rows: [UUID: [PantryUsageHistoryRow]] = [:]
         let pageSize = 8
         repeat {
             let page = try await store.inventorySourcePage(token: source, after: cursor, limit: pageSize)
@@ -364,9 +374,7 @@ extension PantryRepository {
                     guard cook.draft.inventoryID == originID, cook.draft.inventoryRevision < basis.revision,
                           cook.resolutions?.last.map({ $0.inventoryRevision < basis.revision }) ?? true
                     else { throw Failure.invalidProvenance }
-                    for (id, use) in try cook.batchUses(matching: lotID) {
-                        rows[id, default: []].append(use)
-                    }
+                    try visit(cook)
                 }
             }
             cursor = page.count == pageSize ? page.last?.id : nil
@@ -374,7 +382,6 @@ extension PantryRepository {
         let current = try await store.inventorySourceToken()
         try requireAccess()
         guard current == source else { throw PantryConsumptionFailure.stale }
-        return rows
     }
 }
 

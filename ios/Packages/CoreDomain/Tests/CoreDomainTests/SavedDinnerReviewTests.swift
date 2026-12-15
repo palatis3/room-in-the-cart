@@ -245,7 +245,9 @@ final class SavedDinnerReviewTests: XCTestCase {
                                                        access: access, phase: .draft, at: now))
         }
         var data = workspace
-        data.mealTemplates.insert(MealTemplate(title: "Another dinner"), at: 0)
+        for title in ["Dinner 1", "Dinner 2", "Dinner 3"] {
+            data.mealTemplates.insert(MealTemplate(title: title), at: 0)
+        }
         XCTAssertThrowsError(try SavedDinnerReview(recipe: recipe, action: .planTonight, workspace: data,
                                                    access: access, phase: .draft, at: now))
     }

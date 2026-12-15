@@ -17,7 +17,8 @@ public struct SavedDinnerReview: Identifiable, Sendable {
     public let plansDinner: Bool
     private let shortfallBasis: LedgerCanonicalPackStockEvidence.Basis?
     private let shortfallPreferenceRevision: UUID?
-    private let source: DinnerPlanningSource
+    private let source: DinnerPlanningSource?
+    private let checksPreferences: Bool
     private let scope: DinnerAccessContext.Scope
     private let actor: String
     private let originalSelection: UUID?
@@ -40,7 +41,8 @@ public struct SavedDinnerReview: Identifiable, Sendable {
                 access: DinnerAccessContext, phase: BasketPhase, at now: Date,
                 pantryReview: (match: PantryMealMatcher.Review, originID: UUID)? = nil, reservedFoods: Set<UUID> = [],
                 omittedIngredientIDs: Set<UUID>? = nil, rememberChoices: Bool = false, newList: ShoppingLedger? = nil,
-                catalog: [MealTemplate]? = nil, shortfall: DinnerShoppingShortfall? = nil) throws {
+                catalog: [MealTemplate]? = nil, shortfall: DinnerShoppingShortfall? = nil,
+                shopping: RecipeShoppingPlan? = nil) throws {
         guard case let .local(localID) = access.scope, let owner = access.receiptOwner, DinnerGroceryReceipt.validOwner(owner) else { throw DinnerPlanningError.forbidden }
         originalSelection = workspace.selectedShopID
         self.newList = newList
@@ -54,9 +56,25 @@ public struct SavedDinnerReview: Identifiable, Sendable {
         guard let shop = stored ?? newList else { throw DinnerPlanningError.stalePreview }
         try access.validate(shopID: shop.id, at: now, applying: true)
         guard phase == .draft else { throw DinnerPlanningError.lockedBasket }
-        shortfallBasis = shortfall?.basis
-        shortfallPreferenceRevision = shortfall?.match.preferenceRevision
-        source = try DinnerPlanningSource(recipe: recipe, workspace: workspace, hasPaidTools: access.hasPaidTools, catalog: catalog)
+        shortfallBasis = shortfall?.basis ?? shopping?.basis
+        shortfallPreferenceRevision = (shortfall?.match ?? shopping?.match)?.preferenceRevision
+        checksPreferences = shortfall != nil || shopping != nil
+        if let shopping {
+            guard case let .groceries(ids) = action, shopping.original == recipe,
+                  ids == Set(shopping.missing.map(\.id)), shopping.unresolved.isEmpty,
+                  shortfall == nil, pantryReview == nil, catalog == nil,
+                  shortfallPreferenceRevision == workspace.dinnerPlanning.privateMealPreferences?.revision else {
+                throw DinnerPlanningError.stalePreview
+            }
+        }
+        if shopping?.saved == false {
+            // A newly reviewed import may add groceries without consuming a reusable
+            // dinner slot. It can never stand in for an existing recipe or plan a meal.
+            guard Self.isNew(recipe, in: workspace) else { throw DinnerPlanningError.stalePreview }
+            source = nil
+        } else {
+            source = try DinnerPlanningSource(recipe: recipe, workspace: workspace, hasPaidTools: access.hasPaidTools, catalog: catalog)
+        }
         if let shortfall {
             guard case .groceries = action, shortfall.match.recipe == recipe,
                   shortfall.match.preferenceRevision == workspace.dinnerPlanning.privateMealPreferences?.revision
@@ -79,7 +97,9 @@ public struct SavedDinnerReview: Identifiable, Sendable {
         let omitted = omittedIngredientIDs ?? Set(recipe.ingredients.filter(\.suggestedShoppingExtra).map(\.id))
         guard omitted.isSubset(of: Set(recipe.ingredients.map(\.id))) else { throw DinnerPlanningError.invalid("optionalIngredients") }
         let chosen: [MealIngredient]
-        if case let .groceries(ids) = action {
+        if let shopping {
+            chosen = shopping.missing
+        } else if case let .groceries(ids) = action {
             chosen = try recipe.ingredients.filter { ids.contains($0.id) }.map { item in
                 guard let shortfall else { return item }
                 guard let needed = shortfall.ingredient(for: item.id) else { throw DinnerPlanningError.reviewRequired("shortfall") }
@@ -90,11 +110,12 @@ public struct SavedDinnerReview: Identifiable, Sendable {
         }
         // A derived count may lose a package qualifier ("2 bunches"). Preserve
         // its identity as a separate purchase instead of merging with count rows.
-        let mergeable = shortfall == nil ? chosen : chosen.filter { $0.quantity?.unit != .count }
+        let mergeable = !checksPreferences ? chosen : chosen.filter { $0.quantity?.unit != .count }
         let matched = pantryProducts == nil ? Self.matches(mergeable, in: shop, exclusions: recipe.exclusions) : [:]
         var changes = try Self.amounts(chosen, in: shop, matched: matched)
         switch action {
         case .planTonight, .plan:
+            guard let source else { throw DinnerPlanningError.forbidden }
             let tonight = try MealDay(date: now, timeZoneIdentifier: shop.basis.timeZoneIdentifier)
             let chosenDay: MealDay, servings: Rational
             if case let .plan(day, count) = action {
@@ -142,7 +163,12 @@ public struct SavedDinnerReview: Identifiable, Sendable {
             workspaceID: localID, plannedDay: plannedDay, occurrenceID: proposal?.changes.compactMap { change in
                 if case .choose(let meal) = change { return meal.occurrenceID }; return nil
             }.first, rememberedOmissions: rememberChoices && plansDinner ? omitted.sorted { $0.uuidString < $1.uuidString } : nil,
-            changes: changes, fromCatalog: source == .bundled ? true : nil, reviewedShortfall: shortfall == nil ? nil : true)
+            changes: changes, fromCatalog: source == .bundled ? true : nil, reviewedShortfall: checksPreferences && chosen.allSatisfy({ $0.quantity != nil }) ? true : nil)
+    }
+
+    private static func isNew(_ recipe: MealTemplate, in workspace: LedgerWorkspace) -> Bool {
+        !workspace.mealTemplates.contains { $0.id == recipe.id } &&
+            !workspace.dinnerPlanning.acceptedDinners.contains { $0.template.id == recipe.id }
     }
 
     public func isApplied(in workspace: LedgerWorkspace) -> Bool {
@@ -165,10 +191,14 @@ public struct SavedDinnerReview: Identifiable, Sendable {
               workspace.dinnerPlanning.revisionID == planningRevision else { throw DinnerPlanningError.stalePreview }
         try pantryProducts?.verifyNewLines(in: workspace, destinationShopID: shopID, reservedFoods: reservedFoods)
         guard shortfallBasis == pantryBasis,
-              shortfallBasis == nil || shortfallPreferenceRevision == workspace.dinnerPlanning.privateMealPreferences?.revision
+              !checksPreferences || shortfallPreferenceRevision == workspace.dinnerPlanning.privateMealPreferences?.revision
         else { throw DinnerPlanningError.stalePreview }
-        let current = try DinnerPlanningSource(recipe: recipe, workspace: workspace, hasPaidTools: access.hasPaidTools, catalog: catalog)
-        guard current == source else { throw DinnerPlanningError.stalePreview }
+        if let source {
+            let current = try DinnerPlanningSource(recipe: recipe, workspace: workspace, hasPaidTools: access.hasPaidTools, catalog: catalog)
+            guard current == source else { throw DinnerPlanningError.stalePreview }
+        } else {
+            guard catalog == nil, !plansDinner, Self.isNew(recipe, in: workspace) else { throw DinnerPlanningError.stalePreview }
+        }
         if let preparationDay, preparationDay != (try MealDay(date: now, timeZoneIdentifier: shop.basis.timeZoneIdentifier)) { throw DinnerPlanningError.stalePreview }
     }
 

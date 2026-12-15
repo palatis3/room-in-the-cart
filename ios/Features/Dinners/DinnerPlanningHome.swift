@@ -128,7 +128,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     @State private var handoff: MealTemplate?
     private struct PlannerSheet: Identifiable {
         enum Destination {
-            case tonight
+            case tonight(quick: Bool)
             case firstDinner(DinnerFeatureModel.ChosenMealsOrigin, MealDay?)
             case proposals(DinnerFeatureModel.ChosenMealsOrigin)
             case chosen(DinnerFeatureModel.ChosenMealsOrigin)
@@ -338,9 +338,9 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             }
         }) { sheet in
             switch sheet.destination {
-            case .tonight:
+            case .tonight(let quick):
                 NavigationStack {
-                    TonightEntry(pantryDiscovery: true).toolbar {
+                    TonightEntry(pantryDiscovery: true, quickDinner: quick).toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button(ledgerText("Close")) { plannerSheet = nil }
                         }
@@ -425,10 +425,10 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     }
 
     @ViewBuilder private var beforeFirstList: some View {
-        if let library = privateRecipeLibrary, let first = library.workspace.mealTemplates.first {
+        if let library = privateRecipeLibrary, let first = library.workspace.favoriteTemplates.first {
             Section {
                 VStack(alignment: .leading, spacing: 12) {
-                    DinnerBanner(first.title, detail: tonightText("Free reusable dinner"), pose: .book)
+                    DinnerBanner(first.title, detail: tonightText("Favorite dinner"), pose: .book)
                     Button(dinnerText("Plan this dinner")) { handoff = first }
                         .buttonStyle(PrimaryAction()).accessibilityIdentifier("dinner.planSaved")
                         .padding(.horizontal, 12).padding(.bottom, 12)
@@ -439,7 +439,10 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             Section(dinnerText("My recipes")) {
                 reusableCookLink(library, recipe: first)
                 recipeEditorButton(recipe: first, featured: true)
-                ForEach(library.workspace.mealTemplates.dropFirst()) { recipe in
+                ForEach(library.workspace.favoriteTemplates.dropFirst()) { recipe in
+                    savedRecipeActions(library, recipe: recipe)
+                }
+                ForEach(library.workspace.mealTemplates.dropFirst(library.workspace.favoriteTemplates.count)) { recipe in
                     recipeEditorButton(recipe: recipe)
                 }
                 recipeSourceButton(library)
@@ -459,6 +462,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                     }
                     if let liveLedger, liveLedger.ready, model.store === liveLedger {
                         tonightLink
+                        if pickup.pantryIsActive { quickDinnerButton }
                     }
                     let layout = typeSize >= .xxLarge
                         ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
@@ -623,11 +627,8 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             }
             bookmarks
             if let library = privateRecipeLibrary {
-                if let recipe = library.workspace.mealTemplates.first {
-                    Button { handoff = recipe } label: {
-                        WorkingRouteLabel(recipe.title, detail: dinnerText("Plan a saved dinner"), systemImage: "calendar.badge.plus")
-                    }.accessibilityIdentifier("dinner.planSaved")
-                    reusableCookLink(library, recipe: recipe)
+                ForEach(library.workspace.favoriteTemplates) { recipe in
+                    savedRecipeActions(library, recipe: recipe)
                 }
                 recipeSourceButton(library).disabled(!model.editable)
             }
@@ -637,10 +638,18 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
         } header: { DinnerSectionTitle(dinnerText("Recipes"), symbol: "books.vertical") }
     }
 
+    @ViewBuilder private func savedRecipeActions(_ library: LedgerModel, recipe: MealTemplate) -> some View {
+        Button { handoff = recipe } label: {
+            WorkingRouteLabel(recipe.title, detail: dinnerText("Plan a saved dinner"), systemImage: "calendar.badge.plus")
+        }.accessibilityIdentifier("dinner.planSaved")
+        reusableCookLink(library, recipe: recipe)
+        recipeEditorButton(recipe: recipe, featured: true)
+    }
+
     private func reusableCookLink(_ ledger: LedgerModel, recipe: MealTemplate) -> some View {
         NavigationLink {
             ReusableDinnerCookingEntry(ledger: ledger, recipe: recipe) {
-                model.store === ledger && model.basketPrepAccess() && ledger.workspace.mealTemplates.first?.id == recipe.id
+                model.store === ledger && model.basketPrepAccess() && ledger.workspace.favoriteTemplates.contains(recipe)
             }
         } label: {
             WorkingRouteLabel(recordsText("Cook this recipe"), systemImage: "frying.pan")
@@ -659,7 +668,8 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     }
 
     private func recipeSourceButton(_ ledger: LedgerModel, shortcut: Bool = false) -> some View {
-        let title = dinnerText(ledger.workspace.mealTemplates.isEmpty ? "Save a recipe" : "Replace Free reusable dinner")
+        let title = ledger.workspace.dinnerFavorites.isEmpty ? dinnerText("Save a recipe") :
+            favoriteText(ledger.workspace.hasRoomForFavorite ? "Add another favorite" : "Switch a favorite")
         return Button { choosingRecipeSource = true } label: {
             if shortcut {
                 DinnerShortcut(title: title, hint: dinnerText("Write or paste"), symbol: "book.pages", tint: DinnerTint.honey)
@@ -707,7 +717,10 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
 
     @ViewBuilder private var pantryIdeas: some View {
         if let liveLedger, liveLedger.ready, model.store === liveLedger {
-            Section { tonightLink.listRowInsets(EdgeInsets()) }
+            Section {
+                tonightLink.listRowInsets(EdgeInsets())
+                if pickup.pantryIsActive { quickDinnerButton }
+            }
         }
     }
 
@@ -717,13 +730,21 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
         }
     }
 
+    private var quickDinnerButton: some View {
+        // Refreshing pantry stock temporarily hides the live dinner rows.
+        // Present from the same stable sheet owner as the other planner routes.
+        Button { plannerSheet = PlannerSheet(destination: .tonight(quick: true)) } label: { QuickDinnerLabel() }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("tonight.quickDinner")
+    }
+
     private var tonightLink: some View {
         Group {
             if #available(iOS 18, *) {
                 Button { browsingIdeas = true } label: { tonightLabel }
             } else {
                 // Pushing from this observed list can stall during layout on iOS 17.
-                Button { plannerSheet = PlannerSheet(destination: .tonight) } label: { tonightLabel }
+                Button { plannerSheet = PlannerSheet(destination: .tonight(quick: false)) } label: { tonightLabel }
             }
         }
         .buttonStyle(DinnerPress())

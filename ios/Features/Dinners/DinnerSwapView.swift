@@ -54,7 +54,7 @@ struct DinnerSwapView: View {
                     }
                     ForEach(options.filter(\.canChoose)) { optionRow($0) }
                     if options.allSatisfy({ !$0.canChoose }), meal.servingGroups.isEmpty || groupID != nil {
-                        Text(dinnerText("Review a recipe for the selected servings in the dinner library. You can choose one accepted dinner as your Free reusable dinner."))
+                        Text(dinnerText("Review a recipe for the selected servings in the dinner library. Free includes three favorites."))
                     }
                 } header: {
                     DinnerSectionTitle(dinnerText("Replacement dinner"), symbol: "arrow.triangle.2.circlepath")
@@ -180,7 +180,7 @@ struct DinnerSwapView: View {
         case .targetNeedsGroup: dinnerText("Choose the serving group to replace.")
         case .linkedTarget: dinnerText("Review the existing grocery links before changing this dinner.")
         case .unavailableRecipe: dinnerText("Review the saved recipe before using it here.")
-        case .paidAccessRequired: dinnerText("Choose this recipe as your Free reusable dinner or use an active planning seat.")
+        case .paidAccessRequired: dinnerText("Add this recipe to your favorites or use an active planning seat.")
         }
     }
 }

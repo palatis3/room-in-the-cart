@@ -915,7 +915,7 @@ import StoreKit
         XCTAssertEqual(state.snapshot?.status, .revoked)
         XCTAssertTrue(state.freeRecordsAndExportAvailable)
         XCTAssertTrue(state.freeManualPlanningAvailable)
-        XCTAssertEqual(state.freeReusableDinnerCount, 1)
+        XCTAssertEqual(state.freeReusableDinnerCount, 3)
     }
 
     func testVerifiedGraceEndsAtKnownDeadlineAndNoInfiniteOfflineAccess() {

@@ -74,7 +74,7 @@ struct MembershipIntro: View {
     private var detail: String {
         switch origin {
         case .priorStaples: mtr("Review staples from an earlier trip and pick what to add. You can always add groceries by hand for free.")
-        case .rotations: mtr("Save a set of dinners and choose when to repeat them. You can reuse one dinner for free.")
+        case .rotations: mtr("Save a set of dinners and choose when to repeat them. You can reuse three favorites for free.")
         case .basket: mtr("See which groceries three dinners need together. You can plan individual dinners for free.")
         case .comparison, .example: mtr("Compare the groceries for different dinners before you change your plan.")
         case .settings, .help, .household, .dinners: mtr("Save a dinner rotation or plan with another adult. You can keep planning by hand for free.")

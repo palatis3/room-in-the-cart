@@ -522,7 +522,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                         if current != nil, let actionIssue {
                             if actionIssue == .paidAccessRequired {
                                 WorkingRecordHeading(mtr("You can still read this recipe"),
-                                                     detail: mtr("You can plan by hand for free. For automatic grocery changes, use your free reusable dinner or check your Household planning access."),
+                                                     detail: mtr("You can plan by hand for free. For automatic grocery changes, use one of your three favorites or check your Household planning access."),
                                                      systemImage: "book")
                                     .accessibilityIdentifier("pantryMeals.planningAccess")
                             } else {

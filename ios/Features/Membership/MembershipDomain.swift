@@ -1,4 +1,5 @@
 import Foundation
+import CoreDomain
 
 /// Comes from the authenticated adult session, never from editable purchase-form IDs.
 struct MembershipContext: Equatable, Sendable {
@@ -157,7 +158,7 @@ struct MembershipState: Equatable {
     private(set) var issue: MembershipFailure?
     var freeRecordsAndExportAvailable: Bool { true }
     var freeManualPlanningAvailable: Bool { true }
-    var freeReusableDinnerCount: Int { 1 }
+    var freeReusableDinnerCount: Int { DinnerPlanningState.freeReusableDinnerLimit }
     var grantsShopperAuthority: Bool { false }
     var grantsBudgetAccess: Bool { false }
     var grantsHouseholdPlanningPermission: Bool { false }

@@ -288,16 +288,60 @@ final class DinnerPlanningTests: XCTestCase {
         let ledger = ShoppingLedger(); var state = DinnerPlanningState()
         let first = try accept(meal(), ledger: ledger, state: &state), second = try accept(meal("Soup"), ledger: ledger, state: &state)
         let free = access(ledger, paid: false)
-        _ = try DinnerPlanningEngine.preview(changes: [.choose(PlannedDinner(acceptedDinnerID: first.id, template: first.template))], tool: .reusableDinner,
-            ledger: ledger, state: state, access: free, phase: .draft, at: now)
-        XCTAssertThrowsError(try DinnerPlanningEngine.preview(changes: [.choose(PlannedDinner(acceptedDinnerID: second.id, template: second.template))], tool: .reusableDinner,
-            ledger: ledger, state: state, access: free, phase: .draft, at: now))
+        let third = try accept(meal("Pizza"), ledger: ledger, state: &state)
+        let fourth = try accept(meal("Stew"), ledger: ledger, state: &state)
+        XCTAssertEqual(try roundTrip(state).freeReusableDinnerIDs, [first.id, second.id, third.id])
+        func preview(_ dinners: [AcceptedDinner]) throws -> DinnerPreview {
+            try DinnerPlanningEngine.preview(changes: dinners.map { .choose(.init(acceptedDinnerID: $0.id, template: $0.template)) },
+                tool: .reusableDinner, ledger: ledger, state: state, access: free, phase: .draft, at: now)
+        }
+        for dinner in [first, second, third] { _ = try preview([dinner]) }
+        XCTAssertThrowsError(try preview([fourth])) { XCTAssertEqual($0 as? DinnerPlanningError, .paidAccessRequired) }
+        XCTAssertThrowsError(try preview([first, second]))
         _ = try DinnerPlanningEngine.preview(changes: [.choose(PlannedDinner(template: meal("Manual")))], tool: .manual,
             ledger: ledger, state: state, access: free, phase: .draft, at: now)
-        try state.selectFreeReusableDinner(second.id, access: free, at: now)
-        XCTAssertEqual(state.acceptedDinners.count, 2)
+        XCTAssertEqual(state.acceptedDinners.count, 4)
         XCTAssertThrowsError(try state.saveRotation(DinnerRotation(title: "Week", entries: [.init(acceptedDinnerID: first.id, dayOffset: 0)]), access: free, at: now))
     }
+    func testMixedFavoritesRequireExplicitSwapAndRetainBothLibraries() throws {
+        let shop = ShoppingLedger(), free = access(shop, paid: false)
+        var data = LedgerWorkspace(shops: [shop], selectedShopID: shop.id)
+        let first = try meal("Tacos"), second = try meal("Pasta"), fourth = try meal("Eggs")
+        try data.saveFavoriteTemplate(first)
+        try data.saveFavoriteTemplate(second)
+        let accepted = try accept(meal("Soup"), ledger: shop, state: &data.dinnerPlanning)
+        XCTAssertEqual(try roundTrip(data).dinnerFavorites, [.saved(first), .saved(second), .accepted(accepted)])
+        let initial = data
+        XCTAssertThrowsError(try data.saveFavoriteTemplate(fourth))
+        XCTAssertThrowsError(try data.saveFavoriteTemplate(fourth, replacing: .saved(try meal("Stale"))))
+        XCTAssertEqual(data, initial)
+        try data.saveFavoriteTemplate(fourth, replacing: .accepted(accepted))
+        XCTAssertEqual(data.dinnerFavorites, [.saved(first), .saved(second), .saved(fourth)])
+        XCTAssertThrowsError(try DinnerPlanningSource(recipe: accepted.template, workspace: data, hasPaidTools: false))
+        try data.selectDinnerFavorite(.accepted(accepted), replacing: .saved(second), access: free, at: now)
+        XCTAssertEqual(data.dinnerFavorites, [.saved(first), .saved(fourth), .accepted(accepted)])
+        XCTAssertThrowsError(try DinnerPlanningSource(recipe: second, workspace: data, hasPaidTools: false))
+        XCTAssertEqual(try DinnerPlanningSource(recipe: second, workspace: data, hasPaidTools: true), .savedTemplate)
+        try data.selectDinnerFavorite(.saved(second), replacing: .saved(first), access: free, at: now)
+        XCTAssertEqual(try roundTrip(data).dinnerFavorites, [.saved(second), .saved(fourth), .accepted(accepted)])
+        XCTAssertEqual(data.mealTemplates.count, 3)
+        XCTAssertEqual(data.shops, [shop])
+    }
+
+    func testLegacyFavoriteAndInvalidExtendedSelections() throws {
+        let shop = ShoppingLedger()
+        var state = DinnerPlanningState()
+        let first = try accept(meal(), ledger: shop, state: &state)
+        let encoded = try JSONEncoder().encode(state)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        XCTAssertNil(object["additionalFreeReusableDinnerIDs"])
+        XCTAssertEqual(try JSONDecoder().decode(DinnerPlanningState.self, from: encoded).freeReusableDinnerIDs, [first.id])
+        for invalid in [[first.id], [UUID()], [UUID(), UUID(), UUID()]] {
+            object["additionalFreeReusableDinnerIDs"] = invalid.map(\.uuidString)
+            XCTAssertThrowsError(try JSONDecoder().decode(DinnerPlanningState.self, from: JSONSerialization.data(withJSONObject: object)))
+        }
+    }
+
     func testRotationSelectedNightCopiesVersionAndWeeklyEditsPreserveTemplate() throws {
         var ledger = ShoppingLedger(), state = DinnerPlanningState()
         let first = try accept(meal(), ledger: ledger, state: &state), second = try accept(meal("Soup"), ledger: ledger, state: &state)

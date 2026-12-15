@@ -586,6 +586,7 @@ public struct LedgerWorkspace: Codable, Equatable, Sendable {
     /// Build 8 accepts only v1 and can silently discard additive fields on its next write.
     /// Choose the format after scoping an export so plain, older-compatible copies stay v1.
     public var ledgerDocumentVersion: Int {
+        if dinnerPlanning.additionalFreeReusableDinnerIDs != nil { return 2 }
         if !dinnerPlanning.serveSchedules.isEmpty || dinnerPlanning.proposals.contains(where: { $0.batchWeek != nil }) ||
             dinnerPlanning.applyReceipts.contains(where: { $0.costBaseline != nil || $0.proposal.batchWeek != nil }) ||
             listLayout.departmentDirectory?.stores.values.contains(where: { $0.learnsAisles != nil }) == true {
@@ -594,7 +595,9 @@ public struct LedgerWorkspace: Codable, Equatable, Sendable {
         if shops.contains(where: { $0.mainTripReasonID != nil || $0.lines.contains(where: { $0.emptyJug != nil }) }) { return 2 }
         if shops.contains(where: { $0.importBatches.contains(where: { $0.source == .csv }) }) { return 2 }
         let discounted = shops.contains { shop in
-            shop.lines.contains { $0.pickedPrice?.discount != nil || $0.tripUndo?.price?.discount != nil }
+            shop.lines.contains {
+                $0.pickedPrice?.discount != nil || $0.tripUndo?.price?.discount != nil || $0.pinnedCoupon?.recovery != nil
+            }
         }
         return discounted ? 2 : 1
     }
@@ -1249,6 +1252,20 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
                                    _ update: (inout ShoppingLine) throws -> Void) throws {
         guard revisionID == revision else { throw LedgerError.stalePreview }
         try editTripLine(lineID: id, operation: operation, at: Date(), update)
+    }
+
+    /// Customer service may respond after a grocery is handled. Only the receipt follow-up can change.
+    public mutating func updateCouponRecovery(lineID: UUID, expectedRevision: UUID,
+                                              action: CouponRecovery.Action, at: Date = Date()) throws {
+        guard revisionID == expectedRevision else { throw LedgerError.stalePreview }
+        try mutate("couponRecovery", at: at) { next in
+            let index = try next.lineIndex(lineID)
+            guard !next.lines[index].isTrashed, var coupon = next.lines[index].pinnedCoupon else {
+                throw LedgerError.stalePreview
+            }
+            try coupon.applyRecovery(action, currency: next.basis.currency, at: at)
+            next.lines[index].pinnedCoupon = coupon
+        }
     }
 
     /// Records evidence for this specific pick. Checkout has its own evidence.

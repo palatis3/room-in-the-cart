@@ -187,6 +187,7 @@ async function reportGate(extra={}){
   throw Error('Restored device queue permissions must be cleared in quarantine');
  const tables=(await owner.query(`SELECT to_regclass('ritc.shared_repeat_week') IS NOT NULL AS repeat_week,
     to_regclass('ritc.saved_week_change') IS NOT NULL AS saved_week,
+    to_regclass('ritc.home_item_check') IS NOT NULL AS home_item_check,
     to_regclass('ritc.adult_check') IS NOT NULL AS adult_check`)).rows[0];
  // Older backups can lack these tables or columns. Inspect only authority present in the restored schema.
  const dinnerInvitation=await owner.query(`SELECT FROM ritc.invite i WHERE to_jsonb(i)->>'dinner_occurrence_id' IS NOT NULL
@@ -197,7 +198,9 @@ async function reportGate(extra={}){
     WHERE NOT stopped AND jsonb_array_length(receipts)<jsonb_array_length(steps) LIMIT 1`)).rowCount;
  const adultCheck=tables.adult_check && (await owner.query(`SELECT FROM ritc.adult_check a
     WHERE NOT withdrawn OR to_jsonb(a)->>'step_text' IS NOT NULL LIMIT 1`)).rowCount;
- if(dinnerInvitation.rowCount || repeatWeek || savedWeek || adultCheck)
+ const homeItemCheck=tables.home_item_check && (await owner.query(`SELECT FROM ritc.home_item_check
+    WHERE item IS NOT NULL LIMIT 1`)).rowCount;
+ if(dinnerInvitation.rowCount || repeatWeek || savedWeek || adultCheck || homeItemCheck)
   throw Error('Retire restored dinner invitations, unfinished week changes and shared adult questions before reopening');
  const consent=(await owner.query('SELECT FROM ritc.consent WHERE revoked_at IS NULL LIMIT 1')).rowCount;
  const hasEnrollment=(await owner.query("SELECT to_regclass('ritc.guardian_enrollment') IS NOT NULL AS installed")).rows[0].installed;

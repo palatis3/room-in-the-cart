@@ -64,6 +64,7 @@ struct PantryStaplesView: View {
                         .pantryPaper()
                     }
                 }
+                if !ledger.isRecoveredCopy { PinnedProductsLink() }
                 if review.preferences.enabled {
                     ForEach(review.prompts) { prompt in
                         Section {
@@ -73,6 +74,7 @@ struct PantryStaplesView: View {
                             }
                             Text(pantryFormat("Usually purchased about every %@ days.", prompt.intervalDays.formatted()))
                                 .font(.subheadline).foregroundStyle(Theme.secondary).monospacedDigit()
+                            if !ledger.isRecoveredCopy { StapleProductLink(name: prompt.name) }
                             if let lot = model.snapshot?.lots.first(where: { $0.foodID == prompt.id && $0.name == prompt.name }) {
                                 PantryRestockActions(model: model, lot: lot, sourceCurrent: {
                                     self.input == input && shown == input && self.review?.prompts.contains(prompt) == true

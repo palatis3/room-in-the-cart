@@ -4204,22 +4204,6 @@
         }
       }
     },
-    "Save one familiar dinner to use again. Each chosen dinner is a separate copy.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save one familiar dinner to use again. Each chosen dinner is a separate copy."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Guarda una cena conocida para volver a usarla. Cada cena elegida es una copia independiente."
-          }
-        }
-      }
-    },
     "Save pickup details": {
       "localizations": {
         "en": {

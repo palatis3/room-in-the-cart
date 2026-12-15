@@ -107,6 +107,7 @@ struct GroceryCheckInset: View {
 private enum InStoreFocus: Hashable { case line(UUID), picked(UUID), subtotal }
 
 struct InStoreShoppingView: View {
+    @Environment(\.stapleProducts) private var staples
     private var dinnerPantry = ShoppingDinnerPantry()
     @ObservedObject var model: LedgerModel
     let shopID: UUID
@@ -230,6 +231,7 @@ struct InStoreShoppingView: View {
 
     var body: some View {
         currentShopContent
+            .discardReminders(model: model, shopID: shopID)
             .shoppingSaveProgress(model.saving && model.error == nil)
             .onChange(of: scene) { _, phase in
                 if phase != .active { retirePickFeedback() }
@@ -874,6 +876,10 @@ struct InStoreShoppingView: View {
                     ShopActionLabel(tr("Compare pack prices"), systemImage: "arrow.left.arrow.right")
                 }
                 .accessibilityIdentifier("inStoreCompareThisGrocery")
+                if !model.isRecoveredCopy {
+                    HomeItemCheckLink(item: line.name)
+                    StapleProductLink(name: line.name)
+                }
             }
         }
         .onAppear { if authorize() { completedDetailRow = id } }
@@ -1146,6 +1152,7 @@ struct InStoreShoppingView: View {
                         } else if showDepartment {
                             Text(verbatim: department).font(.subheadline).foregroundStyle(Theme.secondary)
                         }
+                        if !model.isRecoveredCopy, let pin = staples[line.name] { StapleProductLabel(pin: pin) }
                         if let coupon = line.pinnedCoupon { InStoreCouponPickLabel(coupon: coupon, line: line) }
                         if !line.notes.isEmpty {
                             CurrentStopSourceText(caption: noteCaption, literal: line.notes)
@@ -1181,6 +1188,7 @@ struct InStoreShoppingView: View {
                 .accessibilityIdentifier("tripDetails-\(line.id)")
             }
         }.buttonStyle(.borderless).disabled(model.saving || model.hasPendingSave)
+        .discardReminder(for: line)
         .background(TripRowPosition(row: .line(line.id)))
         .id(Focus.line(line.id))
     }
@@ -1243,6 +1251,7 @@ struct InStoreShoppingView: View {
                                 exclusions: String? = nil, photo: PackageRowPhoto?, hit: CurrentStopSearchHit?) -> String {
         let note: CurrentStopSourceCaption = hit?.noteCaption ?? .note
         var words = [amount]
+        if !model.isRecoveredCopy { words.append(staples[line.name]?.spoken) }
         if hit?.spansFields == true {
             words.append(currentStopSourceText("Search words span saved fields."))
         } else if hit?.contains(.name) == true {

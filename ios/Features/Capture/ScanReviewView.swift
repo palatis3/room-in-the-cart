@@ -253,7 +253,14 @@ import CoreDomain
                         }
                     }
                     Button(captureText("Review recipe fields")) {
-                        do { recipe = try RecipeOCRParser.draft(model.text); error = nil }
+                        do {
+                            let parsed = try RecipeOCRParser.draft(model.text)
+                            // A screenshot of a caption may have no Ingredients heading.
+                            // Use the same bounded suggestions as pasted notes in that case.
+                            recipe = parsed.ingredientLines.isEmpty
+                                ? try RecipeOCRParser.draft(model.text, familyNote: true) : parsed
+                            error = nil
+                        }
                         catch { self.error = captureText("Shorten the text or type the source again, then review.") }
                     }.disabled(!canReview || model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } else if kind == .receipt {

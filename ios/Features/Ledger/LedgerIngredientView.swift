@@ -131,6 +131,7 @@ struct LedgerIngredientView: View {
     var body: some View {
         ScrollViewReader { reader in
             content(reader)
+                .discardReminders(model: model, shopID: shopID)
         }
     }
 
@@ -155,6 +156,7 @@ struct LedgerIngredientView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .shopPaper()
                     .listRowInsets(EdgeInsets())
+                    GroceryDiscardReminder(line: line)
                     if contributions.count > 1 {
                         Button {
                             reader.scrollTo("ledger.sourceBreakdown", anchor: .top)
@@ -220,6 +222,10 @@ struct LedgerIngredientView: View {
                         }
                         .disabled(model.saving || model.hasPendingSave).accessibilityIdentifier("ledgerPackChoice")
                     }
+                }
+                if !model.isRecoveredCopy {
+                    HomeItemCheckLink(item: line.name)
+                    StapleProductLink(name: line.name)
                 }
                 PrivatePackagePhotoLink(model: model, shop: shop, line: line)
                 NavigationLink(ledgerText("Staple for future pickups")) { StapleApprovalView(ledger: model, shop: shop, line: line) }

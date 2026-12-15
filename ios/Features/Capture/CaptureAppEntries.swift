@@ -112,13 +112,14 @@ extension EnvironmentValues {
     @State private var review: RecipeReview?
     @State private var saving = false
     @State private var saved = false
+    @State private var addedGroceries = false
     @State private var failed = false
 
     var body: some View {
         WorkingForm {
             Section {
                 if saved {
-                    Text(captureText("Recipe accepted. No dinner was chosen and no groceries were added."))
+                    Text(addedGroceries ? recipeShopText("Recipe saved. Your groceries are on the list.") : captureText("Recipe accepted. No dinner was chosen and no groceries were added."))
                         .font(.headline).foregroundStyle(Theme.ink)
                     NavigationLink { DinnerLibraryView(model: model) } label: {
                         HistoryRouteLabel(dinnerText("Dinner library"), symbol: "books.vertical", tint: DinnerTint.sage)
@@ -130,7 +131,7 @@ extension EnvironmentValues {
                         Text(ingredient.name + " · " + dinnerQuantity(ingredient.quantity))
                     }
                     if let evidence = reviewed.sourceEvidence { RecipeSourceDisclosure(evidence: evidence) }
-                    Text(captureText("Accepting a recipe saves an editable candidate. Choose it separately in the dinner library to add grocery needs."))
+                    Text(recipeShopText("Save the recipe to use again, or check the cost and add groceries below."))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                     Text(captureText("The original source stays with this recipe. Saved photos stay on this device unless you choose them for an encrypted recovery file in History."))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
@@ -147,13 +148,32 @@ extension EnvironmentValues {
                     .accessibilityLabel(captureText("Start recipe review"))
                     .accessibilityHint(captureText("Review a recipe from text or photo"))
                     .disabled(!canBegin).accessibilityIdentifier("dinner.beginRecipeReview")
-                    Text(captureText("Accepting a recipe saves an editable candidate. Choose it separately in the dinner library to add grocery needs."))
+                    Text(recipeShopText("Save the recipe to use again, or check the cost and add groceries below."))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 if failed {
                     Text(captureText("The recipe save did not finish. Resolve any pending grocery save, then retry this same reviewed recipe. Nothing is chosen automatically."))
                         .foregroundStyle(Theme.error)
                 }
+            }
+            if let review, !saved {
+                RecipeShoppingReview(recipe: review.template, ledger: ledger, requiredShopID: review.session.scope.shopID,
+                    authorize: { self.review?.session.id == review.session.id && model.store === ledger && model.accessAvailable },
+                    verifySource: {
+                        guard authorized(review.session), model.editable, !saving else { throw ScanFailure.stale }
+                    }, didAdd: { workspace in
+                        // Only our successful addition may advance this screen's shop revision.
+                        // The source media and its original capture target remain unchanged.
+                        let old = review.session.scope
+                        guard let live = sourceScope, old.adult == live.adult, old.workspaceID == live.workspaceID,
+                              old.accessGeneration == live.accessGeneration, old.shopID == live.shopID,
+                              workspace == ledger.workspace, self.review?.session.id == review.session.id else { return }
+                        self.review = RecipeReview(session: .init(target: review.session.target, scope: live),
+                                                   template: review.template, source: review.source)
+                        addedGroceries = true
+                    })
+                    .id(review.session.id)
+                    .disabled(saving)
             }
             LedgerSaveStatus(model: ledger)
             DinnerFeedback(model: model)
@@ -194,6 +214,7 @@ extension EnvironmentValues {
         guard canBegin, let scope = sourceScope else { return }
         let target = CaptureTarget(workspaceID: scope.workspaceID, containerID: scope.workspaceID,
             objectID: UUID(), revision: Int64(scope.shopRevision), kind: .recipeSource)
+        addedGroceries = false
         presentedCapture = CaptureSession(target: target, scope: scope)
         failed = false
     }

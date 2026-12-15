@@ -384,6 +384,18 @@ typealias PantryNotificationPresenter = @MainActor (PantryNotificationRequest) a
             notificationsUnavailable = false
         }
     }
+    /// A sighting is separate from a physical count and from any in-progress shelf count.
+    func recordRecheckSightings(_ ids: [UUID], access: PantryDigestAccess) throws {
+        guard access.authorized(), (1...PantryRecheck.maximumItems).contains(ids.count),
+              Set(ids).count == ids.count else { throw PantryDigestFailure.changed }
+        var doc = try document(access.scope)
+        var observations = (doc.presence ?? []).filter { !ids.contains($0.lotID) }
+        let date = now()
+        observations += ids.map { PantryPresence(lotID: $0, date: date) }
+        doc.presence = Array(observations.suffix(256))
+        try write(doc, to: file(access.scope))
+    }
+
     func updateShelf(_ expected: PantryShelfCount?, next: PantryShelfCount?, sighting: UUID? = nil,
                      access: PantryDigestAccess) throws {
         guard access.authorized() else { throw PantryDigestFailure.changed }

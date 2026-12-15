@@ -44,6 +44,26 @@ public struct TonightPurchaseEstimate: Equatable, Sendable {
         return (try subtotal?.adding(addedCharges) ?? addedCharges, complete && chargesComplete)
     }
 
+    /// Optional, user-entered estimates stay in this review and never become
+    /// a pack selection, a receipt or a pantry observation.
+    public struct ReviewedPack: Equatable, Sendable {
+        public let offer: PackOffer
+        let source: String
+        let date: Date
+
+        public init(offer: PackOffer, source: String, date: Date) throws {
+            guard let price = offer.price, price.minorUnits >= 0,
+                  let usable = offer.usableQuantity, usable.amount > .zero,
+                  date.timeIntervalSinceReferenceDate.isFinite, !source.isEmpty, !offer.label.isEmpty else {
+                throw CheckoutError.invalidEvidence
+            }
+            try usable.validate()
+            self.offer = offer
+            self.source = source
+            self.date = date
+        }
+    }
+
     private struct Observation: Equatable {
         let offer: PackOffer
         let source: String
@@ -69,7 +89,9 @@ public struct TonightPurchaseEstimate: Equatable, Sendable {
     /// Compare whole packages for both meals with those already needed for the first meal.
     public static func estimate(_ review: PantryMealMatcher.Review, after first: PantryMealMatcher.Review? = nil,
                                 workspace: LedgerWorkspace, workspaceID: UUID, shopID: UUID?, at now: Date,
-                                currency fallbackCurrency: Currency = .groceryDefault()) throws -> Self {
+                                currency fallbackCurrency: Currency = .groceryDefault(),
+                                reviewedPacks: [UUID: ReviewedPack] = [:]) throws -> Self {
+        guard first == nil || reviewedPacks.isEmpty else { throw CheckoutError.invalidEvidence }
         let selectedShop = workspace.shops.first { $0.id == shopID }
         let currency = selectedShop?.basis.currency ?? fallbackCurrency
         let unknown = Self(packages: [], omissions: [], subtotal: nil, complete: false, currency: currency)
@@ -91,7 +113,7 @@ public struct TonightPurchaseEstimate: Equatable, Sendable {
             return Self(packages: [], omissions: unmeasured, subtotal: Money(minorUnits: 0, currency: currency), complete: unmeasured.isEmpty, currency: currency)
         }
         guard let shop = selectedShop else { return unknown }
-        let next = try needs(review, workspace: workspace, workspaceID: workspaceID, shop: shop, at: now)
+        let next = try needs(review, workspace: workspace, workspaceID: workspaceID, shop: shop, at: now, reviewedPacks: reviewedPacks)
         let prior = try first.map { try needs($0, workspace: workspace, workspaceID: workspaceID, shop: shop, at: now) } ?? Needs()
         // An unidentified baseline purchase might supply any of the second meal's missing food.
         guard !prior.hasUnidentifiedFood else { return unknown }
@@ -122,7 +144,8 @@ public struct TonightPurchaseEstimate: Equatable, Sendable {
     }
 
     private static func needs(_ review: PantryMealMatcher.Review, workspace: LedgerWorkspace,
-                              workspaceID: UUID, shop: ShoppingLedger, at now: Date) throws -> Needs {
+                              workspaceID: UUID, shop: ShoppingLedger, at now: Date,
+                              reviewedPacks: [UUID: ReviewedPack] = [:]) throws -> Needs {
         let shopID = shop.id
         let accepted = workspace.dinnerPlanning.acceptedDinners.filter { $0.template == review.recipe }
         let sources = Set(accepted.compactMap(\.sourceIdeaID))
@@ -136,7 +159,11 @@ public struct TonightPurchaseEstimate: Equatable, Sendable {
             let savedFoodIDs = Set(evidence.filter {
                 $0.id == row.id && $0.ingredientName == row.ingredient.name && $0.pack != nil
             }.compactMap(\.foodID))
-            if let foodID = row.foodID ?? (savedFoodIDs.count == 1 ? savedFoodIDs.first : nil) {
+            if row.foodID == nil, reviewedPacks[row.id] != nil {
+                // One ad hoc pack belongs only to its ingredient. Never join
+                // two unlinked ingredients merely because their names match.
+                groups[row.id, default: []].append(row)
+            } else if let foodID = row.foodID ?? (savedFoodIDs.count == 1 ? savedFoodIDs.first : nil) {
                 groups[foodID, default: []].append(row)
             } else {
                 result.hasUnidentifiedFood = true
@@ -152,6 +179,10 @@ public struct TonightPurchaseEstimate: Equatable, Sendable {
                           let date = entry.observedAt, date <= now else { return nil }
                     return Observation(offer: pack, source: source, date: date, details: entry.foodDetails)
                 }
+            }
+            if let manual = reviewedPacks[foodID] {
+                guard manual.date <= now else { throw CheckoutError.invalidEvidence }
+                quotes = [Observation(offer: manual.offer, source: manual.source, date: manual.date, details: nil)]
             }
             if quotes.isEmpty, let selected = try workspace.currentPackSelection(shopID: shopID, lineID: foodID, workspaceID: workspaceID),
                selected.reviewedAt <= now, let pack = selected.selectedOffer {

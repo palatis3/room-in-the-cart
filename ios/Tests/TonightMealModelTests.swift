@@ -317,8 +317,9 @@ import RecordArchive
         let unrelated = MealTemplate(title: "Another restored recipe", ingredients: [.init(name: "Rice", quantity: q(1))])
         workspace.mealTemplates.append(unrelated)
         let reviewedCopy = MealTemplate(title: differing.title, ingredients: differing.ingredients)
-        try TonightMealModel.saveReviewedTemplate(reviewedCopy, editing: differing, in: &workspace)
-        XCTAssertEqual(workspace.mealTemplates, [reviewedCopy, unrelated])
+        XCTAssertThrowsError(try TonightMealModel.saveReviewedTemplate(reviewedCopy, editing: differing, in: &workspace))
+        try TonightMealModel.saveReviewedTemplate(reviewedCopy, editing: differing, replacing: .saved(recipe), in: &workspace)
+        XCTAssertEqual(workspace.mealTemplates, [reviewedCopy, unrelated, recipe])
         XCTAssertEqual(workspace.dinnerPlanning.acceptedDinners.first?.template, differing, "Reviewing a copy must retain the accepted original")
     }
     func testRepeatedMixedUnitShortfallUsesCoverageUnitAndUnknownIsNotZero() throws {

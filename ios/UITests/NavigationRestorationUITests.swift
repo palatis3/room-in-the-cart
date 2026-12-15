@@ -419,6 +419,46 @@ import XCTest
         XCTAssertTrue((milkPrice.value as? String)?.contains("Price unknown") == true)
     }
 
+    func testProductBackupSurvivesRelaunchBesideTheUncheckedGrocery() {
+        launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
+        let entry = element("quickGrocery.name")
+        tap(entry)
+        entry.typeText("Oats\n")
+        XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 8))
+        tap(app.buttons["quickGrocery.dismissKeyboard"])
+        tap(app.buttons["openPickupList"])
+        let item = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                   "ledgerInspect-", "Oats")).firstMatch
+        tap(item)
+        tap(app.buttons["stapleProduct.open"])
+        let preferred = app.textFields["stapleProduct.preferred.detail"]
+        tap(preferred)
+        preferred.typeText("Blue tin\n")
+        capture("Pin a favorite product")
+        tap(app.buttons["stapleProduct.addBackup"])
+        let backup = app.textFields["stapleProduct.backup.detail"]
+        tap(backup)
+        backup.typeText("Green bag\n")
+        let ask = app.switches["stapleProduct.ask"]
+        reveal(ask)
+        ask.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertEqual(ask.value as? String, "1")
+        let save = app.buttons["stapleProduct.save"]
+        reveal(save)
+        capture("Review product and backup")
+        tap(save)
+        XCTAssertTrue(save.waitForNonExistence(timeout: 8))
+        app.terminate()
+        launch(reset: false)
+        tap(app.tabBars.buttons["Shop"])
+        if !item.exists { tap(app.buttons["openPickupList"]) }
+        reveal(item)
+        let present = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@ AND value CONTAINS %@", "Blue tin", "Green bag"), object: item)
+        XCTAssertEqual(XCTWaiter.wait(for: [present], timeout: 8), .completed)
+        capture("Pinned choices on the shopping list")
+    }
+
     func testExistingGroceryStockLookupReturnsToTheUncheckedRowWithInactivePantry() {
         launch(reset: true)
         tap(app.tabBars.buttons["Shop"])

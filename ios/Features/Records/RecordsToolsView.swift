@@ -763,6 +763,12 @@ struct RecordsToolsView: View {
                     importSummary(row)
                     if model.recipeReport != nil, let recipe = recipe(row.record) {
                         recipeReviewActions(recipe, row: row, review: review)
+                        if recipeLibraryOnly, review.canApply, review.rows.count == 1, let liveLedger {
+                            ImportedRecipeShoppingLink(recipe: recipe, ledger: liveLedger, pending: {
+                                model.review?.registryGeneration == review.registryGeneration &&
+                                    model.review?.rows == [row] && model.recipeVersionsReviewed && !model.busy
+                            })
+                        }
                     }
                     if recipeLibraryOnly, let recipe = recipe(row.record) {
                         if let source = recipe.sourceURL { Text(verbatim: source).textSelection(.enabled) }

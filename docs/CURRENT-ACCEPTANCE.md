@@ -138,7 +138,7 @@ Results belong to their own immutable source and binary identities. Do not add t
 | F07 | Versioned bounded archive/media staging, siblings, canonical identity and scoped cleanup; N526, F07, RECOVERY-FILES. | Physical file providers and photo flow, production deletion recovery. |
 | F08 | Actor-keyed outboxes and authoritative local service receipts; separate draft/waiting/received/conflict/placed states; N526, B175, WEB, WEB-OFFLINE, NATIVE-OFFLINE. | Deployed offline/refresh/device-loss task. |
 | F09 | StoreKit/server purchase binding, seats and separate measurement consent; N526, B175, MEASUREMENT, PRIVACY. | Final privacy questionnaire; owner-deferred actual Apple product/team and sandbox lifecycle. |
-| P01 | Accepted versioned dinners, one Free selection, rotations/pins/this-week separation; N526, PLANNING, PLANNING-KEYBOARD. | Actual paid access/two-device reuse and final rotation UI matrix. |
+| P01 | Accepted versioned dinners, three Free favorites across saved recipes and accepted dinners, with separate Household rotations. Earlier single-favorite runs covered N526, PLANNING and PLANNING-KEYBOARD. | Actual paid access/two-device reuse and final rotation UI matrix. |
 | P02 | Accepted unscheduled library enumeration, whole-pack/current commitments and confirmed unreserved stock scenarios; N526, PLANNING. | Hardware complete-equivalent-plan task with real household. |
 | P03 | Named group/guest/away changes, pack impact and manual alternative; N526, PLANNING, B175. | Deployed non-shopper proposal and post-purchase task. |
 | P04 | Confirmed accepted fallback ranking from actual fill/stock, exclusions, elapsed time and explicit top-up consent; N526, PLANNING. | Human fallback/travel comparison and actual pickup scenario. |

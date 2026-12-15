@@ -1,0 +1,518 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Add a photo, barcode or distinguishing detail.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a photo, barcode or distinguishing detail."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrega una foto, un código de barras o un detalle que distinga el producto."
+          }
+        }
+      }
+    },
+    "Add a pinned product": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a pinned product"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar un producto fijado"
+          }
+        }
+      }
+    },
+    "Add an acceptable backup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add an acceptable backup"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar una alternativa aceptable"
+          }
+        }
+      }
+    },
+    "Ask before buying any replacement, including the backup.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask before buying any replacement, including the backup."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pregunta antes de comprar cualquier sustituto, incluso la alternativa."
+          }
+        }
+      }
+    },
+    "Ask before replacing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask before replacing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntar antes de sustituir"
+          }
+        }
+      }
+    },
+    "Backup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alternativa"
+          }
+        }
+      }
+    },
+    "Brand, size or label detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brand, size or label detail"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marca, tamaño o detalle de la etiqueta"
+          }
+        }
+      }
+    },
+    "Check the barcode digits, including the last digit.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the barcode digits, including the last digit."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifica los dígitos del código de barras, incluido el último."
+          }
+        }
+      }
+    },
+    "Choose a different backup.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a different backup."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una alternativa distinta."
+          }
+        }
+      }
+    },
+    "Couldn’t load pinned products. Try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t load pinned products. Try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron cargar los productos fijados. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Couldn’t read a product barcode. Try typing the digits.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t read a product barcode. Try typing the digits."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo leer el código de barras del producto. Prueba a escribir los dígitos."
+          }
+        }
+      }
+    },
+    "Couldn’t save these choices. Reopen the item and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save these choices. Reopen the item and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron guardar estas opciones. Vuelve a abrir el artículo e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Edit pinned product": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit pinned product"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar el producto fijado"
+          }
+        }
+      }
+    },
+    "Enter a detail up to 100 characters.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a detail up to 100 characters."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe un detalle de hasta 100 caracteres."
+          }
+        }
+      }
+    },
+    "First choice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First choice"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primera opción"
+          }
+        }
+      }
+    },
+    "Flag a product mismatch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flag a product mismatch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avisar que un producto no coincide"
+          }
+        }
+      }
+    },
+    "No room for another product. Remove an older pin or photo and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No room for another product. Remove an older pin or photo and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay espacio para otro producto. Quita un producto fijado o una foto e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Photos stay on this device. You can include the names and barcodes when you prepare helper instructions.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos stay on this device. You can include the names and barcodes when you prepare helper instructions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las fotos se guardan en este dispositivo. Puedes incluir los nombres y códigos de barras al preparar instrucciones para quien te ayude."
+          }
+        }
+      }
+    },
+    "Pin a product and backup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin a product and backup"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fijar un producto y una alternativa"
+          }
+        }
+      }
+    },
+    "Pinned products": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned products"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Productos fijados"
+          }
+        }
+      }
+    },
+    "Product and backup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Product and backup"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Producto y alternativa"
+          }
+        }
+      }
+    },
+    "Remember a photo or barcode for next time.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remember a photo or barcode for next time."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda una foto o un código de barras para la próxima vez."
+          }
+        }
+      }
+    },
+    "Remove backup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove backup"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar alternativa"
+          }
+        }
+      }
+    },
+    "Remove photo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar foto"
+          }
+        }
+      }
+    },
+    "Remove these choices from all lists?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove these choices from all lists?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Quitar estas opciones de todas las listas?"
+          }
+        }
+      }
+    },
+    "Review names and barcodes before sharing. Allow suggestions so helpers can flag a mismatch.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review names and barcodes before sharing. Allow suggestions so helpers can flag a mismatch."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa los nombres y códigos de barras antes de compartirlos. Permite sugerencias para que te avisen si un producto no coincide."
+          }
+        }
+      }
+    },
+    "Save choices": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save choices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar opciones"
+          }
+        }
+      }
+    },
+    "Send mismatch for review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send mismatch for review"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar la diferencia para revisión"
+          }
+        }
+      }
+    },
+    "Show these choices on this iPhone whenever this grocery name appears on a list.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show these choices on this iPhone whenever this grocery name appears on a list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estas opciones aparecerán en este iPhone cada vez que una lista incluya un artículo con este nombre."
+          }
+        }
+      }
+    },
+    "The product on the shelf doesn’t match.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The product on the shelf doesn’t match."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El producto en el estante no coincide."
+          }
+        }
+      }
+    },
+    "Unpin product": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpin product"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dejar de fijar el producto"
+          }
+        }
+      }
+    },
+    "What did you find? (optional)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What did you find? (optional)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué encontraste? (opcional)"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -476,6 +476,9 @@ struct PantryHomeView: View {
     @ViewBuilder private func shortcuts(_ snapshot: PantryRepository.Snapshot) -> some View {
         Section {
             if offersTonight {
+                if snapshot.lots.count <= 3 {
+                    ThreeFoodsLink(purchases: model.threeFoodReceiptNames)
+                }
                 Button { openMealIdeas = true } label: {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
@@ -492,6 +495,9 @@ struct PantryHomeView: View {
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityIdentifier("pantry.discoverMeals")
                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+            }
+            if offersStaplePrompts && !snapshot.lots.isEmpty {
+                PantryRecheckLink(model: model)
             }
             if !snapshot.lots.isEmpty, let household {
                 NavigationLink {
@@ -677,6 +683,8 @@ private struct PantryToolsDirectory: View {
                             NavigationLink { TonightEntry() } label: {
                                 PantryRouteLabel(tonightText("Tonight"), systemImage: "fork.knife")
                             }.accessibilityIdentifier("pantry.tonight")
+                            ThreeFoodsLink(purchases: model.threeFoodReceiptNames)
+                            QuickDinnerButton()
                             if let household { HouseholdTonightLink(household: household) }
                         }
                     }
@@ -711,6 +719,7 @@ private struct PantryToolsDirectory: View {
 
     private var food: some View {
         Section(pantryText("Find or update food")) {
+            if recoveredAccess == nil { LeftoverLabelsLink(model: model, origin: origin) }
             if let household {
                 NavigationLink {
                     PantryVoiceView(model: model, household: household, origin: origin)

@@ -18,12 +18,13 @@ import CoreDomain
             }
             let library = workspace.dinnerPlanning
             for meal in workspace.mealTemplates {
-                sections.append([ledgerText("Usual dinner")] + template(meal))
+                let label = workspace.favoriteTemplates.contains(meal) ? favoriteText("Favorite dinner") : ledgerText("Usual dinner")
+                sections.append([label] + template(meal))
             }
             for dinner in library.acceptedDinners {
                 var lines = [dinnerText("Accepted dinner") + " · " + stamp(dinner.acceptedAt)]
                 if dinner.acceptedFallback { lines.append(dinnerText("Accepted fallback")) }
-                if dinner.id == library.freeReusableDinnerID { lines.append(ledgerText("Your reusable dinner")) }
+                if library.freeReusableDinnerIDs.contains(dinner.id) { lines.append(favoriteText("Favorite dinner")) }
                 sections.append(lines + template(dinner.template))
             }
             let accepted = Dictionary(uniqueKeysWithValues: library.acceptedDinners.map { ($0.id, $0.template) })
@@ -118,6 +119,11 @@ import CoreDomain
                 if let summary = shop.packagePickSummary(line) { lines.append(summary) }
                 if line.inStorePickedAt != nil && !line.isHandled && !line.isTrashed {
                     lines += pickedPriceFacts(shop.priceForCurrentPick(lineID: line.id))
+                }
+                if let request = line.pinnedCoupon?.recovery {
+                    lines.append(joined([couponText("Missing discount"),
+                                         couponFormat("Expected difference · %@", moneyText(request.expected)),
+                                         request.summary(format: ledgerMealDay)]))
                 }
                 if let date = line.checkedAt { lines.append(joined([ledgerText("Checked at"), stamp(date)])) }
                 if let date = line.dinnerAtHomeAt { lines.append(joined([dinnerText("Already at home for this dinner"), stamp(date)])) }

@@ -103,19 +103,19 @@
         }
       }
     },
-    "Free · Plan by hand and save one dinner to reuse.": {
+    "Free · Plan by hand and reuse three favorite dinners.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Free · Plan by hand and save one dinner to reuse."
+            "value": "Free · Plan by hand and reuse three favorite dinners."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gratis · Planea a mano y guarda una cena para repetirla."
+            "value": "Gratis · Planea a mano y vuelve a preparar tres cenas favoritas."
           }
         }
       }
@@ -153,19 +153,19 @@
         }
       }
     },
-    "Plan dinners by hand, save one dinner and compare two store quotes you enter.": {
+    "Plan dinners by hand, save three favorites and compare two store quotes you enter.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plan dinners by hand, save one dinner and compare two store quotes you enter."
+            "value": "Plan dinners by hand, save three favorites and compare two store quotes you enter."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Planea tus cenas, guarda una para repetirla y compara precios que anotaste en dos tiendas."
+            "value": "Planea tus cenas, guarda tres favoritas y compara precios que anotaste en dos tiendas."
           }
         }
       }
@@ -1189,19 +1189,19 @@
         }
       }
     },
-    "Make a private shopping list, plan dinners by hand, save one dinner to use again and compare two store quotes you enter.": {
+    "Make a private shopping list, plan dinners by hand, save three favorites and compare two store quotes you enter.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Make a private shopping list, plan dinners by hand, save one dinner to use again and compare two store quotes you enter."
+            "value": "Make a private shopping list, plan dinners by hand, save three favorites and compare two store quotes you enter."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Crea una lista de compras privada, planifica tus cenas, guarda una para repetirla y compara dos cotizaciones que tú ingreses."
+            "value": "Crea una lista de compras privada, planifica tus cenas, guarda tres favoritas y compara dos cotizaciones que tú ingreses."
           }
         }
       }
@@ -2072,19 +2072,19 @@
         }
       }
     },
-    "Your saved records, exports, manual planning and one reusable dinner remain available on Free.": {
+    "Your saved records, exports, manual planning and three favorite dinners remain available on Free.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your saved records, exports, manual planning and one reusable dinner remain available on Free."
+            "value": "Your saved records, exports, manual planning and three favorite dinners remain available on Free."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tus registros guardados, exportaciones, planificación manual y una cena reutilizable siguen disponibles en el plan gratuito."
+            "value": "Tus registros guardados, exportaciones, planificación manual y tres cenas favoritas siguen disponibles en el plan gratuito."
           }
         }
       }
@@ -3006,19 +3006,19 @@
         }
       }
     },
-    "Use your shopping list and authorized family requests. Plan dinners by hand, keep one dinner ready to reuse and compare two store quotes you enter yourself.": {
+    "Use your shopping list and authorized family requests. Plan dinners by hand, save three favorites and compare two store quotes you enter yourself.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use your shopping list and authorized family requests. Plan dinners by hand, keep one dinner ready to reuse and compare two store quotes you enter yourself."
+            "value": "Use your shopping list and authorized family requests. Plan dinners by hand, save three favorites and compare two store quotes you enter yourself."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Usa tu lista de compras y las solicitudes familiares a las que tienes acceso. Planifica las cenas por tu cuenta, guarda una para reutilizarla y compara dos cotizaciones de tiendas que ingreses."
+            "value": "Usa tu lista de compras y las solicitudes familiares a las que tienes acceso. Planifica las cenas por tu cuenta, guarda tres favoritas y compara dos cotizaciones de tiendas que ingreses."
           }
         }
       }
@@ -3992,19 +3992,19 @@
         }
       }
     },
-    "Save a set of dinners and choose when to repeat them. You can reuse one dinner for free.": {
+    "Save a set of dinners and choose when to repeat them. You can reuse three favorites for free.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save a set of dinners and choose when to repeat them. You can reuse one dinner for free."
+            "value": "Save a set of dinners and choose when to repeat them. You can reuse three favorites for free."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guarda un grupo de cenas y elige cuándo repetirlas. Puedes volver a usar una cena gratis."
+            "value": "Guarda un grupo de cenas y elige cuándo repetirlas. Puedes volver a preparar tres favoritas gratis."
           }
         }
       }
@@ -4553,19 +4553,19 @@
         }
       }
     },
-    "You can plan by hand for free. For automatic grocery changes, use your free reusable dinner or check your Household planning access.": {
+    "You can plan by hand for free. For automatic grocery changes, use one of your three favorites or check your Household planning access.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You can plan by hand for free. For automatic grocery changes, use your free reusable dinner or check your Household planning access."
+            "value": "You can plan by hand for free. For automatic grocery changes, use one of your three favorites or check your Household planning access."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puedes planear gratis. Para calcular los cambios en la lista, usa la cena que guardaste en el plan gratuito o revisa tu acceso al plan anual del hogar."
+            "value": "Puedes planear gratis. Para calcular los cambios en la lista, usa una de tus tres favoritas o revisa tu acceso al plan anual del hogar."
           }
         }
       }

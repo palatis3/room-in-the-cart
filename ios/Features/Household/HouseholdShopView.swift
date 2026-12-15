@@ -47,6 +47,7 @@ private struct SharedShopContent: View {
                 }
                 Section(ht("Shop together")) {
                     SharedPickingLink(household: household)
+                    HomeCheckEntry(household: household)
                     HouseholdCheckLink(household: household)
                     CookingStepHandoffLink(household: household)
                     if model.scope.shopId == nil { HouseholdPantryLink(household: household) }

@@ -13,6 +13,10 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 TABLES = {'tr': 'Localizable', 'message': 'Localizable',
           'entry': 'Localizable', 'unitPicker': 'Localizable', 'offerSection': 'Localizable',
+          'homeCheckText': 'HomeItemChecks', 'threeText': 'ThreeFoods', 'favoriteText': 'FavoriteDinners', 'recipeShopText': 'RecipeShopping',
+          'recheckText': 'PantryRecheck', 'recheckFormat': 'PantryRecheck', 'quickDinnerText': 'QuickDinner',
+          'discardText': 'PantryDiscards', 'discardFormat': 'PantryDiscards', 'stapleProductText': 'StapleProducts',
+          'couponText': 'CouponRecovery', 'couponFormat': 'CouponRecovery', 'leftoverLabelText': 'LeftoverLabels',
           'ledgerText': 'Ledger', 'ledgerFormat': 'Ledger', 'mtr': 'Membership',
           'ht': 'Household', 'savedWeekText': 'SavedWeekChanges', 'recordsText': 'Records', 'pTr': 'Pickup', 'pCook': 'Pickup',
           'captureText': 'Capture', 'dinnerText': 'Dinners', 'dinnerFormat': 'Dinners',

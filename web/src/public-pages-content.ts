@@ -195,8 +195,8 @@ export const publicPages = {
         },
         "paragraphs": [
           {
-            "en": "Free covers an ordinary pickup, manual planning, one reusable dinner, saved records and exports. Household adds repeated planning tools for up to two named adults. Groceries are purchased from your retailer.",
-            "es": "El plan gratuito cubre una recogida habitual, la planificación manual, una cena reutilizable, los registros guardados y las exportaciones. Household agrega herramientas de planificación recurrente para hasta dos adultos designados. Los comestibles se compran en tu tienda."
+            "en": "Free covers an ordinary pickup, manual planning, three reusable dinners, saved records and exports. Household adds repeated planning tools for up to two named adults. Groceries are purchased from your retailer.",
+            "es": "El plan gratuito cubre una recogida habitual, la planificación manual, tres cenas reutilizables, los registros guardados y las exportaciones. Household agrega herramientas de planificación recurrente para hasta dos adultos designados. Los comestibles se compran en tu tienda."
           },
           {
             "en": "In Settings, open Household membership to see the App Store price and renewal period, restore a purchase or manage your subscription. You can keep planning for free.",

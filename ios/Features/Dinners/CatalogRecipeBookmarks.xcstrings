@@ -69,19 +69,19 @@
         }
       }
     },
-    "A bookmark leaves your Free recipe, dinner dates and shopping list unchanged.": {
+    "A bookmark leaves your favorites, dinner dates and shopping list unchanged.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A bookmark leaves your Free recipe, dinner dates and shopping list unchanged."
+            "value": "A bookmark leaves your favorites, dinner dates and shopping list unchanged."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guardar una idea no cambia tu receta del plan gratuito, las fechas de tus cenas ni tu lista de compras."
+            "value": "Guardar una idea no cambia tus favoritas, las fechas de tus cenas ni tu lista de compras."
           }
         }
       }
@@ -188,36 +188,36 @@
         }
       }
     },
-    "Keep the original recipe privately without planning a dinner or using your Free recipe slot.": {
+    "Keep the original recipe privately without planning a dinner or using a favorite.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep the original recipe privately without planning a dinner or using your Free recipe slot."
+            "value": "Keep the original recipe privately without planning a dinner or using a favorite."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guarda la receta original en privado sin planear una cena ni ocupar el espacio de tu receta del plan gratuito."
+            "value": "Guarda la receta original en privado sin planear una cena ni ocupar el lugar de una favorita."
           }
         }
       }
     },
-    "Original recipes kept privately, without using your Free recipe slot.": {
+    "These private recipes don’t count toward your three favorites.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Original recipes kept privately, without using your Free recipe slot."
+            "value": "These private recipes don’t count toward your three favorites."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recetas originales en privado. No ocupan el espacio de tu receta del plan gratuito."
+            "value": "Estas recetas privadas no cuentan para el límite de tres favoritas."
           }
         }
       }

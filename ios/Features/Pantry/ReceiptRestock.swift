@@ -32,16 +32,22 @@ struct ReceiptRestockPreview {
     }
 
     static func make(rows: [ReviewedReceiptDecision], selected: Set<UUID>, shop: ShoppingLedger) throws -> Self {
-        func key(_ text: String) -> String {
-            PantryRestockReview.foodName(text).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        guard !selected.isEmpty, selected.isSubset(of: Set(rows.map(\.id))) else { throw LedgerError.stalePreview }
+        let names = try rows.sorted(by: { $0.ordinal < $1.ordinal }).filter { selected.contains($0.id) }.map { row in
+            guard let name = foodName(row) else { throw LedgerError.stalePreview }
+            return name
         }
-        let openNames = Set(shop.lines.lazy.filter { !$0.isTrashed && !$0.isChecked && !$0.isHandled }.map { key($0.name) })
+        return try make(names: names, shop: shop)
+    }
+
+    /// Both receipt and pantry reviews add names only, never an inferred quantity from the label.
+    static func make(names: [String], shop: ShoppingLedger) throws -> Self {
+        let openNames = Set(shop.lines.lazy.filter { !$0.isTrashed && !$0.isChecked && !$0.isHandled }.map { PantryRestockReview.normalized($0.name) })
         var seen = Set<String>()
         var additions: [String] = [], alreadyListed: [String] = []
-        guard !selected.isEmpty, selected.isSubset(of: Set(rows.map(\.id))) else { throw LedgerError.stalePreview }
-        for row in rows.sorted(by: { $0.ordinal < $1.ordinal }) where selected.contains(row.id) {
-            guard let name = foodName(row) else { throw LedgerError.stalePreview }
-            let normalized = key(name)
+        for name in names {
+            guard !name.isEmpty, name.utf8.count <= 512, !name.contains(where: \.isNewline) else { throw LedgerError.stalePreview }
+            let normalized = PantryRestockReview.normalized(name)
             guard seen.insert(normalized).inserted else { continue }
             if openNames.contains(normalized) { alreadyListed.append(name) } else { additions.append(name) }
         }

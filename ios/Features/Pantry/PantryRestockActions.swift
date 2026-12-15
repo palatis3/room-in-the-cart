@@ -24,6 +24,26 @@ enum PantryRestockReview: Equatable {
         return .shop(shop.id, shop.title)
     }
 
+    @MainActor static func householdNeeds(_ household: HouseholdModel, closed: Set<UUID>) -> (requests: [String], lines: [String]) {
+        var requests = household.requests
+        var deferred: [String] = []
+        var sharedLines: [String] = []
+        if let inbox = household.shopperInbox, inbox.authorized, inbox.householdID == household.projection?.household.id,
+           inbox.memberID == household.projection?.memberId, inbox.shopID == household.projection?.shopId {
+            requests += inbox.requests
+            deferred = inbox.deferredRequests.map(\.originalItem)
+        }
+        if let shared = household.sharedShop, shared.canManage, shared.scope == household.projection,
+           let shop = shared.shop, shop.shopId == shared.scope.shopId, ["draft", "frozen"].contains(shop.phase) {
+            sharedLines = shop.lines.map(\.originalItem)
+        }
+        let names = requests.filter {
+            ["pending", "clarified", "added", "deferred"].contains($0.status) && $0.purchaseOutcome == nil &&
+                (UUID(uuidString: $0.shopId).map { !closed.contains($0) } ?? true)
+        }.map(\.originalItem)
+        return (names + deferred, sharedLines)
+    }
+
     static func foodName(_ name: String) -> String {
         name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
@@ -36,7 +56,7 @@ enum PantryRestockReview: Equatable {
         return text.split(whereSeparator: \.isNewline).contains { normalized(String($0)) == key }
     }
 
-    private static func normalized(_ name: String) -> String {
+    static func normalized(_ name: String) -> String {
         foodName(name).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
     }
 
@@ -92,24 +112,9 @@ struct PantryRestockActions: View {
         guard adult != nil, ledger.ready, pickup.ready, !pickup.saving, !pickup.hasPendingSave,
               !ledger.hasPendingLedgerDeletion else { return nil }
         let closed = Set(pickup.journeys.filter { $0.closedAt != nil }.map(\.id))
-        var requests = household.requests
-        var deferred: [String] = []
-        var sharedLines: [String] = []
-        if let inbox = household.shopperInbox, inbox.authorized, inbox.householdID == household.projection?.household.id,
-           inbox.memberID == household.projection?.memberId, inbox.shopID == household.projection?.shopId {
-            requests += inbox.requests
-            deferred = inbox.deferredRequests.map(\.originalItem)
-        }
-        if let shared = household.sharedShop, shared.canManage, shared.scope == household.projection,
-           let shop = shared.shop, shop.shopId == shared.scope.shopId, ["draft", "frozen"].contains(shop.phase) {
-            sharedLines = shop.lines.map(\.originalItem)
-        }
-        let names = requests.filter {
-            ["pending", "clarified", "added", "deferred"].contains($0.status) && $0.purchaseOutcome == nil &&
-                (UUID(uuidString: $0.shopId).map { !closed.contains($0) } ?? true)
-        }.map(\.originalItem)
+        let needs = PantryRestockReview.householdNeeds(household, closed: closed)
         return PantryRestockReview.destination(food: food, workspace: ledger.workspace, closed: closed,
-            requestNames: names + deferred, sharedLineNames: sharedLines)
+            requestNames: needs.requests, sharedLineNames: needs.lines)
     }
 
     private func current(_ review: GroceryReview) -> Bool {

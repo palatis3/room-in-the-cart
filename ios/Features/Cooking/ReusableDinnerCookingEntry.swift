@@ -26,6 +26,7 @@ struct ReusableDinnerCookingEntry: View {
     @ObservedObject var ledger: LedgerModel
     let recipe: MealTemplate
     var acceptedID: UUID?
+    var bundled = false
     let permitted: () -> Bool
     @EnvironmentObject private var access: WorkspaceAccess
     @EnvironmentObject private var household: HouseholdModel
@@ -35,7 +36,10 @@ struct ReusableDinnerCookingEntry: View {
     private var identity: CapturePrivateIdentity? {
         guard scene == .active, UIApplication.shared.applicationState == .active, UIApplication.shared.isProtectedDataAvailable,
               child?.presented != true, household.projection?.grantId == nil, ledger.ready, permitted() else { return nil }
-        if let acceptedID {
+        if bundled {
+            guard acceptedID == nil,
+                  BundledDinnerRegistry.contains(recipe, in: DinnerPatternCatalog.patterns, workspace: ledger.workspace) else { return nil }
+        } else if let acceptedID {
             guard ledger.workspace.dinnerPlanning.acceptedDinners.contains(where: { $0.id == acceptedID && $0.template == recipe })
             else { return nil }
         } else if !ledger.workspace.mealTemplates.contains(recipe) { return nil }

@@ -68,6 +68,57 @@ import XCTest
         assertLot(wheat, contains: "5 units")
     }
 
+    func testOneUnknownCountCanWaitAndAnInvalidLabelDoesNotDeduct() {
+        openPantry(reset: true)
+        let id = addLot("Cabbage", amount: "")
+        tap(app.buttons["pantry.recheck"])
+        let later = app.buttons["pantry.recheck.later"]
+        reveal(later)
+        capture("One uncertain count")
+        tap(later)
+        XCTAssertFalse(app.buttons["pantry.recheck.save"].exists)
+        tap(app.buttons["pantry.recheck.done"])
+        reveal(app.buttons[id])
+        tap(app.buttons["pantry.moreTools"])
+        tap(app.buttons["pantry.leftoverLabels"])
+        let code = app.textFields["leftovers.code"]
+        tap(code)
+        code.typeText("2222-2222-2222\n")
+        tap(app.buttons["leftovers.open"])
+        XCTAssertTrue(element("leftovers.noMatch").waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["leftovers.claim"].exists)
+        capture("Unmatched private container label")
+    }
+
+    func testDiscardReasonShowsOnNextShopAndCanBeHidden() {
+        openPantry(reset: true)
+        let id = addLot("Peaches", amount: "4")
+        tap(app.buttons[id])
+        tap(app.buttons["pantry.discarded"])
+        tap(app.buttons["pantry.discardChoices"])
+        tap(app.buttons["Too much"])
+        let reason = element("pantry.discardReason")
+        XCTAssertEqual(reason.value as? String, "Too much")
+        capture("Choose an optional reason")
+        tap(app.buttons["Review discard"])
+        let confirm = app.buttons["pantry.confirm"]
+        tap(confirm)
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 8))
+        tap(app.tabBars.buttons["Shop"])
+        let entry = element("quickGrocery.name")
+        tap(entry)
+        entry.typeText("Peaches\n")
+        XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 8))
+        tap(app.buttons["quickGrocery.dismissKeyboard"])
+        tap(app.buttons["openPickupList"])
+        let reminder = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "shop.lastDiscard.")).firstMatch
+        XCTAssertTrue(reminder.waitForExistence(timeout: 8))
+        XCTAssertTrue(reminder.label.contains("Too much"))
+        capture("Next purchase reminder")
+        tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "shop.hideDiscard.")).firstMatch)
+        XCTAssertTrue(reminder.waitForNonExistence(timeout: 8))
+    }
+
     func testDiscardHistoryKeepsTheReasonAndShowsOneEventAfterRelaunch() {
         openPantry(reset: true)
         let id = addLot("Peaches", amount: "4")
