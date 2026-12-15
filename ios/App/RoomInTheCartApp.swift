@@ -1600,8 +1600,11 @@ struct SettingsView: View {
 
     private var searchBar: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Theme.secondary).accessibilityHidden(true)
-            TextField(tr("Search settings"), text: $query)
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.secondary).accessibilityHidden(true)
+            }
+            let prompt = typeSize.isAccessibilitySize ? tr("Search") : tr("Search settings")
+            TextField(tr("Search settings"), text: $query, prompt: Text(prompt).foregroundColor(Theme.secondary))
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .focused($searchFocused).submitLabel(.search)
                 .onSubmit { searchFocused = false }
@@ -1700,7 +1703,7 @@ struct SettingsView: View {
                                       symbol: "square.stack.3d.up", tint: DinnerTint.sage)
                 }
                 .accessibilityLabel(SurfaceCopy.text("Device shortcuts"))
-                .accessibilityHint(tr("Reminders, Siri and widgets"))
+                .accessibilityValue(tr("Reminders, Siri and widgets"))
                 .accessibilityIdentifier("settings.shortcuts")
             }
         } header: {
@@ -1723,7 +1726,7 @@ struct SettingsView: View {
                                           symbol: "person.2", tint: DinnerTint.sage)
                     }
                     .accessibilityLabel(tr("Household requests"))
-                    .accessibilityHint(accountDetail)
+                    .accessibilityValue(accountDetail)
                 }
                 if visible.contains(.child) {
                     Button { showingFamilyGuide = true } label: {

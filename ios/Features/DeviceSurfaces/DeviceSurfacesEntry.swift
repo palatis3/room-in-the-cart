@@ -39,6 +39,7 @@ struct DeviceSurfacesEntry: View {
                                                   symbol: "bell", tint: DinnerTint.honey)
                             }
                             .accessibilityLabel(SurfaceCopy.text("Local reminders"))
+                            .accessibilityValue(SurfaceCopy.text("Set an alert for a store offer or a grocery you saved for later."))
                             .accessibilityIdentifier("surfaces.localReminders")
                         }
                     }
