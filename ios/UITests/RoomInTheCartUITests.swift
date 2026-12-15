@@ -1434,6 +1434,13 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, "backup")
         XCTAssertTrue(backup.isHittable)
         tap(app.buttons["settings.clear"])
+        field.typeText("account settings\n")
+        XCTAssertTrue(app.buttons["Household requests"].waitForExistence(timeout: 8))
+        XCTAssertFalse(backup.exists)
+        tap(app.buttons["settings.clear"])
+        field.typeText("restore a file\n")
+        XCTAssertTrue(backup.waitForExistence(timeout: 8))
+        tap(app.buttons["settings.clear"])
         field.typeText("zzqq\n")
         let showAll = app.buttons["settings.showAll"]
         XCTAssertTrue(showAll.waitForExistence(timeout: 8))

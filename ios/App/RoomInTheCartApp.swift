@@ -1422,11 +1422,15 @@ struct SettingsView: View {
             case .help: [helpText("Search offline help"), tr("Guides and questions")]
             case .privacy: [helpText("Privacy and data"), tr("Your data")]
             case .support: [helpText("Contact support"), tr("Help by email")]
-            case .account: [tr("Household requests"), tr("Account, sign in, invitations, delete account")]
+            case .account:
+                [tr("Household requests"), tr("Sign-in and account settings"),
+                 tr("Account, sign in, invitations, delete account")]
             case .child: [GuardianCopy.text("Child permissions"), tr("Household"), tr("Family and guardian controls")]
             case .membership: [tr("Household membership"), tr("Subscription, billing, renew and restore purchases")]
             case .pantry: [householdPantryText("Household pantry")]
-            case .recovery: [recordsText("Export or recover records"), tr("Your data"), tr("Backup, restore, import and erase")]
+            case .recovery:
+                [recordsText("Export or recover records"), recordsText("Save a copy, restore a file or manage local data"),
+                 tr("Your data"), tr("Backup, restore, import and erase")]
             case .corrections: [captureText("Spelling corrections"), tr("Your data")]
             case .feedback: [pTr("Offer optional feedback after a pickup"), tr("Feedback")]
             case .measurement: [pTr("Optional household measurement"), tr("Feedback")]
