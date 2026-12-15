@@ -476,7 +476,7 @@ struct PantryHomeView: View {
     @ViewBuilder private func shortcuts(_ snapshot: PantryRepository.Snapshot) -> some View {
         Section {
             if offersTonight {
-                if snapshot.lots.count <= 3 {
+                if snapshot.lots.isEmpty {
                     ThreeFoodsLink(purchases: model.threeFoodReceiptNames)
                 }
                 Button { openMealIdeas = true } label: {
@@ -496,9 +496,6 @@ struct PantryHomeView: View {
                 }.buttonStyle(.plain).accessibilityIdentifier("pantry.discoverMeals")
                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
             }
-            if offersStaplePrompts && !snapshot.lots.isEmpty {
-                PantryRecheckLink(model: model)
-            }
             if !snapshot.lots.isEmpty, let household {
                 NavigationLink {
                     PantryVoiceView(model: model, household: household, origin: snapshot.state.workspaceID)
@@ -510,6 +507,10 @@ struct PantryHomeView: View {
                 .disabled(!model.canEdit)
                 .accessibilityIdentifier("pantry.recordFoodUse")
                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+            }
+            if offersStaplePrompts && !snapshot.lots.isEmpty {
+                PantryRecheckLink(model: model)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
             }
         }
     }

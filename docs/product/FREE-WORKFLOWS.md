@@ -6,7 +6,7 @@ The first visit should answer “What can I make, and what am I missing?” A re
 
 | When someone needs help | Where they start | What the app should do |
 | --- | --- | --- |
-| 01 · I have three foods | Pantry before setup, on a small shelf, or in Pantry tools | Offer names from recent receipts and the recipe catalog. Ask for amounts only in the matching unit. Show dinners for two and one-item gaps. Review the destination before adding a shortage. |
+| 01 · I have three foods | Pantry before setup, on an empty shelf, or in Pantry tools | Offer names from recent receipts and the recipe catalog. Ask for amounts only in the matching unit. Show dinners for two and one-item gaps. Review the destination before adding a shortage. |
 | 02 · We eat this often | Dinners → My recipes, then Shop → Reuse → Favorite dinners on the next trip | Keep three reusable choices across recipes and accepted dinners. Review missing ingredients directly from an editable list. Choosing a fourth keeps the original recipe and existing meal plans. |
 | 03 · What will this recipe cost tonight? | Dinners → recipe review, including reviewed text, links and screenshots | Review servings and pantry matches beside the ingredients. Price whole packs, call out unknowns, then add groceries. Return to the original to save it independently. |
 | 04 · Is there enough at home? | Grocery details or Shop in store → Ask someone at home. The other adult opens Checks at home in the shared shop or Household. | Show the recipient, answer, time and optional count. The shopper decides whether to buy. A reply changes neither stock nor the list. |

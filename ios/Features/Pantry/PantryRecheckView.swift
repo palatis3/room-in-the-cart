@@ -16,11 +16,10 @@ struct PantryRecheckLink: View {
         NavigationLink {
             PantryRecheckView(model: model)
         } label: {
-            PantryRouteLabel(recheckText("Quick pantry check"),
-                             detail: recheckText("Check up to five items before your next meal or shop."),
-                             systemImage: "checklist")
+            PantryRouteLabel(recheckText("Quick pantry check"), systemImage: "checklist")
         }
         .disabled(!model.canEdit)
+        .accessibilityHint(recheckText("Check up to five items before your next meal or shop."))
         .accessibilityIdentifier("pantry.recheck")
     }
 }
