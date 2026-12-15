@@ -62,7 +62,7 @@ struct SharedDeliveryView: View {
         WorkingForm {
             if model.canReadDelivery, model.scope.shopId == shopID {
                 NavigationLink { SharedFinancialEvidenceView(model: model, shopID: shopID) } label: {
-                    Label(ht("Shared financial evidence"), systemImage: "receipt")
+                    HistoryRouteLabel(ht("Shared financial evidence"), symbol: "receipt")
                 }.accessibilityIdentifier("delivery.financial")
                 if let page = model.deliveryRecord, page.shopId == UUID(uuidString: shopID) {
                     if let inbox = household.shopperInbox, inbox.supportsPurchaseConfirmation,
@@ -77,18 +77,26 @@ struct SharedDeliveryView: View {
                         Button(ht("Add a delivery")) { choosingLine = true }.buttonStyle(PrimaryAction())
                     }
                     if model.canReadMealRecovery, model.shop?.phase == "placed" {
-                        NavigationLink(sharedRecoveryText("Repair a scheduled meal")) {
+                        NavigationLink {
                             SharedRecoveryDeskView(model: model, household: household, shopID: page.shopId)
+                        } label: {
+                            HistoryRouteLabel(sharedRecoveryText("Repair a scheduled meal"),
+                                              symbol: "arrow.triangle.2.circlepath", tint: DinnerTint.honey)
                         }.accessibilityIdentifier("recovery.open")
                     }
                     if page.coverageAvailable == true, page.meals?.isEmpty == false {
-                        Button(ht("Delivered food by meal")) { showingCoverage = true }
+                        Button { showingCoverage = true } label: {
+                            HistoryRouteLabel(ht("Delivered food by meal"), symbol: "fork.knife", tint: DinnerTint.sage)
+                        }
                     }
                     if model.canReadPantry {
-                        NavigationLink(ht("Pantry and freezer")) { SharedPantryView(model: model, household: household, shopID: page.shopId) }
-                            .accessibilityIdentifier("delivery.openPantry")
+                        NavigationLink {
+                            SharedPantryView(model: model, household: household, shopID: page.shopId)
+                        } label: {
+                            HistoryRouteLabel(ht("Pantry and freezer"), symbol: "cabinet", tint: DinnerTint.sage)
+                        }.accessibilityIdentifier("delivery.openPantry")
                     }
-                    if page.sources.isEmpty { Text(ht("No deliveries recorded yet.")) }
+                    if page.sources.isEmpty { HistoryPanel(ht("No deliveries recorded yet."), pose: .basket) }
                     ForEach(page.sources) { source in
                         Section {
                             if let line = page.lines.first(where: { $0.id == source.lineId }) {
@@ -120,8 +128,7 @@ struct SharedDeliveryView: View {
                                 Button(ht("Meal ingredient matches")) { matchingSource = source }
                             }
                         } header: {
-                            Text(verbatim: source.foodName).marketJournalTitle(.title3)
-                                .fixedSize(horizontal: false, vertical: true)
+                            HistoryHeading(source.foodName, symbol: "bag")
                         }
                     }
                 }
@@ -451,7 +458,7 @@ private struct SharedDeliveryEditor: View {
                     LabeledContent(ht("Received quantity"), value: deliveryQuantityText(source.arrival?.received))
                     amountFields(ht("Usable quantity"))
                 }
-                if let error { Text(error) }
+                if let error { Text(error).foregroundStyle(Theme.error) }
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(action.title)
@@ -482,11 +489,11 @@ private struct SharedDeliveryEditor: View {
 
     @ViewBuilder private func amountFields(_ label: String) -> some View {
         Section {
-            TextField(label, text: $literal).accessibilityIdentifier("delivery.amount")
+            TextField(label, text: $literal).textFieldStyle(WorkingInputStyle()).accessibilityIdentifier("delivery.amount")
             Picker(ht("Unit"), selection: $unit) {
                 ForEach(UnitOfMeasure.allCases, id: \.self) { Text(dinnerUnit($0)).tag($0) }
             }
-        } header: { Text(label) } footer: { Text(ht("Leave the quantity blank if it is unknown. Enter 0 for a confirmed zero.")) }
+        } header: { HistoryHeading(label, symbol: "scalemass") } footer: { Text(ht("Leave the quantity blank if it is unknown. Enter 0 for a confirmed zero.")) }
     }
     private func quantity() throws -> SharedMealQuantity? {
         guard let value = try DinnerEntry.quantity(literal, unit: unit) else { return nil }

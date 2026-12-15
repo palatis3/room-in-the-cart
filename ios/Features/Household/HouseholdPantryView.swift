@@ -9,7 +9,7 @@ struct HouseholdPantryLink: View {
             NavigationLink {
                 HouseholdPantryView(household: household, scope: scope, service: service)
             } label: {
-                WorkingRouteLabel(householdPantryText("Household pantry"), systemImage: "cabinet")
+                HistoryRouteLabel(householdPantryText("Household pantry"), symbol: "cabinet", tint: DinnerTint.sage)
             }.accessibilityIdentifier("household.pantry")
         }
     }
@@ -42,7 +42,10 @@ struct HouseholdPantryView: View {
                     }
                     if let page = model.page {
                         Section {
-                            HouseholdPantryDestination(name: destination, welcoming: model.lots.isEmpty)
+                            HouseholdPantryDestination(name: destination, pose: model.lots.isEmpty ? .welcome : .searching)
+                                .dinnerPaper(DinnerTint.sage)
+                                .listRowInsets(EdgeInsets())
+                                .listRowBackground(Color.clear)
                             if model.pending == nil {
                                 Button { sheet = .addition(page) } label: {
                                     Label(ht("Add food to storage"), systemImage: "plus")
@@ -56,7 +59,7 @@ struct HouseholdPantryView: View {
                             }
                             HouseholdTonightLink(household: household)
                             Button { sheet = .staples } label: {
-                                WorkingRouteLabel(householdPantryText("Staple reminders"), systemImage: "bell")
+                                PantryRouteLabel(householdPantryText("Staple reminders"), systemImage: "bell")
                             }
                             .accessibilityIdentifier("householdPantry.staples")
                         }
@@ -85,7 +88,7 @@ struct HouseholdPantryView: View {
                                         Button(ht("Cancel"), role: .cancel) {}
                                     }
                             } header: {
-                                Text(householdPantryText("Saved pantry change")).marketJournalTitle(.title2)
+                                HistoryHeading(householdPantryText("Saved pantry change"), symbol: "clock.arrow.circlepath")
                             }
                         }
                         Section {
@@ -110,7 +113,7 @@ struct HouseholdPantryView: View {
                                     .accessibilityIdentifier("householdPantry.more")
                             }
                         } header: {
-                            Text(householdPantryText("Stored food")).marketJournalTitle(.title2)
+                            HistoryHeading(householdPantryText("Stored food"), symbol: "cabinet")
                         } footer: {
                             if model.lots.contains(where: { $0.origin == .delivery }) {
                                 Text(householdPantryText("The shopper can correct delivery amounts in What came home for that order."))
@@ -121,7 +124,7 @@ struct HouseholdPantryView: View {
                             NavigationLink {
                                 SharedFeedbackWithdrawalView(household: household, scope: model.scope, service: service)
                             } label: {
-                                WorkingRouteLabel(cookingText("Review my shared meal feedback"), systemImage: "text.bubble")
+                                PantryRouteLabel(cookingText("Review my shared meal feedback"), systemImage: "text.bubble")
                             }
                         }
                     }
@@ -171,7 +174,7 @@ struct HouseholdPantryView: View {
 
 private struct HouseholdPantryDestination: View {
     let name: String
-    var welcoming = false
+    var pose: PantryPear.Pose? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -181,8 +184,8 @@ private struct HouseholdPantryDestination: View {
                 BrandScopeLabel(pantryText("Adults with pantry access can see and update this food."), systemImage: "person.2")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if welcoming && !typeSize.isAccessibilitySize {
-                PantryPear(pose: .welcome, size: 76)
+            if let pose, !typeSize.isAccessibilitySize {
+                PantryPear(pose: pose, size: typeSize >= .xxLarge ? 52 : 76)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -324,13 +327,13 @@ private struct HouseholdPantryEditor: View {
 
     var body: some View {
         WorkingForm {
-            HouseholdPantryDestination(name: destination)
+            HouseholdPantryDestination(name: destination, pose: reviewed?.useFirstAt != nil || reviewed?.storedAt != nil ? .dates : nil)
             if let reviewed {
                 Section {
                     PantryAdditionFacts(addition: reviewed)
                     Button(householdPantryText("Edit addition"), systemImage: "pencil") { self.reviewed = nil }
                 } header: {
-                    Text(householdPantryText("Review pantry addition")).marketJournalTitle(.title3)
+                    HistoryHeading(householdPantryText("Review pantry addition"), symbol: "checklist")
                 }
                 HouseholdPantryConfirmButton(model: model, page: page, change: .addition(reviewed),
                     title: householdPantryText("Confirm and add food"), identifier: "householdPantry.confirm", closeEditor: closeEditor)
@@ -346,7 +349,7 @@ private struct HouseholdPantryEditor: View {
                                         knownUseFirst: $draft.knownUseFirst, useFirstAt: $draft.useFirstAt)
                     HouseholdStockExclusions(exclusions: $draft.exclusions, focus: $focus)
                 } header: {
-                    Text(pantryText("Storage details")).marketJournalTitle(.title3)
+                    HistoryHeading(pantryText("Storage details"), symbol: "calendar")
                 }
                 if invalid {
                     Text(householdPantryText("Check the food name, amount and exclusions.")).foregroundStyle(Theme.error)

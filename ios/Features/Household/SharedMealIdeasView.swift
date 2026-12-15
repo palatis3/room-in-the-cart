@@ -56,6 +56,7 @@ private struct SharedMealIdeaEditor: View {
     @ObservedObject var household: HouseholdModel
     let onPropose: (SharedMealIdeaPage.Idea, SharedMealChangeScope) -> Void
     @State private var selection = SharedMealIdeaSelection()
+    @State private var templateUses = 0
     @State private var reviewed = false
     @State private var blockedAuthors: Set<UUID> = []
     @State private var reviewApproval = false
@@ -81,11 +82,15 @@ private struct SharedMealIdeaEditor: View {
                     .privacySensitive()
                 Text(ht("Enter only food evidence this household may share. Private device stock, prices, and decision history are not imported."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
-                Section(ht("Saved household ideas")) {
+                Section {
                     ForEach(page.ideas.filter { !blockedAuthors.contains($0.actorId) }) { idea in
                         Button { selection.select(idea, memberID: model.scope.memberID); reviewed = false } label: {
-                            VStack(alignment: .leading) { Text(verbatim: idea.draft.title); Text(idea.state == "approved" ? ht("Adult approved") : ht("Draft only")) }
+                            HistoryRouteLabel(idea.draft.title,
+                                detail: idea.state == "approved" ? ht("Adult approved") : ht("Draft only"),
+                                symbol: idea.state == "approved" ? "checkmark.seal" : "square.and.pencil",
+                                tint: idea.state == "approved" ? DinnerTint.sage : DinnerTint.lavender)
                         }.disabled(model.pending != nil)
+                        .accessibilityAddTraits(selection.id == idea.id ? .isSelected : [])
                         if let field = SharedMessageField.mealIdeaTitle(idea, shopper: page.shopper, memberID: model.scope.memberID) {
                             SharedSafetyButton(channel: household.sharedSafetyChannel(afterBlock: {
                                 guard model.live else { return }
@@ -95,9 +100,20 @@ private struct SharedMealIdeaEditor: View {
                             }), fields: [field])
                         }
                     }
-                    Button(ht("New manual household idea")) { newDraft() }
+                    Button(ht("New manual household idea"), systemImage: "plus") { newDraft() }
                         .disabled(model.pending != nil)
-                    Button(ht("Use editable household idea template")) { template() }.disabled(model.pending != nil)
+                    Button(action: template) {
+                        HistoryPanel(ht("Bean and rice bowls"), detail: ht("Use editable household idea template"),
+                                     pose: .cook, tint: DinnerTint.honey, acknowledgement: templateUses)
+                    }
+                    .buttonStyle(DinnerPress())
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .accessibilityLabel(ht("Use editable household idea template"))
+                    .accessibilityHint(ht("Bean and rice bowls"))
+                    .disabled(model.pending != nil)
+                } header: {
+                    HistoryHeading(ht("Saved household ideas"), symbol: "lightbulb")
                 }
                 ideaFields
             } else if model.busy {
@@ -105,9 +121,11 @@ private struct SharedMealIdeaEditor: View {
             }
             if let notice = model.notice { Text(notice).accessibilityIdentifier("household-idea-notice") }
             if model.pending != nil {
-                Section(ht("Unconfirmed household idea")) {
+                Section {
                     Button(ht("Reconcile household idea status")) { Task { await model.reconcile() } }
                     Button(ht("Retry exact saved idea")) { Task { await model.retry() } }
+                } header: {
+                    HistoryHeading(ht("Unconfirmed household idea"), symbol: "clock.arrow.circlepath")
                 }
             }
             Button(ht("Refresh household ideas")) { Task { await model.load() } }
@@ -127,7 +145,7 @@ private struct SharedMealIdeaEditor: View {
 
     @ViewBuilder private var ideaFields: some View {
         Group {
-            Section(ht("Editable household idea")) {
+            Section {
                 TextField(ht("Meal name"), text: draftBinding.title)
                     .autocorrectionDisabled()
                     .focused($inputFocus, equals: "title")
@@ -137,6 +155,9 @@ private struct SharedMealIdeaEditor: View {
                 multilineField(ht("Assumed extras, one per line"), values: draftBinding.assumedExtras, focus: "extras")
                 multilineField(ht("Shared household exclusions, one per line"), values: draftBinding.exclusions, focus: "exclusions")
                 Text(ht("Review exclusions with the household. This does not read private decision history."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            } header: {
+                HistoryHeading(ht("Editable household idea"), symbol: "square.and.pencil")
             }.disabled(!own || model.pending != nil)
             if model.page?.preferenceRevision != nil {
                 Section(dinnerText("Meal preference details")) {
@@ -192,6 +213,7 @@ private struct SharedMealIdeaEditor: View {
                     draft = reviewedDraft
                     Task { await model.write(ideaID: selectedID, draft: reviewedDraft, approve: false, reviewed: false) }
                 }
+                    .buttonStyle(PrimaryAction(journal: true))
                     .disabled(model.pending != nil || saved?.draft == draft).accessibilityIdentifier("household-idea-save")
             }
             if let saved, saved.draft == draft {
@@ -211,11 +233,15 @@ private struct SharedMealIdeaEditor: View {
                 }
                 if saved.state == "approved" && saved.preview.requiresPreferenceReview != true {
                     Text(ht("Approved idea only. It is not scheduled and has changed no shared shopping lines."))
+                        .font(.body.weight(.medium)).dinnerPaper(DinnerTint.sage)
+                        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                     Button(ht("Separately propose this approved meal")) { onPropose(saved, model.scope) }
+                        .buttonStyle(PrimaryAction(journal: true))
                         .disabled(!own).accessibilityIdentifier("household-idea-propose")
                 } else if own {
                     Toggle(ht("I reviewed these household quantities, exclusions, reservations, and usable packs"), isOn: $reviewed)
                     Button(ht("Review adult approval")) { reviewApproval = true }
+                        .buttonStyle(PrimaryAction(journal: true))
                         .disabled(!reviewed || !saved.preview.canApprove || model.pending != nil).accessibilityIdentifier("household-idea-approve")
                 }
             } else { Text(ht("Save corrections to receive a fresh household preview. Saving edits replaces any earlier approval of this draft.")) }
@@ -243,6 +269,7 @@ private struct SharedMealIdeaEditor: View {
 
     private func template() {
         newDraft()
+        templateUses += 1
         draft = .init(title: ht("Bean and rice bowls"), source: "app_template", servings: 2, minutes: 25,
             assumedExtras: [ht("Water and cooking equipment; review any seasoning separately")],
             ingredients: [.init(name: ht("Rice"), required: 150, evidence: ht("Template quantity; household stock and package evidence still needed")),
@@ -253,7 +280,7 @@ private struct SharedMealIdeaEditor: View {
 struct SharedMealIdeaPreviewView: View {
     let idea: SharedMealIdeaPage.Idea
     var body: some View {
-        Section(ht("Reviewed household supply")) {
+        Section {
             ForEach(idea.preview.ingredients) { p in
                 if let ingredient = idea.draft.ingredients.first(where: { $0.id == p.id }) {
                     Text(verbatim: ingredient.name).font(.headline)
@@ -261,13 +288,17 @@ struct SharedMealIdeaPreviewView: View {
                     LabeledContent(ht("Named reserved quantity"), value: p.reserved?.text ?? ht("Unknown"))
                     LabeledContent(ht("Remaining household stock"), value: p.remaining?.text ?? ht("Unknown"))
                     LabeledContent(ht("Uncovered quantity"), value: p.shortage?.text ?? ht("Unknown"))
+                        .fontWeight(.semibold).monospacedDigit()
                     LabeledContent(ht("Whole packs needed"), value: p.wholePacks.map(String.init) ?? ht("Unknown"))
                     if p.arithmeticUnavailable == true { Text(ht("This fraction exceeds the supported exact calculation range. Review smaller equivalent quantities.")) }
                     if p.excluded { Text(ht("This ingredient conflicts with a reviewed household exclusion. Replace or remove it.")) }
                     Text(ht("Price unresolved. The shopper must separately review shared packs and budget."))
+                        .font(.subheadline).foregroundStyle(Theme.warning)
                 }
             }
             if !idea.preview.canApprove { Text(ht("Resolve exclusions and unknown stock, quantity, pack, or usable yield before approval.")) }
+        } header: {
+            HistoryHeading(ht("Reviewed household supply"), symbol: "cabinet")
         }
     }
 }

@@ -43,7 +43,10 @@ struct SharedFallbackOptionsView: View {
         WorkingForm {
             if live, let currency {
                 Section {
-                    WorkingRecordHeading(target.title, detail: sharedMealScheduleText(target.day), systemImage: "calendar")
+                    HistoryPanel(target.title, detail: sharedMealScheduleText(target.day),
+                                 pose: trip.include ? .basket : .cook, tint: DinnerTint.honey,
+                                 acknowledgement: trip.include ? 1 : 0)
+                        .privacySensitive()
                     Text(fallbackText("Select recipes, then check the food and time for each. Comparing won’t change this meal."))
                     LabeledContent(ht("Portions"), value: target.portions.formatted())
                     if !target.exclusions.isEmpty { LabeledContent(ht("Meal exclusions"), value: target.exclusions.joined(separator: ", ")) }
@@ -81,6 +84,7 @@ struct SharedFallbackOptionsView: View {
                     editing = false
                     Task { await compare() }
                 }
+                .buttonStyle(PrimaryAction(journal: true))
                 .disabled(model.busy || preparing || !candidates.contains(where: \.selected))
                 .accessibilityIdentifier("fallback.compare")
                 if hasCompared, let options = model.ranking, options.target.id == target.id, options.base == page.base {
@@ -155,19 +159,21 @@ struct SharedFallbackOptionsView: View {
             LabeledContent(fallbackText("Usual accepted option (minutes)"), value: usual.formatted())
         }
         ForEach(result.options) { option in
-            Section(option.title) {
+            Section {
                 Text(option.kind == "topUp" ? fallbackText("Another trip needed") : fallbackText("Uses food on hand"))
-                    .font(.headline)
+                    .font(.headline).foregroundStyle(option.kind == "topUp" ? Theme.warning : Theme.action)
                 SharedFallbackOptionFacts(option: option, usualMinutes: result.usualMinutes)
                 if option.repeatRequired { Text(fallbackText("Repeating this meal requires agreement.")) }
                 Button(fallbackText("Review this replacement")) { Task { await choose(option, reviewed: result) } }
                     .disabled(model.busy || preparing).accessibilityIdentifier("fallback.choose." + option.id.uuidString)
+            } header: {
+                HistoryHeading(option.title, symbol: option.kind == "topUp" ? "basket" : "cabinet")
             }
         }
         ForEach(result.conditional, id: \.candidateId) { row in
             if let candidate = library.candidates.first(where: { $0.id == row.candidateId && $0.revision == row.revision }) {
-                Section(candidate.recipe.title) {
-                    Text(fallbackReason(row.reason))
+                Section {
+                    Text(fallbackReason(row.reason)).fontWeight(.medium).foregroundStyle(Theme.warning)
                     if let minutes = row.minutes { LabeledContent(fallbackText("Minutes needed"), value: minutes.formatted()) }
                     if let minutes = row.availableMinutes { LabeledContent(fallbackText("Minutes available"), value: minutes.formatted()) }
                     if let packs = row.requiredPacks { LabeledContent(fallbackText("Packs required"), value: packs.formatted()) }
@@ -176,6 +182,8 @@ struct SharedFallbackOptionsView: View {
                         if let amount = row.extraCashMinor { LabeledContent(fallbackText("Whole-trip extra cash"), value: fallbackCash(amount, currency)) }
                         if let limit = row.budgetMinor { LabeledContent(fallbackCurrencyLabel("Whole-trip spending limit (%@)", currency: currency), value: fallbackCash(limit, currency)) }
                     }
+                } header: {
+                    HistoryHeading(candidate.recipe.title, symbol: "exclamationmark.triangle")
                 }
             }
         }

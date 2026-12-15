@@ -38,17 +38,24 @@ struct SharedRecoveryCoverageView: View {
                         }
                         if model.shop?.phase == "placed", meal.needs.contains(where: { $0.priority == "required" }),
                            snapshot.coverage.needs.contains(where: { $0.occurrenceId == meal.id && $0.missing.map { $0.numerator != "0" } == true }) {
-                            NavigationLink(weekReviewText("Repair this short delivery")) {
+                            NavigationLink {
                                 SharedRecoveryDeskView(model: model, household: household, shopID: delivery.shopId, shortfallMealID: meal.id)
+                            } label: {
+                                HistoryRouteLabel(weekReviewText("Repair this short delivery"),
+                                                  symbol: "arrow.triangle.2.circlepath", tint: DinnerTint.honey)
                             }.accessibilityIdentifier("week.repair." + meal.id.uuidString)
                         }
                         if let sealed = delivery.meals?.first(where: { $0.id == meal.id && $0.revision == meal.sourceMealRevision }) {
-                            NavigationLink(pTr("Preview a dated cook instruction")) {
+                            NavigationLink {
                                 SharedDeliveryCookView(model: model, household: household, page: delivery,
                                     coverage: .recovered(snapshot.record, snapshot.coverage, meal), occurrence: sealed)
+                            } label: {
+                                HistoryRouteLabel(pTr("Preview a dated cook instruction"), symbol: "book", tint: DinnerTint.sage)
                             }.accessibilityIdentifier("recovery.cook." + meal.id.uuidString)
                         }
-                    } header: { Text(verbatim: meal.title + " · " + (sharedMealScheduleText(meal.day, locale: locale))) }
+                    } header: {
+                        HistoryHeading(meal.title + " · " + sharedMealScheduleText(meal.day, locale: locale), symbol: "calendar")
+                    }
                 }
             } else if failed || !allowed || snapshot != nil {
                 Text(sharedRecoveryText("Refresh the current meal record."))

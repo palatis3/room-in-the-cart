@@ -1,6 +1,31 @@
 import SwiftUI
 import HouseholdClient
 
+/// Only count the switches visible in this review. The command still checks its own authorization and consent.
+struct SharedReviewProgress: View {
+    let checks: [Bool]
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        if !checks.isEmpty {
+            let count = checks.filter { $0 }.count
+            let summary = String.localizedStringWithFormat(ht("Review checklist · %lld of %lld"), Int64(count), Int64(checks.count))
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: summary).font(.headline).monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
+                    ProgressView(value: Double(count), total: Double(checks.count))
+                        .tint(Theme.action).accessibilityHidden(true)
+                }
+                if !type.isAccessibilitySize {
+                    DinnerPear(count == checks.count ? .checked : .book, size: 52, acknowledgement: count)
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
 struct SharedTrackingShopView: View {
     @ObservedObject var owner: HouseholdShopModel
     @StateObject private var flow: SharedTrackingFlowModel
@@ -42,12 +67,14 @@ struct SharedTrackingFlowView: View {
             if let checkoutResult {
                 switch checkoutResult {
                 case .frozen:
-                    Text(st("Pickup frozen")).font(.headline).accessibilityIdentifier("sharedTracking.frozen")
+                    HistoryPanel(st("Pickup frozen"), pose: .checked, tint: DinnerTint.sage)
+                        .accessibilityElement(children: .combine).accessibilityIdentifier("sharedTracking.frozen")
                         .accessibilityFocused($resultFocused)
                     Button(st("Done")) { model.clear(); dismiss() }
                         .buttonStyle(PrimaryAction()).accessibilityIdentifier("sharedTracking.done")
                 case .renewed:
-                    Text(st("Review saved")).font(.headline).accessibilityIdentifier("sharedTracking.renewed")
+                    HistoryPanel(st("Review saved"), pose: .checked, tint: DinnerTint.sage)
+                        .accessibilityElement(children: .combine).accessibilityIdentifier("sharedTracking.renewed")
                         .accessibilityFocused($resultFocused)
                     Button(st("Check and freeze pickup")) { Task { await model.load() } }
                         .buttonStyle(PrimaryAction()).accessibilityIdentifier("sharedTracking.continueFreeze")
@@ -69,6 +96,7 @@ struct SharedTrackingFlowView: View {
                             } else { entry(page); partialMealEntry() }
                             packEntry()
                             Button(st("Review all changes and pickup")) { Task { await model.preview() } }
+                                .buttonStyle(PrimaryAction(journal: true))
                                 .accessibilityIdentifier("sharedTracking.preview")
                             if page.status == .enabled, model.request == nil, model.edited == nil {
                                 history(page); rebind(page)
@@ -109,26 +137,30 @@ struct SharedTrackingFlowView: View {
     @ViewBuilder private func current(_ page: SharedTrackingPage) -> some View {
         let state = page.state
         let graph = state?.graph ?? page.projection?.state.graph
-        Section(st("Current pickup")) {
-            LabeledContent(st("Shop revision"), value: String(page.shopRevision))
-            Text(st("Tracked subtotals are not complete household coverage. Unbound food is never available supply."))
+        Section {
+            HistoryPanel(st("Current pickup"),
+                         detail: st("Tracked subtotals are not complete household coverage. Unbound food is never available supply."),
+                         pose: .basket, tint: DinnerTint.sage)
+            LabeledContent(st("Shop revision"), value: String(page.shopRevision)).monospacedDigit()
             if let shop { SharedShopFields(quote: shop.quote, lines: shop.lines) }
             ShopperBudgetView(title: st("Current whole pickup cost"), value: page.checkout)
-            if let coverage = page.coverage, let graph { SharedTrackingFacts.coverageFacts(coverage, graph: graph) }
+            if let coverage = page.coverage, let graph { SharedTrackingFacts.coverageFacts(coverage, graph: graph, showsScope: false) }
         }
         if let graph { SharedTrackingFacts.graphFacts(graph, title: st("Current tracked sources and relationships")) }
         let catalog = state?.catalog ?? page.projection?.state.catalog ?? []
         let unbound = state?.unbound ?? page.projection?.state.unbound ?? []
-        Section(st("All authoritative commitments")) {
+        Section {
             ForEach(catalog, id: \.id) { fact in
                 VStack(alignment: .leading, spacing: 8) {
                     SharedTrackingFacts.factFacts(fact)
                     if let entry = unbound.first(where: { $0.factId == fact.id }) {
-                        Text(st("Unbound · not available supply"))
+                        SharedTrackingFacts.bindingLabel(bound: false)
                         if let transfer = entry.transferred { Text(st("Retained source identity")); SharedTrackingFacts.contribution(transfer) }
-                    } else { Text(st("Bound to tracked food")) }
+                    } else { SharedTrackingFacts.bindingLabel(bound: true) }
                 }.accessibilityElement(children: .contain).accessibilityIdentifier("sharedTracking.fact." + fact.id.string)
             }
+        } header: {
+            HistoryHeading(st("All authoritative commitments"), symbol: "list.bullet.clipboard")
         }
     }
     @ViewBuilder private func entry(_ page: SharedTrackingPage) -> some View {
@@ -150,12 +182,12 @@ struct SharedTrackingFlowView: View {
                 Text(st("Keep tracked items with existing commitments. Their removal needs a separate source review."))
             } }
         }
-        Section(st("Authored manual food")) {
+        Section {
             if page.status == .legacy { Text(st("Represent every basket item with an explicit source. Enter unrelated groceries separately; pack counts do not establish food amounts.")) }
             ForEach(model.draft.manuals) { entry in
                 let binding = model.row(\.manuals, id: entry.id, empty: TrackingManualEntry(id: entry.id))
                 VStack(alignment: .leading, spacing: 8) {
-                    if let id = entry.lineID, let pack = model.draft.packs.first(where: { $0.id == id }) { Text(pack.name) }
+                    if let id = entry.lineID, let pack = model.draft.packs.first(where: { $0.id == id }) { Text(pack.name).font(.headline) }
                     Toggle(st("Add a manual need"), isOn: binding.enabled)
                     if entry.enabled {
                         TextField(st("Food name"), text: binding.name, axis: .vertical)
@@ -170,6 +202,8 @@ struct SharedTrackingFlowView: View {
                     }
                 }.accessibilityElement(children: .contain).accessibilityIdentifier("sharedTracking.manual." + entry.id.string)
             }
+        } header: {
+            HistoryHeading(st("Authored manual food"), symbol: "square.and.pencil")
         }
             if page.status == .legacy {
                 Section(st("Bind each existing commitment")) {
@@ -259,7 +293,7 @@ struct SharedTrackingFlowView: View {
         }
     }
     @ViewBuilder private func packEntry() -> some View {
-        Section(st("Review usable food and whole packs separately")) {
+        Section {
             Text(st("Leave unknown usable food unresolved. Only tracked items receive pack reviews; the full basket remains visible in pickup review."))
             ForEach(model.draft.packs.filter { entry in model.page.map { model.draft.reviewLineIDs(page: $0, request: model.request).contains(entry.id) } == true }) { entry in
                 let binding = model.row(\.packs, id: entry.id, empty: TrackingPackEntry(id: entry.id, name: ""))
@@ -276,11 +310,15 @@ struct SharedTrackingFlowView: View {
                 Toggle(st("I accept unresolved quantities or restrictions for this item"), isOn: binding.acceptUnresolved)
                     .accessibilityIdentifier("sharedTracking.pack." + entry.id.string)
             }
+        } header: {
+            HistoryHeading(st("Review usable food and whole packs separately"), symbol: "shippingbox")
         }
     }
     @ViewBuilder private func candidateReview(_ review: SharedTrackingCandidateReview) -> some View {
-        Section(st("Review exact changes")) {
-            Text(st("Nothing is saved until Apply. Review the complete before and after facts, then the whole pickup."))
+        Section {
+            HistoryPanel(st("Review exact changes"),
+                         detail: st("Nothing is saved until Apply. Review the complete before and after facts, then the whole pickup."),
+                         pose: .book)
             LabeledContent(st("Review expires"), value: review.candidate.expiresAt)
         }
         if let shop = model.shop {
@@ -293,9 +331,11 @@ struct SharedTrackingFlowView: View {
                 LabeledContent(st("Checkout change"), value: householdMoney(request.reviewed.preview.changeMinor, currency: request.reviewed.preview.after.currency))
             }
         }
-        Section(st("Whole pickup cost before and after")) {
+        Section {
             ShopperBudgetView(title: st("Before"), value: review.candidate.disclosure.money.before)
             ShopperBudgetView(title: st("After"), value: review.candidate.disclosure.money.after)
+        } header: {
+            HistoryHeading(st("Whole pickup cost before and after"), symbol: "receipt")
         }
         if case .patch(let action) = review.candidate.action.command, let edit = action.mealEdit, case .none = review.candidate.disclosure.changes {
             Section(st("Meal before and after")) {
@@ -315,9 +355,9 @@ struct SharedTrackingFlowView: View {
                 ForEach(previous.catalog, id: \.id) { fact in
                     SharedTrackingFacts.factFacts(fact)
                     if let entry = previous.unbound.first(where: { $0.factId == fact.id }) {
-                        Text(st("Unbound · not available supply"))
+                        SharedTrackingFacts.bindingLabel(bound: false)
                         if let transferred = entry.transferred { SharedTrackingFacts.contribution(transferred) }
-                    } else { Text(st("Bound to tracked food")) }
+                    } else { SharedTrackingFacts.bindingLabel(bound: true) }
                 }
             }
             Section(st("Previous pack evidence")) {
@@ -331,7 +371,7 @@ struct SharedTrackingFlowView: View {
         }
         SharedTrackingFacts.graphFacts(review.candidate.after.graph, title: st("After"))
         SharedTrackingFacts.changes(review.candidate.disclosure.changes, currency: review.candidate.disclosure.money.after.currency)
-        Section(st("Complete pickup review")) {
+        Section {
             switch review.candidate.action.command {
             case .patch(let action): SharedShopFields(quote: action.quote, lines: action.lines)
             case .request: if let request = model.request { SharedShopFields(quote: request.reviewed.shop.quote, lines: request.basket) }
@@ -340,9 +380,9 @@ struct SharedTrackingFlowView: View {
             ForEach(review.candidate.after.catalog, id: \.id) { fact in
                 SharedTrackingFacts.factFacts(fact)
                 if let entry = review.candidate.after.unbound.first(where: { $0.factId == fact.id }) {
-                    Text(st("Unbound · not available supply"))
+                    SharedTrackingFacts.bindingLabel(bound: false)
                     if let transferred = entry.transferred { SharedTrackingFacts.contribution(transferred) }
-                } else { Text(st("Bound to tracked food")) }
+                } else { SharedTrackingFacts.bindingLabel(bound: true) }
             }
             ForEach(review.candidate.disclosure.pickup.packReviews, id: \.lineId) { pack in
                 Text(review.candidate.after.basket.first { $0.id == pack.lineId }?.name ?? pack.lineId.string)
@@ -352,22 +392,30 @@ struct SharedTrackingFlowView: View {
             }
             SharedTrackingFacts.identifiers(st("Unpriced basket items"), review.candidate.disclosure.pickup.unpricedBasketIds, state: review.candidate.after)
             SharedTrackingFacts.identifiers(st("Unresolved tracked pack items"), review.candidate.disclosure.pickup.unresolvedPackIds, state: review.candidate.after)
+        } header: {
+            HistoryHeading(st("Complete pickup review"), symbol: "basket")
         }
+        let money = review.candidate.disclosure.money.after
+        let overCap = money.status == "overCap"
+        let partial = ["unresolved", "scopeMismatch"].contains(money.status) || money.scope != "wholeCheckout"
         Section {
-            if review.candidate.disclosure.money.after.status == "overCap" {
+            SharedReviewProgress(checks: [overCap ? model.acceptOverage : nil, partial ? model.acceptUnknown : nil,
+                                          model.gate.changes, model.gate.pickup].compactMap { $0 })
+            if overCap {
                 Toggle(st("I accept this pickup over the cap"), isOn: $model.acceptOverage).accessibilityIdentifier("sharedTracking.acceptOverage")
             }
-            if ["unresolved", "scopeMismatch"].contains(review.candidate.disclosure.money.after.status) || review.candidate.disclosure.money.after.scope != "wholeCheckout" {
+            if partial {
                 Toggle(st("I accept this unknown or partial checkout cost"), isOn: $model.acceptUnknown).accessibilityIdentifier("sharedTracking.acceptUnknown")
             }
             acknowledgments()
             Button(st("Apply reviewed change once")) { Task { await model.apply() } }.disabled(!model.gate.canApply || !model.moneyAccepted)
+                .buttonStyle(PrimaryAction(journal: true))
                 .accessibilityIdentifier("sharedTracking.apply")
             Button(st("Edit again")) { model.editAgain() }.accessibilityIdentifier("sharedTracking.editAgain")
         }
     }
     @ViewBuilder private func freezeReview(_ page: SharedTrackingPage) -> some View {
-        Section(st("Freeze this exact pickup revision")) {
+        Section {
             Text(st("Freezing saves a dated snapshot. Sharing, retailer checkout, reporting placement and actual arrival remain separate actions."))
             if let state = page.state {
                 ForEach(state.packReviews, id: \.lineId) { pack in
@@ -377,8 +425,10 @@ struct SharedTrackingFlowView: View {
                 }
             }
             if page.freezeReview != nil {
+                SharedReviewProgress(checks: [model.gate.changes, model.gate.pickup])
                 acknowledgments()
                 Button(st("Freeze reviewed pickup")) { Task { await model.freeze() } }.disabled(!model.gate.canApply)
+                    .buttonStyle(PrimaryAction(journal: true))
                     .accessibilityIdentifier("sharedTracking.freeze")
             } else {
                 Text(st("Review and save the current food facts before freezing this pickup."))
@@ -391,6 +441,8 @@ struct SharedTrackingFlowView: View {
                     }.buttonStyle(PrimaryAction()).accessibilityIdentifier("sharedTracking.renewFreezeReview")
                 }
             }
+        } header: {
+            HistoryHeading(st("Freeze this exact pickup revision"), symbol: "lock")
         }
     }
     @ViewBuilder private func history(_ page: SharedTrackingPage) -> some View {

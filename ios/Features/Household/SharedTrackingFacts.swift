@@ -2,6 +2,17 @@ import SwiftUI
 import HouseholdClient
 
 enum SharedTrackingFacts {
+    static func bindingLabel(bound: Bool) -> some View {
+        Label {
+            Text(bound ? st("Bound to tracked food") : st("Unbound · not available supply"))
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: bound ? "link" : "exclamationmark.triangle").accessibilityHidden(true)
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(bound ? Theme.action : Theme.warning)
+    }
+
     @ViewBuilder static func factFacts(_ fact: SharedTrackingFact) -> some View {
         Text(fact.sourceLabel).font(.headline)
         Text(fact.originalText)
@@ -65,7 +76,7 @@ enum SharedTrackingFacts {
         }
     }
     @ViewBuilder static func graphFacts(_ graph: SharedDemandGraph, title: String) -> some View {
-        Section(title) {
+        Section {
             ForEach(graph.lines, id: \.id) { line in
                 VStack(alignment: .leading, spacing: 8) {
                     Text(line.name).font(.headline)
@@ -80,17 +91,24 @@ enum SharedTrackingFacts {
                 Text(SharedDemandCopy.quantity(edge.quantity)); conversion(edge.quantity)
                 Text(edge.confirmation.evidence); Text(edge.confirmation.confirmedAt)
             }
+        } header: {
+            HistoryHeading(title, symbol: "link")
         }
     }
-    @ViewBuilder static func coverageFacts(_ coverage: SharedTrackingCoverage, graph: SharedDemandGraph) -> some View {
-        Text(st("Tracked subtotals are not complete household coverage. Unbound food is never available supply."))
+    @ViewBuilder static func coverageFacts(_ coverage: SharedTrackingCoverage, graph: SharedDemandGraph, showsScope: Bool = true) -> some View {
+        if showsScope {
+            Text(st("Tracked subtotals are not complete household coverage. Unbound food is never available supply."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+        }
         Text(st(coverage.status == .unknown ? "Food quantities remain unknown" : coverage.status == .partial ? "Partial food tracking" : "Tracked food subtotals"))
+            .font(.headline).accessibilityAddTraits(.isHeader)
         ForEach(coverage.trackedSubtotals, id: \.lineId) { total in
             LabeledContent(graph.lines.first { $0.id == total.lineId }?.name ?? total.lineId.string,
                 value: SharedDemandCopy.amount(total.quantity, unit: total.unit))
         }
         LabeledContent(st("Unbound commitments"), value: String(coverage.unboundFactIds.count))
         LabeledContent(st("Protected unbound commitments"), value: String(coverage.protectedUnboundFactIds.count))
+            .fontWeight(coverage.protectedUnboundFactIds.isEmpty ? .regular : .semibold)
         LabeledContent(st("Untracked basket items"), value: String(coverage.untrackedBasketIds.count))
     }
     @ViewBuilder static func basketFacts(_ row: SharedTrackingBasketLine, currency: String) -> some View {
@@ -101,7 +119,7 @@ enum SharedTrackingFacts {
     }
     @ViewBuilder static func identifiers(_ title: String, _ ids: [SharedDemandID], state: SharedTrackingState) -> some View {
         if !ids.isEmpty {
-            Text(title).font(.headline)
+            Text(title).font(.headline).foregroundStyle(Theme.warning)
             ForEach(ids, id: \.self) { id in Text(state.basket.first { $0.id == id }?.name ?? id.string) }
         }
     }

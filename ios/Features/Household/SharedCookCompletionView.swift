@@ -50,6 +50,8 @@ struct SharedCookCompletionView: View {
     @State private var resolveAmount = ""
     @State private var included = false
     @State private var confirmUndo = false
+    @FocusState private var input: UUID?
+    @FocusState private var correctingAmount: Bool
 
     @State private var readID = UUID()
     @State private var portionReviewAvailable = false
@@ -72,17 +74,23 @@ struct SharedCookCompletionView: View {
             }
             if allowed, let review {
                 Section {
-                    WorkingRecordHeading(review.title,
+                    HistoryPanel(review.title,
                         detail: review.completion == nil
                             ? cookingText("Record what you used and what’s left in the shared pantry.")
                             : cookingText("Cooking completed"),
-                        systemImage: "fork.knife")
+                        pose: review.completion == nil ? .cook : .checked, tint: DinnerTint.sage)
+                        .privacySensitive()
                 }
                 if let completion = review.completion {
                     Section {
                         LabeledContent(cookingText("Actual servings"), value: completion.servings.formatted())
-                        if completion.unresolved.isEmpty { Text(cookingText("Inventory updated")) }
-                        else { Text(cookingText("Inventory needs review")) }
+                        if completion.unresolved.isEmpty {
+                            Label(cookingText("Inventory updated"), systemImage: "checkmark.circle")
+                                .font(.headline).foregroundStyle(Theme.action)
+                        } else {
+                            Label(cookingText("Inventory needs review"), systemImage: "exclamationmark.triangle")
+                                .font(.headline).foregroundStyle(Theme.warning)
+                        }
                         ForEach(completion.unresolved) { row in
                             if let need = review.needs.first(where: { $0.id == row.needId }) {
                                 Button { resolution = row; resolveLot = row.lotId; resolveAmount = ""; included = false } label: {
@@ -107,7 +115,7 @@ struct SharedCookCompletionView: View {
                         LabeledContent(cookingText("Actual servings"), value: servings.formatted())
                     }
                     ForEach(review.needs) { need in ingredient(need) }
-                    Section(cookingText("Counted leftovers")) {
+                    Section {
                         if paid && !portionReviewAvailable {
                             Text(cookingText("Couldn’t verify portion reservations. Refresh or save the leftovers without reservations."))
                                 .font(.subheadline).foregroundStyle(Theme.secondary)
@@ -118,8 +126,9 @@ struct SharedCookCompletionView: View {
                             Text(cookingText("No meals are eligible for portion reservations.")).font(.subheadline)
                         }
                         ForEach($outputs) { $output in
-                            WorkingField(cookingText("Food name")) {
-                                TextField(cookingText("Food name"), text: $output.name, prompt: Text("")).frame(minHeight: 44)
+                            WorkingField(cookingText("Food name"), onTitleTap: { input = output.id }) {
+                                TextField(cookingText("Food name"), text: $output.name, prompt: Text(""))
+                                    .focused($input, equals: output.id).textFieldStyle(WorkingInputStyle())
                             }
                             Stepper(value: $output.portions, in: 1...1000) {
                                 LabeledContent(cookingText("Portions"), value: output.portions.formatted())
@@ -148,6 +157,8 @@ struct SharedCookCompletionView: View {
                             LabeledContent(cookingText("Servings outside these batches"), value: (servings - outputPortions).formatted())
                         }
                         Button(cookingText("Add counted leftovers")) { outputs.append(CookedOutput()) }.disabled(outputs.count >= 12)
+                    } header: {
+                        HistoryHeading(cookingText("Counted leftovers"), symbol: "takeoutbag.and.cup.and.straw")
                     }
                     saveSection(review)
                 }
@@ -160,6 +171,7 @@ struct SharedCookCompletionView: View {
             }
         }
         .disabled(model.busy)
+        .keyboardDoneAction(visible: input != nil, title: ht("Done"), identifier: "sharedCook.done") { input = nil }
         .navigationTitle(cookingText("Record cooking"))
         .task(id: allowed) { await load() }
         .onChange(of: paid) { _, current in
@@ -181,26 +193,24 @@ struct SharedCookCompletionView: View {
             if allowed, let review, let done = review.completion, let need = review.needs.first(where: { $0.id == row.needId }) {
                 NavigationStack {
                     WorkingForm {
-                        Text(verbatim: need.name)
-                        Picker(cookingText("Used from"), selection: $resolveLot) {
-                            Text(cookingText("Choose a lot")).tag(nil as UUID?)
-                            ForEach(need.lots.filter { row.lotId == nil || $0.id == row.lotId }) { lot in
-                                Text(verbatim: lotLabel(lot, among: need.lots)).tag(Optional(lot.id))
-                            }
-                        }
+                        HistoryHeading(need.name, symbol: "leaf")
+                        lotPicker($resolveLot, choices: need.lots.filter { row.lotId == nil || $0.id == row.lotId },
+                                  among: need.lots, placeholder: cookingText("Choose a lot"), id: "sharedCook.resolveLot")
                         if let lot = need.lots.first(where: { $0.id == resolveLot }) {
                             let unit = lot.quantity?.unit ?? need.quantity?.unit
-                            TextField(cookingText("Actual amount, such as 1/2"), text: $resolveAmount)
-                            if let unit { Text(cookingText(unit)) }
+                            amountField($resolveAmount)
+                            if let unit { LabeledContent(cookingText("Unit"), value: cookingText(unit)) }
                             Toggle(cookingText("A later physical count already includes this use"), isOn: $included)
                             Button(cookingText("Resolve use")) {
                                 guard let unit, let q = quantity(resolveAmount, unit: unit) else { return }
                                 resolution = nil
                                 Task { await submit("cook.resolve", ["cookId": idValue(done.cookId), "rowId": idValue(row.id),
                                     "lotId": idValue(lot.id), "headId": idValue(lot.headId), "quantity": q, "includedInCount": .bool(included)], review) }
-                            }.disabled(unit.flatMap { quantity(resolveAmount, unit: $0) } == nil)
+                            }.buttonStyle(PrimaryAction(journal: true))
+                                .disabled(unit.flatMap { quantity(resolveAmount, unit: $0) } == nil)
                         }
                     }.navigationTitle(cookingText("Resolve use"))
+                    .keyboardDoneAction(visible: correctingAmount, title: ht("Done")) { correctingAmount = false }
                     .toolbar { Button(cookingText("Close")) { resolution = nil } }
                 }
             }
@@ -228,10 +238,11 @@ struct SharedCookCompletionView: View {
                 }
             }
             Button(cookingText("Save actual cooking")) { Task { await save(review) } }
+                .buttonStyle(PrimaryAction(journal: true))
                 .accessibilityIdentifier("sharedCook.save")
                 .disabled(!usesReady || !namesReady || !allocationsReady || model.pending != nil)
         } header: {
-            Text(cookingText("Review pantry changes"))
+            HistoryHeading(cookingText("Review pantry changes"), symbol: "cabinet")
         } footer: {
             Text(cookingText("Saving updates shared stock. You can resolve unknown amounts later."))
         }
@@ -288,13 +299,12 @@ struct SharedCookCompletionView: View {
                         Text(cookingText("Not used")).tag("notUsed")
                     }
                     if row.mode == "known" || row.mode == "unknown" {
-                        Picker(cookingText("Used from"), selection: $row.lotID) {
-                            Text(cookingText(row.mode == "known" ? "Choose a lot" : "Source not tracked")).tag(nil as UUID?)
-                            ForEach(need.lots) { lot in Text(verbatim: lotLabel(lot, among: need.lots)).tag(Optional(lot.id)) }
-                        }
+                        lotPicker($row.lotID, choices: need.lots, among: need.lots,
+                                  placeholder: cookingText(row.mode == "known" ? "Choose a lot" : "Source not tracked"),
+                                  id: "sharedCook.lot." + row.id.uuidString)
                     }
                     if row.mode == "known", let lot = need.lots.first(where: { $0.id == row.lotID }), let count = lot.quantity {
-                        TextField(cookingText("Actual amount, such as 1/2"), text: $row.amount)
+                        amountField($row.amount, id: row.id)
                         Picker(cookingText("Unit"), selection: $row.unit) {
                             ForEach(units(count.unit), id: \.self) { Text(cookingText($0)).tag($0) }
                         }.onAppear { if !units(count.unit).contains(row.unit) { row.unit = count.unit } }
@@ -308,12 +318,33 @@ struct SharedCookCompletionView: View {
             Button(cookingText("Add another lot")) { rows.append(ActualUse(needID: need.id)) }.disabled(rows.count >= 200)
         } header: {
             VStack(alignment: .leading) {
-                Text(verbatim: need.name)
+                HistoryHeading(need.name, symbol: "leaf")
                 if !need.groupNames.isEmpty { Text(verbatim: need.groupNames.joined(separator: " · ")) }
                 if let q = need.quantity { Text(verbatim: cookingText("Planned amount") + " · " + physicalLabel(q)) }
             }
         }
     }
+    private func amountField(_ text: Binding<String>, id: UUID? = nil) -> some View {
+        let title = cookingText("Actual amount, such as 1/2")
+        return WorkingField(title) {
+            let field = TextField(title, text: text, prompt: Text("")).textFieldStyle(WorkingInputStyle())
+            if let id { field.focused($input, equals: id) }
+            else { field.focused($correctingAmount) }
+        }
+    }
+
+    private func lotPicker(_ selection: Binding<UUID?>, choices: [SharedCookReview.Lot], among lots: [SharedCookReview.Lot],
+                           placeholder: String, id: String) -> some View {
+        let title = cookingText("Used from")
+        let selected = choices.first { $0.id == selection.wrappedValue }
+        return journalStackedMenu(title, value: selected.map { lotLabel($0, among: lots) } ?? placeholder, id: id) {
+            Picker(title, selection: selection) {
+                Text(placeholder).tag(nil as UUID?)
+                ForEach(choices) { lot in Text(verbatim: lotLabel(lot, among: lots)).tag(Optional(lot.id)) }
+            }.pickerStyle(.inline)
+        }
+    }
+
     private func load() async {
         let request = UUID()
         readID = request

@@ -58,18 +58,27 @@ struct SharedRecoveryDeskView: View {
                 let missingTarget = selectedMealID != nil && meals.isEmpty
                 if missingTarget {
                     Text(sharedRecoveryText("This scheduled meal is no longer available."))
+                        .font(.headline).foregroundStyle(Theme.warning)
                         .accessibilityIdentifier("recovery.targetUnavailable")
                 }
                 if model.pendingMealRecovery && !missingTarget {
-                    Section(sharedRecoveryText("Pending meal replacement")) {
+                    Section {
                         Button(sharedRecoveryText("Retry reviewed replacement")) { Task { await model.retry() } }
                             .disabled(model.busy).accessibilityIdentifier("recovery.retry")
+                    } header: {
+                        HistoryHeading(sharedRecoveryText("Pending meal replacement"), symbol: "clock.arrow.circlepath")
                     }
                 }
-                if applied { Text(sharedRecoveryText("Meal replacement saved")).accessibilityIdentifier("recovery.saved") }
+                if applied {
+                    Text(sharedRecoveryText("Meal replacement saved")).marketJournalTitle(.title3)
+                        .dinnerPaper(DinnerTint.sage).accessibilityIdentifier("recovery.saved")
+                        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                }
                 if shortfallMealID == nil || missingTarget, let delivery = model.deliveryRecord, delivery.recoveryRevision == page.base.recoveryRevision {
-                    NavigationLink(sharedRecoveryText("Current meals and cook instructions")) {
+                    NavigationLink {
                         SharedRecoveryCoverageView(model: model, household: household, delivery: delivery)
+                    } label: {
+                        HistoryRouteLabel(sharedRecoveryText("Current meals and cook instructions"), symbol: "fork.knife", tint: DinnerTint.sage)
                     }.accessibilityIdentifier("recovery.currentCoverage")
                 }
                 if selectedMealID == nil, model.scope.capabilities.contains("accepted_fallbacks") {
@@ -77,27 +86,34 @@ struct SharedRecoveryDeskView: View {
                         applied = false
                         fallbackSession = FallbackSession(page: page)
                     } label: {
-                        WorkingRouteLabel(fallbackText("Household fallback recipes"),
-                            detail: fallbackText("Read accepted recipes or compare them with a Household seat."), systemImage: "books.vertical")
+                        HistoryRouteLabel(fallbackText("Household fallback recipes"),
+                            detail: fallbackText("Read accepted recipes or compare them with a Household seat."), symbol: "books.vertical", tint: DinnerTint.honey)
                     }.accessibilityIdentifier("recovery.fallbackLibrary")
                     if !meals.isEmpty {
-                        Text(sharedRecoveryText("Enter a replacement yourself"))
-                            .marketJournalTitle(.title3)
+                        HistoryHeading(sharedRecoveryText("Enter a replacement yourself"), symbol: "square.and.pencil")
                     }
                 }
                 ForEach(meals) { meal in
+                    let hasRequiredIngredient = meal.needs.contains { $0.priority == "required" }
                     Button { selection = Selection(meal: meal, page: page); applied = false } label: {
-                        WorkingRouteLabel(meal.title, detail: sharedMealScheduleText(meal.day, locale: .current))
+                        HistoryRouteLabel(meal.title, detail: sharedMealScheduleText(meal.day, locale: .current),
+                                          symbol: "calendar")
                     }
-                    .disabled(!meal.needs.contains { $0.priority == "required" } || model.pending != nil)
+                    .disabled(!hasRequiredIngredient || model.pending != nil)
                     .accessibilityIdentifier("recovery.meal." + meal.id.uuidString)
+                    if !hasRequiredIngredient {
+                        Text(sharedRecoveryText("Only meals with a required ingredient can be replaced."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
                     if let offer = page.undoOffers?.first(where: { $0.occurrenceId == meal.id }) {
                         Button(sharedRecoveryText("Review Undo for this dinner")) {
                             Task { await reviewUndo(offer, page: page) }
                         }.disabled(model.busy || model.pending != nil)
                     }
                 }
-                if selectedMealID == nil && meals.isEmpty { Text(sharedRecoveryText("No scheduled meals are available.")) }
+                if selectedMealID == nil && meals.isEmpty {
+                    HistoryPanel(sharedRecoveryText("No scheduled meals are available."), pose: .date)
+                }
             } else if allowed && model.busy { ProgressView() }
             else { Text(sharedRecoveryText("Refresh the current meal record.")) }
             if allowed {
@@ -215,9 +231,10 @@ private struct SharedRecoveryEditor: View {
         WorkingForm {
             if allowed {
                 Section {
-                    WorkingRecordHeading(target.title,
+                    HistoryPanel(target.title,
                         detail: sharedRecoveryText("Review the replacement before changing the shared meal. The placed order stays the same."),
-                        systemImage: "arrow.triangle.2.circlepath")
+                        pose: .cook, tint: DinnerTint.honey)
+                        .privacySensitive()
                     LabeledContent(sharedRecoveryText("Scheduled day"), value: sharedMealScheduleText(target.day, locale: .current))
                     LabeledContent(sharedRecoveryText("Scheduled time zone"), value: target.zone ?? ht("Unknown"))
                     LabeledContent(sharedRecoveryText("Meal deadline"), value: target.due.flatMap { SharedMealDeadline(at: $0, zone: target.zone ?? "UTC").display(locale: .current) } ?? ht("Unknown"))
@@ -256,7 +273,7 @@ private struct SharedRecoveryEditor: View {
                     ingredient(dinnerDraftBinding(row, in: $draft.ingredients))
                 }
                 if draft.repeatID == nil {
-                    Button(sharedRecoveryText("Add an ingredient")) {
+                    Button(sharedRecoveryText("Add an ingredient"), systemImage: "plus") {
                         guard let first = SharedRecoveryDraft.scopes(target).first else { return }
                         draft.ingredients.append(.init(groups: first))
                     }.accessibilityIdentifier("recovery.addIngredient")
@@ -281,8 +298,9 @@ private struct SharedRecoveryEditor: View {
                     Toggle(sharedRecoveryText("This replacement requires another trip"), isOn: $draft.extraTrip)
                         .accessibilityIdentifier("recovery.extraTrip")
                 } footer: { Text(sharedRecoveryText("Leave an unknown time blank.")) }
-                if let message { Text(verbatim: message) }
+                if let message { Text(verbatim: message).foregroundStyle(Theme.warning) }
                 Button(sharedRecoveryText("Preview meal replacement")) { Task { await preview() } }
+                    .buttonStyle(PrimaryAction(journal: true))
                     .disabled(checking || model.busy || model.pending != nil)
                     .accessibilityIdentifier("recovery.preview")
                 if checking { ProgressView() }
@@ -362,7 +380,7 @@ private struct SharedRecoveryEditor: View {
             if draft.repeatID == nil && draft.ingredients.count > 1 {
                 Button(sharedRecoveryText("Remove ingredient"), role: .destructive) { draft.ingredients.removeAll { $0.id == value.id } }
             }
-        } header: { Text(ht("Ingredient")) }
+        } header: { HistoryHeading(ht("Ingredient"), symbol: "leaf") }
     }
 
     private func preview() async {
