@@ -49,23 +49,23 @@ struct HouseholdDiscoveryLink: View {
                     NavigationLink {
                         DinnerSharedPlanningEntry(household: household)
                     } label: {
-                        WorkingRouteLabel(ht("Shared meal plan"), systemImage: "calendar")
+                        HistoryRouteLabel(ht("Shared meal plan"), symbol: "calendar", tint: DinnerTint.sage)
                     }
                 } else {
                     Button { showingMembership = true } label: {
                         HStack(spacing: 6) {
                             if model?.showsPurchaserControls == true, model?.canManageSeats == true {
-                                WorkingRouteLabel(mtr("Named adult seats"), detail: mtr("Review who can plan with your subscription."), systemImage: "person.2")
+                                HistoryRouteLabel(mtr("Named adult seats"), detail: mtr("Review who can plan with your subscription."), symbol: "person.2")
                             } else if hasSeat {
-                                WorkingRouteLabel(mtr("Your planning access"), detail: mtr("Your adult planning seat is ready."), systemImage: "person.2")
+                                HistoryRouteLabel(mtr("Your planning access"), detail: mtr("Your adult planning seat is ready."), symbol: "person.2", tint: DinnerTint.sage)
                             } else if origin.isDinnerPlanning {
-                                WorkingRouteLabel(mtr("Annual Household membership"),
-                                                  detail: mtr("Plan dinners together and save rotations."), systemImage: "person.2")
+                                HistoryRouteLabel(mtr("Annual Household membership"),
+                                                  detail: mtr("Plan dinners together and save rotations."), symbol: "person.2")
                             } else {
-                                WorkingRouteLabel(mtr("See Household membership"),
-                                                  detail: mtr("Save a dinner rotation and review the groceries it adds."), systemImage: "person.2")
+                                HistoryRouteLabel(mtr("See Household membership"),
+                                                  detail: mtr("Save a dinner rotation and review the groceries it adds."), symbol: "person.2")
                             }
-                            if !origin.isDinnerPlanning || !typeSize.isAccessibilitySize {
+                            if !typeSize.isAccessibilitySize {
                                 Image(systemName: "chevron.forward").font(.caption.weight(.semibold))
                                     .foregroundStyle(Theme.secondary).accessibilityHidden(true)
                             }
@@ -98,7 +98,6 @@ struct MembershipEntryView: View {
     @EnvironmentObject private var membership: MembershipCoordinator
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var catalogOffer: MembershipOffer?
     @State private var checkingCatalog = true
     @State private var catalogRevision = UUID()
@@ -157,9 +156,9 @@ struct MembershipEntryView: View {
                         MembershipFreeTools()
                     }
                     if household.membershipSession == nil {
-                        Divider()
                         PrivateListSharingGuide()
                         FamilyPermissionGuideLink()
+                            .frame(minHeight: 44)
                     }
                     MembershipLegalLinks(configuration: .fromBundle())
                 }
@@ -184,7 +183,7 @@ struct MembershipEntryView: View {
         if scenePhase == .active, let offer = catalogOffer, offer.canQuoteNewSubscription() {
             MembershipPlanPanel {
                 Text(String(format: mtr("%@ per year"), offer.displayPrice))
-                    .font(.title2.bold()).monospacedDigit()
+                    .font(.title.bold()).monospacedDigit()
                     .accessibilityIdentifier("membership.catalogPrice")
                 Text(mtr("Open your household to check whether you can subscribe at this App Store price."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
@@ -219,7 +218,7 @@ struct MembershipEntryView: View {
                 }
                 adultSetup()
             }
-            if origin != .example { MembershipSampleLink().membershipCard() }
+            if origin != .example { MembershipSampleLink().buttonStyle(DinnerPress()) }
             MembershipAccessNotes()
             MembershipFreeTools()
         }
@@ -229,7 +228,9 @@ struct MembershipEntryView: View {
         NavigationLink {
             MembershipAccessGuide(household: household, task: task) { adultSetup(from: task) }
         } label: {
-            MembershipRoute(title: task.title, detail: task.detail)
+            MembershipRoute(title: task.title, detail: task.detail,
+                            symbol: task == .invitation ? "person.badge.plus" : "arrow.clockwise",
+                            tint: task == .invitation ? DinnerTint.sage : DinnerTint.honey)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(task == .restore ? "membership.alreadyPaid" : "membership.adultInvitation")

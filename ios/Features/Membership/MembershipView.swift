@@ -12,7 +12,8 @@ struct MembershipPage<Content: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) { content }
                 .frame(maxWidth: 560, alignment: .leading)
-                .padding(20)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 18)
                 .frame(maxWidth: .infinity)
         }
         .workingSurface()
@@ -27,7 +28,7 @@ struct MembershipHeading: View {
 
     var body: some View {
         let heading = Text(title)
-            .marketJournalTitle()
+            .marketJournalTitle(.title2)
             .fixedSize(horizontal: false, vertical: true)
         Group {
             if typeSize.isAccessibilitySize {
@@ -36,9 +37,9 @@ struct MembershipHeading: View {
                 HStack(alignment: .center, spacing: 12) {
                     Image(systemName: symbol)
                         .font(.headline)
-                        .foregroundStyle(Theme.onSelection)
-                        .frame(width: 36, height: 36)
-                        .background(Theme.selection, in: Circle())
+                        .foregroundStyle(Theme.action)
+                        .frame(width: 40, height: 40)
+                        .background(DinnerTint.lavender, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                         .accessibilityHidden(true)
                     heading
                 }
@@ -62,15 +63,28 @@ struct MembershipPlanPanel<Content: View>: View {
 }
 
 struct MembershipFreeTools: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(mtr("Included with Free")).marketJournalTitle(.title2)
+        VStack(alignment: .leading, spacing: 10) {
+            Text(mtr("Included with Free")).marketJournalTitle(.title3)
                 .accessibilityIdentifier("membership.freeInclusions")
-            Text(mtr("Send a copy of a list with at least one grocery. Later edits stay private."))
-            Text(mtr("Plan dinners by hand, save one dinner and compare two store quotes you enter."))
-            Text(mtr("You can keep and export your own records."))
-                .foregroundStyle(Theme.secondary)
+            benefit(mtr("Send a copy of a list with at least one grocery. Later edits stay private."), symbol: "square.and.arrow.up")
+            benefit(mtr("Plan dinners by hand, save one dinner and compare two store quotes you enter."), symbol: "fork.knife")
+            benefit(mtr("You can keep and export your own records."), symbol: "doc.text")
         }
+        .dinnerPaper(DinnerTint.sage)
+    }
+
+    private func benefit(_ title: String, symbol: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: symbol).foregroundStyle(Theme.action)
+                    .frame(width: 20).accessibilityHidden(true)
+            }
+            Text(verbatim: title).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.subheadline)
     }
 }
 
@@ -116,9 +130,18 @@ struct MembershipSampleLabel: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        if standalone {
+            sample.dinnerPaper(DinnerTint.honey)
+                .contentShape(Rectangle())
+        } else {
+            sample
+        }
+    }
+
+    private var sample: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 5) {
-                Label(mtr("Try a sample dinner"), systemImage: "fork.knife")
+                Text(mtr("Try a sample dinner"))
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
                 Text(mtr("Tacos or tortilla soup?")).marketJournalTitle(.title2).foregroundStyle(Theme.ink)
                 Text(mtr("See what changes on the grocery list.")).font(.subheadline).foregroundStyle(Theme.secondary)
@@ -126,7 +149,8 @@ struct MembershipSampleLabel: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
             if standalone && !typeSize.isAccessibilitySize {
-                Image(systemName: "chevron.forward").font(.headline).foregroundStyle(Theme.action)
+                DinnerPear(.cook, size: typeSize >= .xxLarge ? 48 : 68)
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(Theme.action)
                     .accessibilityHidden(true)
             }
         }
@@ -151,7 +175,7 @@ struct MembershipDinnerSampleView: View {
                     ForEach(Currency.allCases, id: \.self) { Text(verbatim: $0.rawValue).tag($0) }
                 }
             } header: {
-                Text(mtr("Example groceries"))
+                Text(mtr("Example groceries")).marketJournalTitle(.title3)
             } footer: {
                 Text(mtr("Try either dinner with fictional groceries and prices. Changing the example currency affects this basket only."))
             }
@@ -162,10 +186,10 @@ struct MembershipDinnerSampleView: View {
                     let basket = soup ? options.soup : options.tacos
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 8) {
-                            resultLine(mtr("Known grocery subtotal"), value: moneyText(basket.result.checkout.total.lowerBound))
+                            MembershipSampleAmount(mtr("Known grocery subtotal"), value: moneyText(basket.result.checkout.total.lowerBound))
                                 .font(Theme.editorialFont(.title3)).monospacedDigit()
                                 .accessibilityIdentifier("membership.sample.subtotal")
-                            resultLine(mtr("Beans"), value: mtr("Price missing"))
+                            MembershipSampleAmount(mtr("Beans"), value: mtr("Price missing"))
                                 .font(.subheadline).foregroundStyle(Theme.secondary)
                                 .accessibilityIdentifier("membership.sample.unpriced")
                         }
@@ -176,42 +200,81 @@ struct MembershipDinnerSampleView: View {
                     .foregroundStyle(Theme.ink)
                     .dinnerPaper(DinnerTint.sage)
                     .listRowInsets(EdgeInsets())
-                    Text(soup ? mtr("Soup uses four tortillas and a carton of broth.") : mtr("Tacos use eight tortillas."))
-                    LabeledContent(mtr("Tortilla packs of four"),
-                        value: String(format: mtr("%lld × %@"), basket.tortillaPacks, moneyText(basket.tortillaPackPrice)))
-                    if let price = basket.brothPrice { LabeledContent(mtr("One carton of broth"), value: moneyText(price)) }
+                    groceryBreakdown(basket)
                     if let difference = try? options.tacos.result.checkout.total.lowerBound.subtracting(options.soup.result.checkout.total.lowerBound) {
                         Text(String(format: mtr("The soup basket costs %@ less for the priced items. Both baskets still need a price for beans."), moneyText(difference)))
+                            .font(.callout)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
                     Text(mtr("The sample could not be calculated."))
                 }
-            }
-            Section {
                 Text(mtr("Household Annual includes up to two named adult planners."))
                     .font(.footnote).foregroundStyle(Theme.secondary)
                     .accessibilityIdentifier("membership.sample.annualTerms")
-                NavigationLink {
-                    MembershipWeekSample(currency: currency)
-                } label: {
-                    Label(mtr("Change a sample week"), systemImage: "calendar")
-                }
-                .accessibilityIdentifier("membership.sample.changeWeek")
-                NavigationLink(dinnerText("First shop with a whole bottle")) { WholePackTripExample(currency: currency) }
-                    .accessibilityIdentifier("membership.sample.firstTrip")
-                NavigationLink(dinnerText("Compare a chosen two-store split")) {
-                    WorkingForm {
-                        Text(dinnerText("Fictional sample prices"))
-                        GrocerySplitPreview(sample: currency).id(currency)
-                    }.navigationTitle(dinnerText("Compare a chosen two-store split"))
-                }
             }
+            sampleExamples
             if let household {
                 HouseholdDiscoveryLink(household: household, accessibilityID: "membership.sample.membership", origin: .example)
             }
         }
         .navigationTitle(mtr("Dinner comparison example"))
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func groceryBreakdown(_ basket: DinnerBasketSample.Basket) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(soup ? mtr("Soup uses four tortillas and a carton of broth.") : mtr("Tacos use eight tortillas."))
+                .font(.headline)
+            if let needed = basket.result.packs.first?.result?.amountToBuy {
+                MembershipSampleAmount(mtr("Tortillas still needed for dinner"), value: comparisonAmountText(needed))
+                    .foregroundStyle(Theme.secondary)
+            }
+            Divider()
+            MembershipSampleAmount(mtr("Tortilla packs of four"),
+                                   value: String(format: mtr("%lld × %@"), basket.tortillaPacks, moneyText(basket.tortillaPackPrice)))
+            if let price = basket.brothPrice {
+                MembershipSampleAmount(mtr("One carton of broth"), value: moneyText(price))
+            }
+        }
+        .monospacedDigit()
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 4)
+    }
+
+    private var sampleExamples: some View {
+        Section {
+            NavigationLink {
+                MembershipWeekSample(currency: currency)
+            } label: {
+                HistoryRouteLabel(mtr("Change a sample week"),
+                                  detail: mtr("See how many rice packs you need for fewer dinners."), symbol: "calendar")
+            }
+            .accessibilityIdentifier("membership.sample.changeWeek")
+            NavigationLink {
+                WholePackTripExample(currency: currency)
+            } label: {
+                HistoryRouteLabel(dinnerText("First shop with a whole bottle"),
+                                  detail: mtr("Check how oil at home changes the subtotal."), symbol: "drop", tint: DinnerTint.honey)
+            }
+            .accessibilityIdentifier("membership.sample.firstTrip")
+            NavigationLink {
+                WorkingForm {
+                    HistoryPanel(dinnerText("Fictional sample prices"),
+                                 detail: mtr("See if the savings cover the extra trip."), pose: .math)
+                    GrocerySplitPreview(sample: currency).id(currency)
+                        .textFieldStyle(.roundedBorder)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .navigationTitle(dinnerText("Compare a chosen two-store split"))
+                .navigationBarTitleDisplayMode(.inline)
+            } label: {
+                HistoryRouteLabel(dinnerText("Compare a chosen two-store split"),
+                                  detail: mtr("See if the savings cover the extra trip."), symbol: "storefront", tint: DinnerTint.sage)
+            }
+        } header: {
+            HistoryHeading(mtr("More examples"), symbol: "book")
+        }
     }
 
     private var dinnerPicker: some View {
@@ -253,8 +316,18 @@ struct MembershipDinnerSampleView: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
+}
 
-    private func resultLine(_ label: String, value: String) -> some View {
+struct MembershipSampleAmount: View {
+    let label: String
+    let value: String
+
+    init(_ label: String, value: String) {
+        self.label = label
+        self.value = value
+    }
+
+    var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline) {
                 Text(label).fixedSize()
@@ -275,13 +348,15 @@ struct MembershipDinnerSampleView: View {
 
 struct MembershipLegalLinks: View {
     let configuration: MembershipConfiguration
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let terms = configuration.termsURL {
-                Link(mtr("Terms of Use"), destination: terms).frame(minHeight: 44)
+                policy(mtr("Terms of Use"), destination: terms)
             }
             if let privacy = configuration.privacyURL {
-                Link(mtr("Privacy Policy"), destination: privacy).frame(minHeight: 44)
+                policy(mtr("Privacy Policy"), destination: privacy)
             }
             if configuration.termsURL == nil || configuration.privacyURL == nil {
                 NavigationLink {
@@ -291,6 +366,21 @@ struct MembershipLegalLinks: View {
                         .fixedSize(horizontal: false, vertical: true).frame(minHeight: 44)
                 }.accessibilityIdentifier("membership.offlinePrivacy")
             }
+        }
+    }
+
+    private func policy(_ title: String, destination: URL) -> some View {
+        Link(destination: destination) {
+            HStack(spacing: 6) {
+                Text(verbatim: title).fixedSize(horizontal: false, vertical: true)
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "arrow.up.right").font(.caption.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
         }
     }
 }
@@ -380,7 +470,7 @@ struct MembershipView: View {
                         renewalNoticeSection.membershipCard()
                     }
                     if !model.hasPaidAccess && !model.canManageSeats {
-                        if model.presentsAnnualOffer && origin != .example { MembershipSampleLink().membershipCard() }
+                        if model.presentsAnnualOffer && origin != .example { MembershipSampleLink().buttonStyle(DinnerPress()) }
                         MembershipFreeTools()
                     }
                     householdRoles
@@ -422,8 +512,9 @@ struct MembershipView: View {
                                                        verifiedSandbox: model.verifiedSandboxRenewal) == true
         MembershipHeading(title: (canQuote ? offer?.displayName : nil) ?? mtr("Household Annual"), symbol: "person.2")
         if let offer, canQuote {
-            MembershipPlanPanel {
+            VStack(alignment: .leading, spacing: 9) {
                 annualPrice(offer)
+                Divider()
                 Text(mtr("Annual plan for up to two named adult planners"))
                     .font(.headline)
                     .accessibilityIdentifier("membership.annualSeats")
@@ -432,6 +523,8 @@ struct MembershipView: View {
                     .font(.subheadline).foregroundStyle(Theme.secondary)
                     .accessibilityIdentifier("membership.dinnerApproval")
             }
+            .fixedSize(horizontal: false, vertical: true)
+            .dinnerPaper(DinnerTint.lavender)
             Text(mtr("The payer can assign both planning seats to other adults. Shop and budget access require separate permission."))
                 .font(.subheadline).foregroundStyle(Theme.secondary)
                 .accessibilityIdentifier("membership.seatAccess")
@@ -507,7 +600,7 @@ struct MembershipView: View {
 
     private var renewalEmailSettings: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(mtr("Annual renewal email")).font(.headline).accessibilityAddTraits(.isHeader)
+            HistoryHeading(mtr("Annual renewal email"), symbol: "envelope")
                 .accessibilityIdentifier("membership.renewalNotice")
             if let contact = model.renewalContact, !model.renewalContactFailed, contact.scope != .unavailable {
                 if contact.sandboxOnly == true {
@@ -577,17 +670,26 @@ struct MembershipView: View {
             Text(mtr("Free tools are available while you check your membership."))
         } else if let snapshot {
             if model.hasPaidAccess {
-                MembershipHeading(title: mtr("Your planning access is ready"), symbol: "person.crop.circle.badge.checkmark")
-                Text(isPurchaserContext ? mtr("Your account holds a named adult planning seat.") : mtr("You have a named adult seat. The purchasing adult manages billing and seats."))
-                    .font(.headline).foregroundStyle(Theme.onSelection)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(14)
-                    .background(Theme.selection, in: RoundedRectangle(cornerRadius: 14))
-                    .accessibilityIdentifier("membership.seat.ready")
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(mtr("Your planning access is ready")).marketJournalTitle(.title2)
+                        Text(isPurchaserContext ? mtr("Your account holds a named adult planning seat.") : mtr("You have a named adult seat. The purchasing adult manages billing and seats."))
+                            .font(.subheadline).foregroundStyle(Theme.ink)
+                            .accessibilityIdentifier("membership.seat.ready")
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !typeSize.isAccessibilitySize {
+                        DinnerPear(.checked, size: typeSize >= .xxLarge ? 48 : 68)
+                    }
+                }
+                .dinnerPaper(DinnerTint.sage)
                 if household.canOpenSharedDinnerPlanning {
                     NavigationLink {
                         DinnerSharedPlanningEntry(household: household)
                     } label: {
-                        MembershipRoute(title: ht("Shared meal plan"), detail: mtr("Open this week’s dinners"))
+                        MembershipRoute(title: ht("Shared meal plan"), detail: mtr("Open this week’s dinners"),
+                                        symbol: "calendar", tint: DinnerTint.sage)
                     }
                     .buttonStyle(.plain).membershipCard()
                     .accessibilityIdentifier("membership.openSharedMealPlan")
@@ -602,13 +704,18 @@ struct MembershipView: View {
                 }
             }
             if isPurchaserContext {
-                Text(status(snapshot.status)).font(.headline)
-                    .accessibilityIdentifier(snapshot.status == .expired ? "membership.expired" : "membership.billingState")
-                if snapshot.status == .grace, let date = snapshot.graceExpiresAt {
-                    termDate(mtr("Billing grace through"), date).accessibilityIdentifier("membership.graceEnd")
-                } else if snapshot.status == .active, let date = snapshot.expiresAt {
-                    termDate(mtr("Current paid term ends"), date)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(status(snapshot.status)).font(.headline)
+                        .accessibilityIdentifier(snapshot.status == .expired ? "membership.expired" : "membership.billingState")
+                    if snapshot.status == .grace, let date = snapshot.graceExpiresAt {
+                        termDate(mtr("Billing grace through"), date).accessibilityIdentifier("membership.graceEnd")
+                    } else if snapshot.status == .active, let date = snapshot.expiresAt {
+                        termDate(mtr("Current paid term ends"), date)
+                    }
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .membershipCard()
             }
         } else {
             MembershipHeading(title: mtr("Your planning access"), symbol: "person.crop.circle")
@@ -700,7 +807,7 @@ struct MembershipView: View {
                                                   hasShop: scope.shopId != nil,
                                                   snapshot: model.verificationIsStale || model.verificationFailed ? nil : model.state.snapshot) {
             Divider()
-            Text(mtr("Household and pickup roles")).marketJournalTitle(.title2)
+            HistoryHeading(mtr("Household and pickup roles"), symbol: "person.2")
             if let organizer = roles.organizer {
                 LabeledContent(mtr("Household organizer"), value: organizer)
                 if let lifecycle = household.lifecycle, lifecycle.canAdminister {
@@ -776,7 +883,7 @@ struct MembershipView: View {
             !seats.contains(where: { $0.id == adult.id }) && !model.isAmbiguousSeat(adult)
         }
         return VStack(alignment: .leading, spacing: 12) {
-            Text(mtr("Named adult seats")).marketJournalTitle(.title2)
+            HistoryHeading(mtr("Named adult seats"), symbol: "person.2")
             Text(String(format: mtr("%lld of 2 planning seats assigned"), Int64(snapshot.seats.count)))
                 .monospacedDigit().font(.headline)
                 .accessibilityIdentifier("membership.seats.count")
@@ -840,8 +947,9 @@ struct MembershipView: View {
             }
         } label: {
             HStack {
-                WorkingRouteLabel(seatName(seat), systemImage: "person.crop.circle")
-                Image(systemName: "ellipsis.circle").accessibilityHidden(true)
+                HistoryRouteLabel(seatName(seat), symbol: "person.crop.circle")
+                Image(systemName: "ellipsis.circle").font(.title3)
+                    .foregroundStyle(Theme.action).accessibilityHidden(true)
             }
             .membershipCard()
         }
@@ -861,6 +969,7 @@ struct MembershipView: View {
                         Label(String(format: mtr("%@ will lose access to Household planning tools."), seatName(from)),
                               systemImage: "person.badge.minus")
                     }
+                    if change.from != nil && change.to != nil { Divider() }
                     if let to = change.to {
                         Label(String(format: mtr("%@ will gain access to Household planning tools."), seatName(to)),
                               systemImage: "person.badge.plus")
@@ -922,8 +1031,12 @@ struct MembershipReturnButtonStyle: ButtonStyle {
 }
 
 private struct MembershipTextButton: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.headline).foregroundStyle(Theme.action)
+        configuration.label.font(.headline).foregroundStyle(enabled ? Theme.action : Theme.secondary)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.7 : 1)
