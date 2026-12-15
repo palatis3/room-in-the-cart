@@ -186,7 +186,20 @@ struct HouseholdRequestDecisionView: View {
     var household: HouseholdModel? = nil
     @FocusState private var inputFocus: String?
     @Environment(\.dismiss) private var dismiss
+    private enum Destination { case preview }
+
     var body: some View {
+        ScrollViewReader { scroll in
+            decisionForm
+                .onChange(of: model.preview?.previewId) { _, id in
+                    guard id != nil else { return }
+                    inputFocus = nil
+                    scroll.scrollTo(Destination.preview, anchor: .top)
+                }
+        }
+    }
+
+    private var decisionForm: some View {
         WorkingForm {
             if model.authorized {
                 ShopperDeliverySection(model: model)
@@ -229,9 +242,13 @@ struct HouseholdRequestDecisionView: View {
                                     Stepper(value: $model.packs, in: 1...10_000) {
                                         LabeledContent(ht("Whole packs"), value: model.packs.formatted())
                                     }
-                                    workingTextField(householdCurrencyLabel("Price per pack in %@, blank if unknown", currency: shop.quote.currency), text: $model.price).keyboardType(.decimalPad)
-                                        .accessibilityIdentifier("household.decision.price")
-                                        .focused($inputFocus, equals: "price")
+                                    let label = householdCurrencyLabel("Price per pack in %@, blank if unknown", currency: shop.quote.currency)
+                                    WorkingField(label, onTitleTap: { inputFocus = "price" }) {
+                                        TextField(label, text: $model.price, prompt: Text(verbatim: ""))
+                                            .textFieldStyle(WorkingInputStyle()).keyboardType(.decimalPad)
+                                            .accessibilityIdentifier("household.decision.price")
+                                            .focused($inputFocus, equals: "price")
+                                    }
                                     Toggle(ht("Counts toward the retailer fee threshold"), isOn: $model.feeEligible)
                                 }
                                 if model.choice == .link {
@@ -349,7 +366,7 @@ struct HouseholdRequestDecisionView: View {
                                     .buttonStyle(PrimaryAction())
                                     .disabled(!model.canApply).accessibilityIdentifier("household.decision.apply")
                                 Button(ht("Cancel preview")) { model.invalidatePreview() }
-                            }
+                            }.id(Destination.preview)
                         }
                         if selected.ownActionAllowed {
                             Section(header: HistoryHeading(ht("Ask for clarification"), symbol: "questionmark.bubble")) {

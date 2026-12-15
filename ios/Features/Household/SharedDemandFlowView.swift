@@ -291,7 +291,7 @@ private struct SharedDemandFlowContent: View {
                 Text(sd("Other meals, requests and protected food stay separate. Review every affected source and whole pack."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
             } header: {
-                HistoryHeading(sd("Reviewed meal change"), symbol: "fork.knife")
+                Text(sd("Reviewed meal change")).marketJournalTitle(.title3)
             }
         }
     }
