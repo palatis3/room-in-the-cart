@@ -15,7 +15,7 @@ import AVFoundation
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             VStack(alignment: .leading, spacing: 12) {
                 if model.canRead {
-                    HistoryHeading(captureText("Current dated cook instruction"), symbol: "speaker.wave.2")
+                    Text(captureText("Current dated cook instruction")).marketJournalTitle(.title3)
                     Text(model.instruction.createdAt.formatted(Date.FormatStyle(
                         date: .abbreviated, time: .shortened, locale: Locale(identifier: model.instruction.localeIdentifier)
                     ))).font(.subheadline).foregroundStyle(Theme.secondary)

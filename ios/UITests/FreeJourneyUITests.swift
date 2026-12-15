@@ -4569,6 +4569,7 @@ import XCTest
         let readbackDate = preparedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: recipientLocale))
         reveal(app.staticTexts["Current dated cook instruction"])
         XCTAssertTrue(app.staticTexts[readbackDate].waitForExistence(timeout: 5), "Expected Spanish readback date: \(readbackDate)")
+        capture("Cook readback follows the recipient language")
         tap(app.buttons["Review this saved copy"])
         reveal(reopenedInstruction, initiallyUpward: false)
         XCTAssertEqual(reopenedInstruction.value as? String, copy)
