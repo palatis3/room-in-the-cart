@@ -39,7 +39,7 @@ struct CookingStepNoteView: View {
 
     var body: some View {
         if model.permitsStepNotes, instruction != nil || !unresolved.isEmpty {
-            Section(cookCompletionText("My note for this step")) {
+            Section {
                 if let editor {
                     if editor.editingPhoto {
                         CookingStepPhotoEditor(model: model, previous: editor.previous, index: editor.step, instruction: editor.instruction,
@@ -52,7 +52,14 @@ struct CookingStepNoteView: View {
                     }
                 } else if let instruction {
                     ForEach(attached.filter { !$0.hidden || showHidden }) { note in
-                        if !note.text.isEmpty { Text(verbatim: note.text).textSelection(.enabled) }
+                        if !note.text.isEmpty {
+                            Text(verbatim: note.text)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .modifier(MarketJournalPaper())
+                                .listRowInsets(EdgeInsets())
+                        }
                         if let photo = note.photo {
                             cookingStepPhotoPreview(photo.jpeg, description: photo.description)
                         }
@@ -70,10 +77,13 @@ struct CookingStepNoteView: View {
                         Toggle(cookCompletionText("View hidden notes"), isOn: $showHidden)
                     }
                     if attached.isEmpty {
-                        Button(cookCompletionText("Add a private note")) { editor = .init(previous: nil, step: index, instruction: instruction) }
-                            .accessibilityIdentifier("cooking.stepNote.add")
-                        Button(cookCompletionText("Add a private step photo")) {
+                        Button { editor = .init(previous: nil, step: index, instruction: instruction) } label: {
+                            Label(cookCompletionText("Add a private note"), systemImage: "square.and.pencil")
+                        }.accessibilityIdentifier("cooking.stepNote.add")
+                        Button {
                             editor = .init(previous: nil, step: index, instruction: instruction, editingPhoto: true)
+                        } label: {
+                            Label(cookCompletionText("Add a private step photo"), systemImage: "camera")
                         }.accessibilityIdentifier("cooking.stepPhoto.add")
                     }
                 }
@@ -81,7 +91,7 @@ struct CookingStepNoteView: View {
                     DisclosureGroup(cookCompletionText("Notes from earlier instructions")) {
                         ForEach(unresolved) { note in
                             VStack(alignment: .leading, spacing: 6) {
-                                Text(verbatim: note.instruction).font(.caption)
+                                Text(verbatim: note.instruction).font(.subheadline).foregroundStyle(Theme.secondary)
                                 if !note.text.isEmpty { Text(verbatim: note.text) }
                                 if let photo = note.photo { cookingStepPhotoPreview(photo.jpeg, description: photo.description) }
                                 exportButton(note)
@@ -97,6 +107,8 @@ struct CookingStepNoteView: View {
                         }
                     }
                 }
+            } header: {
+                DinnerSectionTitle(cookCompletionText("My note for this step"), symbol: "lock")
             }
             .fileExporter(isPresented: $exporting, document: document, contentType: .plainText,
                           defaultFilename: cookCompletionText("My cooking note")) { _ in document = nil }
@@ -135,28 +147,29 @@ private struct CookingNoteEditor: View {
     var body: some View {
         if model.permitsStepNotes {
             if let previous, !previous.belongs(to: model.context.noteKey, step: index, instruction: instruction) {
-                Text(String(format: recordsText("Step %lld"), Int64(index + 1)) + " · " + instruction)
+                WorkingRecordHeading(String(format: recordsText("Step %lld"), Int64(index + 1)), detail: instruction, systemImage: "arrow.turn.down.right")
                 if let photo = previous.photo { cookingStepPhotoPreview(photo.jpeg, description: photo.description) }
             }
-            VStack(alignment: .leading, spacing: 6) {
-                let prompt = cookCompletionText("What would you change next time?")
-                Text(prompt).font(.subheadline).accessibilityHidden(true)
+            WorkingField(cookCompletionText("What would you change next time?"), onTitleTap: { focus.wrappedValue = true }) {
                 TextEditor(text: $text)
                     .focused(focus)
-                    .accessibilityLabel(prompt)
                     .accessibilityIdentifier("cooking.stepNote.text")
-                    .font(.body).frame(minHeight: 76)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 5)
-                            .strokeBorder(Theme.controlEdge, lineWidth: 1)
-                            .allowsHitTesting(false).accessibilityHidden(true)
-                    }
+                    .font(.body).frame(minHeight: 90)
+                    .scrollContentBackground(.hidden)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .modifier(WorkingInputBorder(isFocused: focus.wrappedValue))
+            }
+            if text.utf8.count > 2048 {
+                Text(cookCompletionText("Shorten your note to save it."))
+                    .font(.subheadline).foregroundStyle(Theme.warning)
             }
             Button(cookCompletionText("Save note")) {
                 let next = CookingStepNote(id: previous?.id ?? UUID(), revision: model.context.noteKey.revision, step: index,
                     instruction: instruction, text: text, hidden: false, photo: previous?.photo)
                 if model.setStepNote(previous, with: next) { focus.wrappedValue = false; finish() }
-            }.disabled((text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && previous?.photo == nil) || text.utf8.count > 2048)
+            }
+            .buttonStyle(PrimaryAction(journal: true))
+            .disabled((text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && previous?.photo == nil) || text.utf8.count > 2048)
             .accessibilityIdentifier("cooking.stepNote.save")
             Button(recordsText("Cancel")) { focus.wrappedValue = false; finish() }
             if let previous {
@@ -234,16 +247,21 @@ private struct CookingStepPhotoEditor: View {
                     failure = true
                 }
             }
-            if failure { Text(cookCompletionText("This photo could not be opened. Choose another photo.")) }
+            if failure { Text(cookCompletionText("This photo could not be opened. Choose another photo.")).foregroundStyle(Theme.warning) }
             else if selection != loadedSelection { ProgressView(cookCompletionText("Opening photo")) }
             if let jpeg {
                 cookingStepPhotoPreview(jpeg, description: "")
-                TextField(cookCompletionText("Describe what to look for"), text: $cue)
-                    .focused(focus).submitLabel(.done).onSubmit { focus.wrappedValue = false }
-                    .accessibilityIdentifier("cooking.stepPhoto.description")
+                WorkingField(cookCompletionText("Describe what to look for"), onTitleTap: { focus.wrappedValue = true }) {
+                    TextField("", text: $cue)
+                        .textFieldStyle(WorkingInputStyle())
+                        .focused(focus).submitLabel(.done).onSubmit { focus.wrappedValue = false }
+                        .accessibilityIdentifier("cooking.stepPhoto.description")
+                }
                 let description = cue.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !description.isEmpty && !CookingStepPhoto.validDescription(description) {
-                    Text(cookCompletionText("Use one line of 160 characters or fewer.")).font(.footnote)
+                if description.isEmpty {
+                    Text(cookCompletionText("Add a description to save this photo.")).font(.subheadline).foregroundStyle(Theme.secondary)
+                } else if !CookingStepPhoto.validDescription(description) {
+                    Text(cookCompletionText("Use one line of 160 characters or fewer.")).font(.subheadline).foregroundStyle(Theme.warning)
                 }
             }
             Button(cookCompletionText("Save private step photo")) {
@@ -252,6 +270,7 @@ private struct CookingStepPhotoEditor: View {
                     step: index, instruction: instruction, text: previous?.text ?? "", hidden: previous?.hidden ?? false, photo: photo)
                 complete(with: note)
             }
+            .buttonStyle(PrimaryAction(journal: true))
             .disabled(photo?.valid != true || failure || selection != loadedSelection)
             .accessibilityIdentifier("cooking.stepPhoto.save")
             if let previous, previous.photo != nil {

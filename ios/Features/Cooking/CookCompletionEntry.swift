@@ -108,6 +108,8 @@ struct CookCompletionEntry: View {
 private struct CookCompletionForm: View {
     @ObservedObject var model: CookCompletionEditorModel
     let draftWasCleared: Bool
+    @FocusState private var focus: String?
+
     var body: some View {
         WorkingForm {
             if let context = model.context {
@@ -123,20 +125,22 @@ private struct CookCompletionForm: View {
                     }
                 }
                 Section(cookCompletionText("What you cooked")) {
-                    Text(verbatim: context.title).marketJournalTitle(.title2)
-                    Text(cookCompletionText("Confirm the actual servings and time. Recipe quantities do not determine what was used."))
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
-                    WorkingField(cookCompletionText("Servings made")) {
+                    DinnerBanner(context.title, detail: cookCompletionText("Confirm the actual servings and time. Recipe quantities do not determine what was used."))
+                        .listRowInsets(EdgeInsets())
+                    WorkingField(cookCompletionText("Servings made"), onTitleTap: { focus = "servings" }) {
                         TextField(cookCompletionText("Servings made"), text: $model.servings, prompt: Text(verbatim: "—"))
                             .textFieldStyle(WorkingInputStyle())
                             .keyboardType(.numbersAndPunctuation)
+                            .focused($focus, equals: "servings")
                             .accessibilityLabel(cookCompletionText("Servings made"))
                             .accessibilityIdentifier("cook.servings")
                     }
-                    DatePicker(cookCompletionText("Cooked at"), selection: $model.cookedAt, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
+                    DinnerOptionField(title: cookCompletionText("Cooked at")) {
+                        DatePicker(cookCompletionText("Cooked at"), selection: $model.cookedAt, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
+                    }
                 }
                 ForEach($model.ingredients) { $ingredient in
-                    Section(ingredient.name) {
+                    Section {
                         LabeledContent(cookCompletionText("Planned amount"), value: pantryQuantity(ingredient.planned))
                         DinnerOptionField(title: cookCompletionText("Actual use")) {
                             Picker(cookCompletionText("Actual use"), selection: $ingredient.use) {
@@ -148,13 +152,21 @@ private struct CookCompletionForm: View {
                         }
                         if ingredient.use == .used {
                             ForEach($ingredient.parts) { $part in
-                                CookCompletionPartView(model: model, ingredientID: ingredient.id, part: $part)
+                                CookCompletionPartView(model: model, ingredientID: ingredient.id, part: $part,
+                                                       canRemove: ingredient.parts.count > 1, focus: $focus)
                             }
-                            Button(cookCompletionText("Add another batch or untracked part")) { model.addPart(ingredientID: ingredient.id) }
+                            Button { model.addPart(ingredientID: ingredient.id) } label: {
+                                Label(cookCompletionText("Add another batch or untracked part"), systemImage: "plus.circle")
+                            }
+                        } else if ingredient.use == .plannedUntracked {
+                            Text(cookCompletionText("This records unresolved use without changing a pantry count. It does not mean nothing was used."))
+                                .font(.subheadline).foregroundStyle(Theme.warning)
                         }
+                    } header: {
+                        Text(verbatim: ingredient.name).marketJournalTitle(.title3)
                     }
                 }
-                Section(cookCompletionText("Food remaining after cooking")) {
+                Section {
                     Text(cookCompletionText("Count leftovers independently. They are not inferred from planned portions."))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                     DinnerOptionField(title: cookCompletionText("Leftovers")) {
@@ -167,41 +179,36 @@ private struct CookCompletionForm: View {
                     if model.leftoverChoice == .recorded {
                         ForEach($model.leftovers) { $row in
                             VStack(alignment: .leading, spacing: 8) {
-                                WorkingField(cookCompletionText("Leftover name")) {
-                                    TextField("", text: $row.name)
-                                        .textFieldStyle(WorkingInputStyle())
-                                        .accessibilityIdentifier("cook.leftoverName.\(row.id)")
+                                leftoverField(cookCompletionText("Leftover name"), text: $row.name, id: "cook.leftoverName.\(row.id)", numeric: false)
+                                leftoverField(cookCompletionText("Counted portions"), text: $row.portions, id: "cook.countedPortions.\(row.id)")
+                                DinnerOptionField(title: cookCompletionText("Storage")) {
+                                    Picker(cookCompletionText("Storage"), selection: $row.location) {
+                                        ForEach(InventoryLocation.allCases, id: \.self) { Text(pantryLocationName($0)).tag($0) }
+                                    }
                                 }
-                                WorkingField(cookCompletionText("Counted portions")) {
-                                    TextField("", text: $row.portions)
-                                        .textFieldStyle(WorkingInputStyle())
-                                        .keyboardType(.numbersAndPunctuation)
-                                        .accessibilityIdentifier("cook.countedPortions.\(row.id)")
-                                }
-                                Picker(cookCompletionText("Storage"), selection: $row.location) {
-                                    ForEach(InventoryLocation.allCases, id: \.self) { Text(pantryLocationName($0)).tag($0) }
-                                }
-                                WorkingField(cookCompletionText("Hold portions for lunch (optional)")) {
-                                    TextField("", text: $row.lunch)
-                                        .textFieldStyle(WorkingInputStyle())
-                                        .keyboardType(.numbersAndPunctuation).accessibilityIdentifier("cook.lunchPortions.\(row.id)")
-                                }
+                                leftoverField(cookCompletionText("Hold portions for lunch (optional)"), text: $row.lunch, id: "cook.lunchPortions.\(row.id)")
                                 Toggle(cookCompletionText("Plan these leftovers for dinner"), isOn: $row.scheduleDinner)
                                     .accessibilityIdentifier("cook.planLeftovers.\(row.id)")
                                 if row.scheduleDinner {
-                                    WorkingField(cookCompletionText("Portions for dinner")) {
-                                        TextField("", text: $row.dinnerPortions)
-                                            .textFieldStyle(WorkingInputStyle())
-                                            .keyboardType(.numbersAndPunctuation).accessibilityIdentifier("cook.dinnerPortions.\(row.id)")
+                                    leftoverField(cookCompletionText("Portions for dinner"), text: $row.dinnerPortions, id: "cook.dinnerPortions.\(row.id)")
+                                    DinnerOptionField(title: cookCompletionText("Dinner day")) {
+                                        DatePicker(cookCompletionText("Dinner day"), selection: $row.dinnerDate, displayedComponents: .date)
+                                            .environment(\.timeZone, TimeZone(identifier: context.shop.basis.timeZoneIdentifier) ?? .current)
                                     }
-                                    DatePicker(cookCompletionText("Dinner day"), selection: $row.dinnerDate, displayedComponents: .date)
-                                        .environment(\.timeZone, TimeZone(identifier: context.shop.basis.timeZoneIdentifier) ?? .current)
                                 }
-                                Button(cookCompletionText("Remove leftover row"), role: .destructive) { model.leftovers.removeAll { $0.id == row.id } }
+                                Button(cookCompletionText("Remove leftover row"), role: .destructive) {
+                                    let id = row.id
+                                    model.leftovers.removeAll { $0.id == id }
+                                }
+                                .buttonStyle(.borderless)
                             }
                         }
-                        Button(cookCompletionText("Add counted leftovers")) { model.addLeftover() }
+                        Button { model.addLeftover() } label: {
+                            Label(cookCompletionText("Add counted leftovers"), systemImage: "plus.circle")
+                        }
                     }
+                } header: {
+                    DinnerSectionTitle(cookCompletionText("Food remaining after cooking"), symbol: "takeoutbag.and.cup.and.straw")
                 }
                 CookCompletionNotice(model: model)
                 Section {
@@ -210,7 +217,19 @@ private struct CookCompletionForm: View {
                     Button(cookCompletionText("Discard this draft and reload current counts")) { Task { await model.reload() } }
                 }
             }
-        }.disabled(!model.canEdit)
+        }
+        .disabled(!model.canEdit)
+        .keyboardDoneAction(visible: focus != nil, title: dinnerText("Done"), identifier: "cook.keyboardDone") { focus = nil }
+    }
+
+    private func leftoverField(_ title: String, text: Binding<String>, id: String, numeric: Bool = true) -> some View {
+        WorkingField(title, onTitleTap: { focus = id }) {
+            TextField("", text: text)
+                .textFieldStyle(WorkingInputStyle())
+                .keyboardType(numeric ? .numbersAndPunctuation : .default)
+                .focused($focus, equals: id)
+                .accessibilityIdentifier(id)
+        }
     }
 }
 
@@ -220,10 +239,26 @@ func cookBatchLabel(_ lot: InventoryLot) -> String {
     return "\(lot.name) · \(location) · \(identifier)"
 }
 
+struct CookBatchSummary: View {
+    let lot: InventoryLot
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            LabeledContent(cookCompletionText("Current pantry count"),
+                           value: lot.count.quantity?.reviewedGroceryCountLabel(named: lot.name) ?? pantryCount(lot.count))
+                .monospacedDigit()
+            Text(lot.confirmedAt.formatted(date: .abbreviated, time: .shortened))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct CookCompletionPartView: View {
     @ObservedObject var model: CookCompletionEditorModel
     let ingredientID: UUID
     @Binding var part: CookCompletionEditorModel.Part
+    let canRemove: Bool
+    let focus: FocusState<String?>.Binding
     @State private var selectingSubstitute = false
     var body: some View {
         recordTypePicker
@@ -231,6 +266,7 @@ private struct CookCompletionPartView: View {
             batchFields
         } else if part.use == .untracked {
             Text(cookCompletionText("This records unresolved use without changing a pantry count. It does not mean nothing was used."))
+                .font(.subheadline).foregroundStyle(Theme.warning)
         }
         if part.use != .undecided {
             substitutionFields
@@ -239,8 +275,10 @@ private struct CookCompletionPartView: View {
             .sheet(isPresented: $selectingSubstitute) {
                 NavigationStack { CookSubstitutionReview(model: model, ingredientID: ingredientID, partID: part.id) }
             }
-        Button(cookCompletionText("Remove this part"), role: .destructive) {
-            model.removePart(ingredientID: ingredientID, partID: part.id)
+        if canRemove {
+            Button(cookCompletionText("Remove this part"), role: .destructive) {
+                model.removePart(ingredientID: ingredientID, partID: part.id)
+            }
         }
     }
 
@@ -256,20 +294,23 @@ private struct CookCompletionPartView: View {
     }
 
     @ViewBuilder private var batchFields: some View {
-        Picker(cookCompletionText("Actual batch used"), selection: Binding(get: { part.lotID }, set: { id in
-            model.selectBatch(id, ingredientID: ingredientID, partID: part.id)
-        })) {
-            Text(cookCompletionText("Choose a batch")).tag(UUID?.none)
-            ForEach(model.context?.inventory.lots ?? []) { lot in
-                Text(cookBatchLabel(lot)).tag(Optional(lot.id))
+        DinnerOptionField(title: cookCompletionText("Actual batch used")) {
+            Picker(cookCompletionText("Actual batch used"), selection: Binding(get: { part.lotID }, set: { id in
+                model.selectBatch(id, ingredientID: ingredientID, partID: part.id)
+            })) {
+                Text(cookCompletionText("Choose a batch")).tag(UUID?.none)
+                ForEach(model.context?.inventory.lots ?? []) { lot in
+                    Text(cookBatchLabel(lot)).tag(Optional(lot.id))
+                }
             }
         }
         if let lot = model.context?.inventory.lots.first(where: { $0.id == part.lotID }) {
-            Text(lot.count.quantity?.reviewedGroceryCountLabel(named: lot.name) ?? pantryCount(lot.count))
-            Text(lot.confirmedAt.formatted(date: .abbreviated, time: .shortened)).font(.caption)
+            CookBatchSummary(lot: lot)
         }
         if part.use == .measured {
-            LedgerQuantityFields(amount: $part.amount, unit: $part.unit)
+            LedgerQuantityFields(amount: $part.amount, unit: $part.unit, amountFocus: (focus, "cook.amount.\(part.id)"),
+                                 amountLabel: cookCompletionText("Actual amount used"))
+                .textFieldStyle(WorkingInputStyle())
             if part.unit == .count, let lot = model.context?.inventory.lots.first(where: { $0.id == part.lotID }),
                let source = lot.count.quantity, let value = try? LedgerEntry.rational(part.amount),
                let measured = source.projectedBalance(value, named: lot.name).reviewedGroceryCountLabel(named: lot.name) {
@@ -279,7 +320,10 @@ private struct CookCompletionPartView: View {
                 Text(cookCompletionText("The previous amount could not be converted. Enter how much you used from this batch."))
             }
         }
-        else { Text(cookCompletionText("The selected batch’s remaining quantity will become unknown. Existing holds are retained for review.")) }
+        else {
+            Text(cookCompletionText("The selected batch’s remaining quantity will become unknown. Existing holds are retained for review."))
+                .font(.subheadline).foregroundStyle(Theme.warning)
+        }
     }
 
     @ViewBuilder private var substitutionFields: some View {
@@ -291,8 +335,14 @@ private struct CookCompletionPartView: View {
             }.pickerStyle(.menu).accessibilityIdentifier("cook.relation.\(part.id)")
         }
         if part.relation == .substitution {
-            TextField(cookCompletionText("Actual substituted food"), text: $part.substitution)
+            let key = "cook.substitute.\(part.id)"
+            WorkingField(cookCompletionText("Actual substituted food"), onTitleTap: { focus.wrappedValue = key }) {
+                TextField("", text: $part.substitution)
+                    .textFieldStyle(WorkingInputStyle())
+                    .focused(focus, equals: key)
+            }
             Text(cookCompletionText("Record what actually happened even if it differed from your preferences. This is not an eligibility recommendation."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
         }
     }
 }
@@ -309,17 +359,28 @@ private struct CookSubstitutionReview: View {
             if !model.hasAccess { Text(cookCompletionText("Private access changed. Reopen the cooking review.")) }
             else {
                 JournalList {
-                    Text(cookCompletionText("Suggestions need compatible reviewed product details and currently free stock. You can separately record an actual substitution in the cooking form."))
-                    ForEach(model.suggestions(for: ingredientID)) { row in
-                        Section(row.lot.name) {
-                            Text(pantryPlacePath(row.lot.location, row.lot.namedPlace) + " · " + pantryCount(row.lot.count))
+                    let suggestions = model.suggestions(for: ingredientID)
+                    WorkingRecordHeading(model.ingredients.first { $0.id == ingredientID }?.name ?? cookCompletionText("Ingredient"),
+                                         detail: cookCompletionText("Suggestions need compatible reviewed product details and currently free stock. You can separately record an actual substitution in the cooking form."),
+                                         systemImage: "arrow.triangle.2.circlepath")
+                    if suggestions.isEmpty {
+                        Text(cookCompletionText("No pantry batches to review. You can still enter the food you used in the cooking form."))
+                    }
+                    ForEach(suggestions) { row in
+                        Section {
+                            WorkingRecordHeading(row.lot.name,
+                                                 detail: pantryPlacePath(row.lot.location, row.lot.namedPlace) + " · " + pantryCount(row.lot.count),
+                                                 systemImage: "shippingbox")
                             LabeledContent(cookCompletionText("Currently free"), value: pantryQuantity(row.available))
-                            ForEach(Array((row.issues + row.softDifferences).enumerated()), id: \.offset) { _, issue in Text(tonightIssue(issue)) }
+                                .font(.headline).monospacedDigit()
+                            ForEach(Array((row.issues + row.softDifferences).enumerated()), id: \.offset) { _, issue in
+                                Text(tonightIssue(issue)).foregroundStyle(Theme.warning)
+                            }
                             Button(cookCompletionText("Review this batch’s ingredient and brand details")) { food = row.lot }
                             Button(cookCompletionText("Use as a reviewed substitution")) {
                                 do { try model.chooseSuggestion(row, ingredientID: ingredientID, partID: partID); dismiss() }
                                 catch { failed = true }
-                            }.disabled(!row.eligible)
+                            }.buttonStyle(PrimaryAction(journal: true)).disabled(!row.eligible)
                         }
                     }
                     if failed { Text(cookCompletionText("The batch or preferences changed. Reopen the cooking review.")) }
@@ -343,18 +404,18 @@ private struct CookCompletionReviewView: View {
     var body: some View {
         WorkingForm {
             Section(cookCompletionText("Review what was cooked")) {
-                Text(verbatim: review.draft.cookedTitle).marketJournalTitle()
+                Text(verbatim: review.draft.cookedTitle).marketJournalTitle(.title2)
                 LabeledContent(cookCompletionText("Servings made"), value: review.draft.servingsMade.description)
                 LabeledContent(cookCompletionText("Cooked at"), value: review.draft.cookedAt.formatted(date: .abbreviated, time: .shortened))
                 ForEach(review.draft.parts) { part in
                     VStack(alignment: .leading) {
-                        Text(model.ingredients.first(where: { $0.id == part.contributionID })?.name ?? cookCompletionText("Ingredient"))
+                        Text(model.ingredients.first(where: { $0.id == part.contributionID })?.name ?? cookCompletionText("Ingredient")).font(.headline)
                         Text(cookUseText(part.use, lots: model.context?.inventory.lots ?? []))
                         if let name = part.substitution { Text(cookCompletionText("Actual substitution") + ": " + name) }
                     }
                 }
             }
-            Section(cookCompletionText("Resulting pantry counts")) {
+            Section {
                 ForEach(review.changes, id: \.lot.id) { change in
                     VStack(alignment: .leading, spacing: 5) {
                         Text(verbatim: change.lot.name).font(.headline)
@@ -376,9 +437,12 @@ private struct CookCompletionReviewView: View {
                     Text(cookCompletionText("Cooking will be recorded with unresolved use. Inventory still needs review."))
                         .font(.headline).foregroundStyle(Theme.warning)
                 }
+            } header: {
+                DinnerSectionTitle(cookCompletionText("Resulting pantry counts"), symbol: "cabinet")
             }
-            Section(cookCompletionText("Held portions")) {
+            Section {
                 Text(cookCompletionText("Only supported holds for known amounts used by this meal are fulfilled. Other holds are retained."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 ForEach(review.outputReservations) { claim in
                     if let dinner = claim.cookedDinner {
                         LabeledContent(dinnerDay(dinner.day), value: claim.name + " · " + pantryQuantity(claim.amount))
@@ -395,6 +459,8 @@ private struct CookCompletionReviewView: View {
                     }
                 }
                 if review.affectedHolds.isEmpty { Text(cookCompletionText("No other held portions change.")) }
+            } header: {
+                DinnerSectionTitle(cookCompletionText("Held portions"), symbol: "bookmark")
             }
             CookCompletionNotice(model: model)
             Section {
@@ -417,6 +483,7 @@ private struct CookCompletionSavedView: View {
     let draft: CookCompletionDraft
     @State private var reviewingUse = false
     @State private var reviewingFeedback = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     private var recordedNames: [UUID: String] {
         if let recovered = draft.recoveredMeal {
             return Dictionary(uniqueKeysWithValues: recovered.ingredients.map { ($0.need.id, $0.foodName) })
@@ -427,17 +494,30 @@ private struct CookCompletionSavedView: View {
         let names = recordedNames
         JournalList {
             Section {
-                Text(cookCompletionText("Cooking recorded")).font(.headline)
-                    .foregroundStyle(Theme.onSelection)
-                    .padding(.horizontal, 9).padding(.vertical, 5)
-                    .background(Theme.selection, in: RoundedRectangle(cornerRadius: 7))
-                    .accessibilityIdentifier("cook.saved")
-                Text(verbatim: draft.cookedTitle).marketJournalTitle()
-                LabeledContent(cookCompletionText("Servings made"), value: draft.servingsMade.description)
-                LabeledContent(cookCompletionText("Cooked at"), value: draft.cookedAt.formatted(date: .abbreviated, time: .shortened))
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(cookCompletionText("Cooking recorded")).font(.headline)
+                            .accessibilityIdentifier("cook.saved")
+                        Text(verbatim: draft.cookedTitle).marketJournalTitle(.title2)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    if !typeSize.isAccessibilitySize { DinnerPear(.checked, size: 60) }
+                }
+                .dinnerPaper(DinnerTint.sage).listRowInsets(EdgeInsets())
+                VStack(alignment: .leading, spacing: 6) {
+                    LabeledContent(cookCompletionText("Servings made"), value: draft.servingsMade.description)
+                    LabeledContent(cookCompletionText("Cooked at"), value: draft.cookedAt.formatted(date: .abbreviated, time: .shortened))
+                }.monospacedDigit()
                 Text(cookCompletionText(model.remainingUnresolvedUseIDs.isEmpty ? "Inventory changes recorded." : "Inventory needs review. Unresolved use remains linked to this cooking event."))
+                    .font(.body.weight(.medium))
                     .foregroundStyle(model.remainingUnresolvedUseIDs.isEmpty ? Theme.ink : Theme.warning)
                     .accessibilityIdentifier("cook.inventoryStatus")
+                if !model.remainingUnresolvedUseIDs.isEmpty {
+                    Button(cookCompletionText("Review unresolved ingredient use")) { reviewingUse = true }
+                        .buttonStyle(PrimaryAction())
+                        .disabled(model.busy || !model.hasAccess).accessibilityIdentifier("cook.resolution.open")
+                }
             }
             Section(cookCompletionText("Confirmed leftovers")) {
                 ForEach(draft.leftovers) { output in
@@ -447,23 +527,21 @@ private struct CookCompletionSavedView: View {
             }
             CookCompletionNotice(model: model)
             Section {
-                if !model.remainingUnresolvedUseIDs.isEmpty {
-                    Button(cookCompletionText("Review unresolved ingredient use")) { reviewingUse = true }
-                        .buttonStyle(PrimaryAction())
-                        .disabled(model.busy || !model.hasAccess).accessibilityIdentifier("cook.resolution.open")
+                if draft.recoveredMeal == nil {
+                    Button { reviewingFeedback = true } label: {
+                        Label(dinnerText("Private meal feedback"), systemImage: "bubble.left")
+                    }.accessibilityIdentifier("cook.mealFeedback")
                 }
-                Button(cookCompletionText("Review Undo for this cooking")) { Task { await model.prepareUndo() } }
-                    .disabled(!model.canReviewUndo).accessibilityIdentifier("cook.undo.review")
+                Button { Task { await model.prepareUndo() } } label: {
+                    Label(cookCompletionText("Review Undo for this cooking"), systemImage: "arrow.uturn.backward")
+                }.disabled(!model.canReviewUndo).accessibilityIdentifier("cook.undo.review")
+            } footer: {
                 Text(cookCompletionText("Undo is available only while the affected counts, leftovers and holds still match this cooking record."))
-            }
-            if draft.recoveredMeal == nil {
-                Button(dinnerText("Private meal feedback")) { reviewingFeedback = true }
-                    .accessibilityIdentifier("cook.mealFeedback")
             }
             Section(cookCompletionText("Recorded ingredient use")) {
                 ForEach(draft.parts) { part in
                     VStack(alignment: .leading) {
-                        Text(names[part.contributionID] ?? cookCompletionText("Ingredient"))
+                        Text(names[part.contributionID] ?? cookCompletionText("Ingredient")).font(.headline)
                         Text(cookUseText(part.use, lots: model.context?.inventory.lots ?? [], recorded: true))
                         if let substitute = part.substitution { Text(cookCompletionText("Actual substitution") + ": " + substitute) }
                     }
@@ -474,7 +552,7 @@ private struct CookCompletionSavedView: View {
                     ForEach(receipts, id: \.eventID) { receipt in
                         VStack(alignment: .leading) {
                             if let part = draft.parts.first(where: { $0.id == receipt.eventID }) {
-                                Text(names[part.contributionID] ?? cookCompletionText("Ingredient"))
+                                Text(names[part.contributionID] ?? cookCompletionText("Ingredient")).font(.headline)
                             }
                             Text(cookResolutionAction(receipt.decision.action))
                             switch receipt.decision {
@@ -537,10 +615,11 @@ private struct CookCompletionUndoView: View {
                     Text(cookCompletionText("Remove leftover batch") + ": " + name)
                 }
                 Text(cookCompletionText("Confirm only after checking these quantities now. The restored counts will be recorded as confirmed now, not as a fresh copy of the old check."))
+                    .font(.body.weight(.medium)).foregroundStyle(Theme.warning)
             }
             CookCompletionNotice(model: model)
             Section {
-                Button(cookCompletionText(model.attemptedUndo ? "Retry the same Undo" : "Confirm Undo")) { Task { await model.confirmUndo() } }
+                Button(cookCompletionText(model.attemptedUndo ? "Retry the same Undo" : "Confirm Undo"), role: .destructive) { Task { await model.confirmUndo() } }
                     .disabled(!model.canConfirmUndo).accessibilityIdentifier("cook.undo.confirm")
                 if model.attemptedUndo {
                     Button(cookCompletionText("Check saved completion")) { Task { await model.reload() } }.disabled(model.busy)
@@ -556,7 +635,11 @@ private struct CookCompletionNotice: View {
     @ObservedObject var model: CookCompletionEditorModel
     var body: some View {
         if let notice = model.notice {
-            Text(cookNoticeText(notice)).accessibilityIdentifier("cook.status")
+            let saved = notice == .saved || notice == .undone
+            Text(cookNoticeText(notice))
+                .foregroundStyle(saved ? Theme.ink : Theme.warning)
+                .font(.body.weight(.medium))
+                .accessibilityIdentifier("cook.status")
         }
         if model.busy { ProgressView(cookCompletionText("Working…")) }
     }
