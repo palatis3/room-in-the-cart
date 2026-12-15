@@ -335,16 +335,8 @@ private struct ReceiptCouponEditor: View {
 
     private var itemSection: some View {
         Section {
-            let products = saved.products
-            lineMenu(shelfText("Purchased item line"), rows: products, selection: $productRow, id: "receipt.couponProduct")
-            if let product = products.first(where: { $0.id == productRow }) {
-                if let paid = product.paidMinor {
-                    Text(pantryFormat("Paid line total %@", receiptMoney(paid, currencyCode: saved.header.currencyCode)))
-                        .font(.headline).monospacedDigit()
-                } else {
-                    Text(pantryText("Paid price unknown")).foregroundStyle(Theme.secondary)
-                }
-            }
+            // These decisions preserve the printed evidence. Later price corrections live in purchase history.
+            lineMenu(shelfText("Purchased item line"), rows: saved.products, selection: $productRow, id: "receipt.couponProduct")
             CouponCheckFields(termsSize: coupon.terms.qualifyingSize, count: $count, size: $size).focused($field)
             if let day {
                 Text(couponStatusLabel(coupon.terms.qualification(on: day,
