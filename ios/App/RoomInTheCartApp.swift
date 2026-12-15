@@ -1403,83 +1403,134 @@ struct SettingsView: View {
     @State private var showingFamilyGuide = false
     @State private var dismissSettingsAfterGuide = false
     @State private var showingMembership = false
-    var body: some View {
-        WorkingForm {
-            if entry == .household { householdSection }
-            Section {
-                let currentAppearance = appearance == "light" ? tr("Light") : appearance == "dark" ? tr("Dark") : tr("Use iPhone appearance")
-                journalStackedMenu(tr("Appearance"), value: currentAppearance, id: "settings.appearance") {
-                    Picker(tr("Appearance"), selection: $appearance) {
-                        Text(tr("Use iPhone appearance")).tag("system")
-                        Text(tr("Light")).tag("light")
-                        Text(tr("Dark")).tag("dark")
-                    }
-                    .pickerStyle(.inline)
-                }
+    @State private var searching = false
+    @State private var query = ""
+    @FocusState private var searchFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-                Button {
-                    guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-                    openURL(url) { opened in settingsUnavailable = !opened }
-                } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        let language = Bundle.main.preferredLocalizations.first?.hasPrefix("es") == true ? "Español" : "English"
-                        Text(String(format: tr("App language: %@"), language))
-                            .font(.body.weight(.medium)).foregroundStyle(Theme.ink)
-                        Label(tr("Open iPhone settings"), systemImage: "arrow.up.forward.app")
-                            .font(.subheadline)
+    // Match only labels and fixed vocabulary. No private record, invitation or
+    // account name is indexed, and the same eligibility gates apply in search.
+    private enum Preference: CaseIterable {
+        case appearance, language, shortcuts, help, privacy, support, account, child, membership
+        case pantry, recovery, corrections, feedback, measurement
+
+        var terms: [String] {
+            switch self {
+            case .appearance: [tr("Appearance"), tr("Light"), tr("Dark"), tr("Use iPhone appearance"), tr("Theme, dark mode and colors")]
+            case .language: [tr("App language: %@"), "English Español Spanish Inglés", tr("Open iPhone settings")]
+            case .shortcuts: [SurfaceCopy.text("Device shortcuts"), tr("Reminders, Siri and widgets")]
+            case .help: [helpText("Search offline help"), tr("Guides and questions")]
+            case .privacy: [helpText("Privacy and data"), tr("Your data")]
+            case .support: [helpText("Contact support"), tr("Help by email")]
+            case .account: [tr("Household requests"), tr("Account, sign in, invitations, delete account")]
+            case .child: [GuardianCopy.text("Child permissions"), tr("Household"), tr("Family and guardian controls")]
+            case .membership: [tr("Household membership"), tr("Subscription, billing, renew and restore purchases")]
+            case .pantry: [householdPantryText("Household pantry")]
+            case .recovery: [recordsText("Export or recover records"), tr("Your data"), tr("Backup, restore, import and erase")]
+            case .corrections: [captureText("Spelling corrections"), tr("Your data")]
+            case .feedback: [pTr("Offer optional feedback after a pickup"), tr("Feedback")]
+            case .measurement: [pTr("Optional household measurement"), tr("Feedback")]
+            }
+        }
+
+        func matches(_ words: [Substring]) -> Bool {
+            guard !words.isEmpty else { return true }
+            let index = terms.joined(separator: " ")
+            return words.allSatisfy { index.localizedStandardContains(String($0)) }
+        }
+    }
+
+    private var matches: Set<Preference> {
+        let words = query.split(whereSeparator: \.isWhitespace)
+        return Set(Preference.allCases.filter { item in
+            switch item {
+            case .shortcuts, .recovery, .corrections:
+                guard surfaces.privateAuthorized else { return false }
+            case .measurement:
+                guard household.identity != nil, let projection = household.projection, projection.grantId == nil, !household.locked else { return false }
+            case .membership:
+                guard household.canOpenMembership else { return false }
+            case .pantry:
+                guard household.householdPantryScope != nil, household.service != nil else { return false }
+            default: break
+            }
+            return item.matches(words)
+        })
+    }
+
+    var body: some View {
+        let visible = matches
+        WorkingForm {
+            if entry == .household { householdSection(visible) }
+            if !visible.isDisjoint(with: [.appearance, .language, .shortcuts]) {
+                deviceSection(visible)
+            }
+            if !visible.isDisjoint(with: [.help, .privacy, .support]) {
+                HelpSettingsSection(showHelp: visible.contains(.help), showPrivacy: visible.contains(.privacy),
+                                    showSupport: visible.contains(.support))
+            }
+            if entry == .device { householdSection(visible) }
+            if visible.contains(.recovery) || visible.contains(.corrections) || !searching {
+                Section {
+                    if visible.contains(.recovery) { RecordsRecoveryLink(accessibilityID: "settings.recovery", showsFileSummary: true) }
+                    if visible.contains(.corrections) { CorrectionSettingsLink() }
+                } header: {
+                    HistoryHeading(tr("Your data"), symbol: "lock.shield")
+                } footer: {
+                    Text(tr("Private comparisons and planning stay on this iPhone. Joining a household does not upload existing work."))
+                }
+            }
+            if visible.contains(.feedback) || visible.contains(.measurement) {
+                Section {
+                    if visible.contains(.feedback) {
+                        Toggle(pTr("Offer optional feedback after a pickup"), isOn: Binding(
+                            get: { feedbackConsent.enabled(for: pickup.sourceWorkspaceID) },
+                            set: { feedbackConsent.setEnabled($0, for: pickup.sourceWorkspaceID) }
+                        ))
+                        .toggleStyle(LabeledRowToggleStyle())
+                        Text(tr("Pickup feedback stays on this iPhone. This choice applies to this workspace and this version of the notice."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
                     }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
+                    if visible.contains(.measurement) {
+                        NavigationLink { MeasurementSettingsView(household: household) } label: {
+                            HistoryRouteLabel(pTr("Optional household measurement"), symbol: "chart.bar", tint: DinnerTint.sage)
+                        }
+                    }
+                } header: {
+                    HistoryHeading(tr("Feedback"), symbol: "bubble.left.and.text.bubble.right")
                 }
-                .accessibilityIdentifier("settings.language")
-                if settingsUnavailable {
-                    Label(tr("Open Settings on your iPhone and look for Room in the Cart to change its language."),
-                          systemImage: "info.circle")
-                        .accessibilityFocused($settingsErrorFocused)
-                        .onAppear { settingsErrorFocused = true }
-                }
-                if surfaces.privateAuthorized {
-                    NavigationLink(SurfaceCopy.text("Device shortcuts")) { DeviceSurfacesEntry(composition: surfaces) }
-                }
-            } header: {
-                Text(tr("On this iPhone")).marketJournalTitle(.title2)
-            } footer: {
-                Text(tr("Changing the app language keeps saved prices in their original currency."))
             }
-            HelpSettingsSection()
-            if entry == .device { householdSection }
-            Section {
-                if surfaces.privateAuthorized {
-                    RecordsRecoveryLink(accessibilityID: "settings.recovery")
-                    CorrectionSettingsLink()
+            if visible.isEmpty {
+                Section {
+                    HistoryPanel(tr("No matching settings"), pose: .search)
+                        .accessibilityIdentifier("settings.empty")
+                    Button(tr("Show all settings")) { endSearch() }
+                        .accessibilityIdentifier("settings.showAll")
                 }
-                Text(tr("Private comparisons and planning stay on this iPhone. Joining a household does not upload existing work."))
-            } header: {
-                Text(tr("Your data")).marketJournalTitle(.title2)
-            }
-            Section {
-                Toggle(pTr("Offer optional feedback after a pickup"), isOn: Binding(
-                    get: { feedbackConsent.enabled(for: pickup.sourceWorkspaceID) },
-                    set: { feedbackConsent.setEnabled($0, for: pickup.sourceWorkspaceID) }
-                ))
-                .toggleStyle(LabeledRowToggleStyle())
-                Text(tr("Pickup feedback stays on this iPhone. This choice applies to this workspace and this version of the notice."))
-                    .foregroundStyle(Theme.secondary)
-                if household.identity != nil, household.projection?.grantId == nil, !household.locked {
-                    NavigationLink(pTr("Optional household measurement")) { MeasurementSettingsView(household: household) }
-                }
-            } header: {
-                Text(tr("Feedback")).marketJournalTitle(.title2)
             }
             #if DEBUG
-            Section(tr("Development")) { NavigationLink(tr("Component gallery")) { ComponentGallery() } }
+            if !searching {
+                Section(tr("Development")) { NavigationLink(tr("Component gallery")) { ComponentGallery() } }
+            }
             #endif
         }
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if searching { searchBar }
+            }
             .navigationDestination(for: HouseholdSettingsDestination.self, destination: householdDestination)
             .navigationTitle(tr("Settings"))
             .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        if searching { endSearch() } else { searching = true }
+                    } label: {
+                        Image(systemName: searching ? "xmark" : "magnifyingglass").frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel(searching ? tr("Close search") : tr("Search settings"))
+                    .accessibilityIdentifier("settings.search")
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(tr("Done")) { dismiss() }.accessibilityIdentifier("settings.done")
                 }
@@ -1515,33 +1566,161 @@ struct SettingsView: View {
             }
     }
 
-    private var householdSection: some View {
-        Section {
-            NavigationLink {
-                HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true, showsMembershipDiscovery: true)
-            } label: {
-                Label(tr("Household requests"), systemImage: "list.bullet")
+    private func endSearch() {
+        searchFocused = false
+        query = ""
+        searching = false
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Theme.secondary).accessibilityHidden(true)
+            TextField(tr("Search settings"), text: $query)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .focused($searchFocused).submitLabel(.search)
+                .onSubmit { searchFocused = false }
+                .accessibilityLabel(tr("Search settings"))
+                .accessibilityIdentifier("settings.query")
+            if !query.isEmpty {
+                Button { query = ""; searchFocused = true } label: {
+                    Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(helpText("Clear search"))
+                .accessibilityIdentifier("settings.clear")
             }
-            Button { showingFamilyGuide = true } label: {
-                Label(GuardianCopy.text("Child permissions"), systemImage: "hand.raised")
-                    .fixedSize(horizontal: false, vertical: true)
-            }.accessibilityIdentifier("guardian.familyGuide")
-            if household.canOpenMembership {
-                if #available(iOS 18, *) {
-                    NavigationLink(value: HouseholdSettingsDestination.membership) {
-                        Label(tr("Household membership"), systemImage: "person.2")
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 48)
+        .modifier(WorkingInputBorder(isFocused: searchFocused))
+        .padding(.horizontal, 20).padding(.vertical, 8)
+        .background(Theme.canvas)
+        .onChange(of: searching, initial: true) { _, active in searchFocused = active && query.isEmpty }
+    }
+
+    private var appearanceMenu: some View {
+        let title = tr("Appearance")
+        let value = appearance == "light" ? tr("Light") : appearance == "dark" ? tr("Dark") : tr("Use iPhone appearance")
+        let symbol = appearance == "light" ? "sun.max.fill" : appearance == "dark" ? "moon.stars.fill" : "circle.lefthalf.filled"
+        return Menu {
+            Picker(title, selection: $appearance) {
+                Label(tr("Use iPhone appearance"), systemImage: "circle.lefthalf.filled").tag("system")
+                Label(tr("Light"), systemImage: "sun.max.fill").tag("light")
+                Label(tr("Dark"), systemImage: "moon.stars.fill").tag("dark")
+            }.pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(title).marketJournalTitle(.title2)
+                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+                        if !typeSize.isAccessibilitySize {
+                            Image(systemName: symbol).accessibilityHidden(true)
+                        }
+                        Text(value).font(.body.weight(.medium))
+                    }.foregroundStyle(Theme.action)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !typeSize.isAccessibilitySize {
+                    let size: CGFloat = typeSize >= .xxLarge ? 48 : 68
+                    Image(decorative: "PantryPearHello").resizable().scaledToFit()
+                        .frame(width: size, height: size * 1.1)
+                        .phaseAnimator([false, true], trigger: appearance) { pear, raised in
+                            pear.rotationEffect(.degrees(raised && !reduceMotion ? 6 : 0), anchor: .bottom)
+                                .offset(y: raised && !reduceMotion ? -4 : 0)
+                        } animation: { raised in
+                            reduceMotion ? nil : .easeInOut(duration: raised ? 0.12 : 0.2)
+                        }
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action).accessibilityHidden(true)
+            }
+            .multilineTextAlignment(.leading)
+            .dinnerPaper(appearance == "light" ? DinnerTint.honey : appearance == "dark" ? DinnerTint.lavender : DinnerTint.sage)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(title).accessibilityValue(value).accessibilityIdentifier("settings.appearance")
+        .listRowInsets(EdgeInsets())
+        .listRowSeparator(.hidden)
+    }
+
+    private func deviceSection(_ visible: Set<Preference>) -> some View {
+        Section {
+            if visible.contains(.appearance) { appearanceMenu }
+            if visible.contains(.language) {
+                let language = Bundle.main.preferredLocalizations.first?.hasPrefix("es") == true ? "Español" : "English"
+                Button {
+                    guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                    openURL(url) { opened in settingsUnavailable = !opened }
+                } label: {
+                    HStack {
+                        HistoryRouteLabel(String(format: tr("App language: %@"), language),
+                                          detail: tr("Open iPhone settings"), symbol: "globe", tint: DinnerTint.honey)
+                        Image(systemName: "arrow.up.forward").font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.action).accessibilityHidden(true)
                     }
-                } else {
-                    Button { showingMembership = true } label: {
-                        Label(tr("Household membership"), systemImage: "person.2")
-                    }
+                    .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("settings.language")
+                if settingsUnavailable {
+                    Label(tr("Open Settings on your iPhone and look for Room in the Cart to change its language."), systemImage: "info.circle")
+                        .accessibilityFocused($settingsErrorFocused)
+                        .onAppear { settingsErrorFocused = true }
                 }
             }
-            HouseholdPantryLink(household: household)
+            if visible.contains(.shortcuts) {
+                NavigationLink { DeviceSurfacesEntry(composition: surfaces) } label: {
+                    HistoryRouteLabel(SurfaceCopy.text("Device shortcuts"), detail: tr("Reminders, Siri and widgets"),
+                                      symbol: "square.stack.3d.up", tint: DinnerTint.sage)
+                }
+                .accessibilityLabel(SurfaceCopy.text("Device shortcuts"))
+                .accessibilityHint(tr("Reminders, Siri and widgets"))
+                .accessibilityIdentifier("settings.shortcuts")
+            }
         } header: {
-            Text(tr("Household"))
-                .marketJournalTitle(.title2)
+            HistoryHeading(tr("On this iPhone"), symbol: "iphone")
+        } footer: {
+            if visible.contains(.language) {
+                Text(tr("Changing the app language keeps saved prices in their original currency."))
+            }
         }
+    }
+
+    @ViewBuilder private func householdSection(_ visible: Set<Preference>) -> some View {
+        if !visible.isDisjoint(with: [.account, .child, .membership, .pantry]) {
+            Section {
+                if visible.contains(.account) {
+                    NavigationLink {
+                        HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true, showsMembershipDiscovery: true)
+                    } label: {
+                        HistoryRouteLabel(tr("Household requests"), detail: tr("Sign-in and account settings"),
+                                          symbol: "person.2", tint: DinnerTint.sage)
+                    }
+                    .accessibilityLabel(tr("Household requests"))
+                    .accessibilityHint(tr("Sign-in and account settings"))
+                }
+                if visible.contains(.child) {
+                    Button { showingFamilyGuide = true } label: {
+                        HistoryRouteLabel(GuardianCopy.text("Child permissions"), symbol: "hand.raised", tint: DinnerTint.honey)
+                    }
+                    .accessibilityIdentifier("guardian.familyGuide")
+                }
+                if visible.contains(.membership) {
+                    if #available(iOS 18, *) {
+                        NavigationLink(value: HouseholdSettingsDestination.membership) { membershipLabel }
+                    } else {
+                        Button { showingMembership = true } label: { membershipLabel }
+                    }
+                }
+                if visible.contains(.pantry) { HouseholdPantryLink(household: household) }
+            } header: {
+                HistoryHeading(tr("Household"), symbol: "house")
+            }
+        }
+    }
+
+    private var membershipLabel: some View {
+        HistoryRouteLabel(tr("Household membership"), symbol: "person.crop.circle.badge.checkmark")
     }
 
     @ViewBuilder private func householdDestination(_ route: HouseholdSettingsDestination) -> some View {

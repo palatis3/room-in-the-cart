@@ -30,7 +30,7 @@ struct ShopperInboxContent: View {
                         Section { HouseholdScopeHeading(scope: scope) }
                     }
                     ShopperDeliverySection(model: model)
-                    Section(ht("Requests for this shop")) {
+                    Section(header: HistoryHeading(ht("Requests for this shop"), symbol: "tray")) {
                         ForEach(model.duplicateRequestGroups) { group in
                             if group.hasPossibleDuplicates { RequestDuplicateGroupHeading(group: group) }
                             ForEach(group.requests) { request in
@@ -58,8 +58,7 @@ struct ShopperInboxContent: View {
                             }
                         }
                         if model.shop != nil, model.requests.isEmpty, !model.busy {
-                            Label(ht("No requests are available in this shop."), systemImage: "tray")
-                                .font(.headline)
+                            HistoryPanel(ht("No requests are available in this shop."), pose: .basket, tint: DinnerTint.sage)
                             RequestReadTimeLabel(asOf: model.requestReadTimes.emptyPage)
                         }
                         if model.nextCursor != nil { Button(ht("Load more requests")) { Task { await model.load(more: true) } }.disabled(model.busy) }
@@ -192,7 +191,7 @@ struct HouseholdRequestDecisionView: View {
             if model.authorized {
                 ShopperDeliverySection(model: model)
                 if let selected = model.selected, selected.id == request.id {
-                    Section(ht("Request")) {
+                    Section(header: HistoryHeading(ht("Request"), symbol: "text.bubble")) {
                         Text(selected.originalItem)
                             .marketJournalTitle(.title2).privacySensitive()
                         if let scope = sharedShop?.scope, scope.shopId == selected.shopId {
@@ -214,7 +213,7 @@ struct HouseholdRequestDecisionView: View {
                         } else if model.supportsSameItem, selected.status == "handled", selected.sameItemOperationId != nil {
                             Button(requestDuplicateText("Review undo for this match")) { Task { await model.reviewSameItemUndo() } }
                         } else if !model.availableChoices.isEmpty {
-                            Section(ht("Choose an outcome")) {
+                            Section(header: HistoryHeading(ht("Choose an outcome"), symbol: "list.bullet")) {
                                 Picker(ht("Outcome"), selection: $model.choice) {
                                     ForEach(model.availableChoices) { choice in Text(choice.title).tag(choice) }
                                 }.accessibilityIdentifier("household.decision.choice")
@@ -256,7 +255,7 @@ struct HouseholdRequestDecisionView: View {
                             }
                         } else { Section { Text(ht("This request has a recorded outcome. Refresh to check for changes.")) } }
                         if let preview = model.preview {
-                            Section(header: Text(ht("Review before applying")).foregroundStyle(Theme.secondary)) {
+                            Section(header: HistoryHeading(ht("Review before applying"), symbol: "checklist")) {
                                 if let pair = preview.requestPairEvidence {
                                     RequestPairPreview(selected: selected, evidence: pair, undo: preview.choice == "undoRequestPair")
                                 } else {
@@ -353,7 +352,7 @@ struct HouseholdRequestDecisionView: View {
                             }
                         }
                         if selected.ownActionAllowed {
-                            Section(ht("Ask for clarification")) {
+                            Section(header: HistoryHeading(ht("Ask for clarification"), symbol: "questionmark.bubble")) {
                                 Text(ht("Only this requester receives your question. Leave private costs and other requests out of it."))
                                     .foregroundStyle(Theme.secondary)
                                 workingTextField(ht("Question"), text: $model.clarification, axis: .vertical).lineLimit(2...5)
@@ -441,7 +440,7 @@ struct ShopperDeliverySection: View {
         switch model.delivery {
         case .none: EmptyView()
         case .waiting, .needsReview:
-            Section(ht("Pending decision")) {
+            Section(header: HistoryHeading(ht("Pending decision"), symbol: "clock")) {
                 Text(ht("The result is not confirmed. Refresh current requests before creating another decision."))
                     .font(.body.weight(.medium)).foregroundStyle(Theme.warning)
                 if model.delivery == .waiting {

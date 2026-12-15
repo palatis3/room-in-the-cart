@@ -111,7 +111,7 @@ struct PickupFeedbackSection: View {
         if journey.eligibleForFeedback, journey.feedback != nil || consent.enabled(for: model.sourceWorkspaceID) {
             Section {
                 if let answer = journey.feedback {
-                    Text(answer.decision.label)
+                    Text(answer.decision.label).font(.headline)
                     LabeledContent(pTr("Usual workflow"), value: answer.baseline.label)
                     LabeledContent(pTr("Compared with your usual workflow"), value: answer.comparison.label)
                     if answer.incrementalBenefit == 0 {
@@ -136,7 +136,7 @@ struct PickupFeedbackSection: View {
                         .id(Self.stopOfferingRow)
                 }
             } header: {
-                Text(pTr(journey.feedback == nil ? "Optional pickup feedback" : "Your pickup feedback"))
+                HistoryHeading(pTr(journey.feedback == nil ? "Optional pickup feedback" : "Your pickup feedback"), symbol: "bubble.left.and.text.bubble.right")
             }
             .onChange(of: removedResponseRevision) { _, revision in
                 let workspace = model.sourceWorkspaceID
@@ -173,7 +173,9 @@ private struct PickupFeedbackEditor: View {
 
     var body: some View {
         WorkingForm {
-            Text(pTr("This response stays with this pickup on your device. It contains only your choices."))
+            HistoryRouteLabel(tr("Local feedback"),
+                              detail: pTr("This response stays with this pickup on your device. It contains only your choices."),
+                              symbol: "iphone", tint: DinnerTint.sage)
             Picker(pTr("What happened?"), selection: $decision) {
                 Text(pTr("Choose a response")).tag(nil as PickupDecision?)
                 ForEach(PickupDecision.allCases, id: \.self) { Text($0.label).tag(Optional($0)) }
@@ -194,7 +196,7 @@ private struct PickupFeedbackEditor: View {
                     if await model.recordFeedback(answer, shopID: shopID, revision: revision, consent: consent) { dismiss() }
                     else { failed = true }
                 }
-            }.disabled(!current || !consent.enabled(for: model.sourceWorkspaceID) || decision == nil || baseline == nil || comparison == nil || model.saving)
+            }.buttonStyle(PrimaryAction()).disabled(!current || !consent.enabled(for: model.sourceWorkspaceID) || decision == nil || baseline == nil || comparison == nil || model.saving)
             Button(pTr("Stop offering feedback")) { consent.setEnabled(false, for: model.sourceWorkspaceID); dismiss() }
         }.navigationTitle(pTr("Optional pickup feedback"))
     }
@@ -232,14 +234,18 @@ struct MeasurementSettingsView: View {
             if scope != nil {
                 if let result = statusMessage {
                     Text(result)
+                        .font(.headline)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .dinnerPaper(DinnerTint.lavender)
+                        .listRowInsets(EdgeInsets())
                         .id("measurement-consent-result")
                         .accessibilityIdentifier("measurement.consent.result")
                         .accessibilityFocused($resultFocused)
                 }
-                Section(pTr("Optional household measurement")) {
+                Section(header: HistoryHeading(pTr("Optional household measurement"), symbol: "person.2")) {
                     Text(pTr("If you choose to participate, the household service stores your response codes, shop identity, eligible week and this notice version. It can match verified membership status once per household to study purchase retention. Grocery text, prices, member names and existing local responses are not sent."))
                     Text(pTr("Participation is optional. You can keep using the entire pickup without sending feedback. Withdrawal removes responses sent under that consent and stops counting your participation."))
-                    Text(MeasurementNotice.currentVersion).font(.caption).textSelection(.enabled)
+                    Text(MeasurementNotice.currentVersion).font(.caption.monospaced()).textSelection(.enabled)
                     if let status {
                         if let consent = status.consent {
                             Button(pTr("Withdraw household measurement consent"), role: .destructive) {
@@ -253,7 +259,7 @@ struct MeasurementSettingsView: View {
                     }
                     Button(pTr("Refresh measurement consent")) { perform { try await $0.measurementStatus() } }
                 }
-                if failed { Text(pTr("The service result is unconfirmed. Refresh before trying again.")) }
+                if failed { Text(pTr("The service result is unconfirmed. Refresh before trying again.")).foregroundStyle(Theme.warning) }
                 if busy { ProgressView() }
             } else { Text(pTr("Return to the current authenticated adult household.")) }
         }
@@ -315,13 +321,16 @@ struct SharedMeasurementFeedbackView: View {
         WorkingForm {
             if let scope, scope == draftScope {
                 Text(actionResult?.text ?? (page?.feedback != nil ? pTr("Household response recorded") : pTr("Only the choices entered here are sent to the household service. Your local pickup feedback stays on this device.")))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .dinnerPaper(DinnerTint.lavender)
+                    .listRowInsets(EdgeInsets())
                     .id("measurement-feedback-result")
                     .accessibilityIdentifier("measurement.feedback.result")
                     .accessibilityFocused($resultFocused)
                 if let page {
                     LabeledContent(pTr("Eligible week"), value: page.eligibleWeek)
                     if let feedback = page.feedback {
-                        Text(localDecision(feedback.outcome).label)
+                        Text(localDecision(feedback.outcome).label).font(.headline)
                         if feedback.incrementalBenefit == 0 { Text(pTr("This response counts as zero additional benefit.")) }
                         Button(pTr("Remove household response"), role: .destructive) {
                             run(reportRemoval: true) { service in try await service.removeMeasurementFeedback(shopID: shopID, feedbackID: feedback.feedbackId) }
@@ -344,18 +353,20 @@ struct SharedMeasurementFeedbackView: View {
                             let outcome: MeasurementAnswer.Outcome = decision == .tooLate ? .late : decision == .alreadyKnew ? .alreadyKnew : MeasurementAnswer.Outcome(rawValue: decision.rawValue)!
                             let answer = MeasurementAnswer(outcome: outcome, baseline: MeasurementAnswer.Baseline(rawValue: baseline.rawValue)!, comparison: MeasurementAnswer.Comparison(rawValue: comparison.rawValue)!)
                             run { service in _ = try await service.sendMeasurementFeedback(shopID: shopID, answer: answer, consent: consent) }
-                        }.disabled(decision == nil || baseline == nil || comparison == nil)
+                        }.buttonStyle(PrimaryAction()).disabled(decision == nil || baseline == nil || comparison == nil)
                     }
                 }
                 if let status, status.consent == nil {
-                    NavigationLink(pTr("Review optional household measurement")) { MeasurementSettingsView(household: household) }
+                    NavigationLink { MeasurementSettingsView(household: household) } label: {
+                        HistoryRouteLabel(pTr("Review optional household measurement"), symbol: "hand.raised")
+                    }
                 }
                 Button(pTr("Refresh household response")) { run { _ in } }
-                if failed { Text(pTr("The service result is unconfirmed. Refresh before trying again.")) }
+                if failed { Text(pTr("The service result is unconfirmed. Refresh before trying again.")).foregroundStyle(Theme.warning) }
                 if busy { ProgressView() }
             } else if scope == nil { Text(pTr("Return to the current authenticated adult household.")) }
             else { ProgressView() }
-        }.navigationTitle(pTr("Optional pickup feedback"))
+        }.navigationTitle(tr("Household feedback"))
             .disabled(busy)
             .task(id: scope) {
                 activeRequest = nil; draftScope = scope; draftConsentID = nil; clearDraft()

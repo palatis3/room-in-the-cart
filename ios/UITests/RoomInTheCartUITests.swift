@@ -1412,6 +1412,40 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(app.fullListCheck(labeled: "Check " + name).exists)
     }
 
+    func testSettingsSearchFindsBackupAndRestoresTheListAfterANonmatch() {
+        launch()
+        tap(app.buttons["settings"])
+        let settings = app.navigationBars["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 8))
+        screenshot("Settings from Shop")
+        tap(app.buttons["settings.search"])
+        let field = app.textFields["settings.query"]
+        tap(field)
+        field.typeText("backup\n")
+        let backup = app.buttons["settings.recovery"]
+        XCTAssertTrue(backup.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["settings.appearance"].exists)
+        screenshot("Search by everyday words")
+        tap(backup)
+        let destination = app.navigationBars["Data and recovery"]
+        XCTAssertTrue(destination.waitForExistence(timeout: 8))
+        tap(destination.buttons.firstMatch)
+        XCTAssertTrue(settings.waitForExistence(timeout: 8))
+        XCTAssertEqual(field.value as? String, "backup")
+        XCTAssertTrue(backup.isHittable)
+        tap(app.buttons["settings.clear"])
+        field.typeText("zzqq\n")
+        let showAll = app.buttons["settings.showAll"]
+        XCTAssertTrue(showAll.waitForExistence(timeout: 8))
+        XCTAssertFalse(backup.exists)
+        screenshot("Settings search recovery")
+        tap(showAll)
+        XCTAssertTrue(app.buttons["settings.appearance"].waitForExistence(timeout: 8))
+        XCTAssertFalse(field.exists)
+        tap(app.buttons["settings.done"])
+        XCTAssertTrue(app.navigationBars["Shop"].waitForExistence(timeout: 8))
+    }
+
     func testSpanishSettingsExposeAppearanceAndAppLanguageAtLargestType() {
         launch(language: "es", region: "MX", largeDark: true)
         tap(app.buttons["settings"])

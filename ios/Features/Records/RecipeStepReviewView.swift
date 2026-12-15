@@ -39,8 +39,13 @@ struct RecipeStepReviewView: View {
                 })
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(String(format: recordsText("Step %lld"), Int64(index + 1))).font(.headline)
+                    Text(String(format: recordsText("Step %lld"), Int64(index + 1))).marketJournalTitle(.title3)
                     Text(verbatim: steps[index].instruction)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let minutes = steps[index].suggestedTimerMinutes {
+                        Label(String(format: recordsText("Suggested timer: %lld min"), Int64(minutes)), systemImage: "timer")
+                            .font(.subheadline.weight(.medium)).foregroundStyle(Theme.action)
+                    }
                 }
             }.accessibilityIdentifier("records.cookingStep." + String(index))
                 .listRowBackground(Theme.surface)
@@ -72,7 +77,7 @@ private struct RecipeStepDetail: View {
         WorkingForm {
             Text(verbatim: step.instruction).marketJournalTitle(.title3).textSelection(.enabled)
             if let save {
-                Section(recordsText("Choose ingredients for this step")) {
+                Section(header: HistoryHeading(recordsText("Choose ingredients for this step"), symbol: "carrot")) {
                     ForEach(ingredients.indices, id: \.self) { index in
                         Toggle(isOn: Binding(get: { selected.contains(index) }, set: { enabled in
                             if enabled { selected.insert(index) } else { selected.remove(index) }
@@ -80,10 +85,14 @@ private struct RecipeStepDetail: View {
                             .accessibilityIdentifier("records.stepIngredient." + String(index))
                     }
                 }
-                TextField(recordsText("Suggested timer in minutes (optional)"), text: $minutes)
-                    .keyboardType(.numberPad).focused($editingMinutes)
+                let timerTitle = recordsText("Suggested timer in minutes (optional)")
+                WorkingField(timerTitle, onTitleTap: { editingMinutes = true }) {
+                    TextField(timerTitle, text: $minutes, prompt: Text(verbatim: ""))
+                        .textFieldStyle(WorkingInputStyle())
+                        .keyboardType(.numberPad).focused($editingMinutes)
+                }
                 if !minutes.isEmpty && !validMinutes {
-                    Text(recordsText("Enter a whole number from 1 to 1440 minutes."))
+                    Text(recordsText("Enter a whole number from 1 to 1440 minutes.")).foregroundStyle(Theme.warning)
                 }
                 Button(recordsText("Save step details")) {
                     var value = step
@@ -91,9 +100,10 @@ private struct RecipeStepDetail: View {
                     value.suggestedTimerMinutes = Int(minutes)
                     save(value)
                     dismiss()
-                }.disabled(!validMinutes).accessibilityIdentifier("records.saveStepDetails")
+                }.buttonStyle(PrimaryAction()).disabled(!validMinutes).accessibilityIdentifier("records.saveStepDetails")
             } else {
-                Section(step.ingredientIndices.isEmpty ? recordsText("All recipe ingredients") : recordsText("Ingredients for this step")) {
+                let heading = step.ingredientIndices.isEmpty ? recordsText("All recipe ingredients") : recordsText("Ingredients for this step")
+                Section(header: HistoryHeading(heading, symbol: "carrot")) {
                     if step.ingredientIndices.isEmpty {
                         Text(recordsText("This step has no reviewed ingredient links. Use the original wording below.")).font(.footnote)
                     }
@@ -102,7 +112,8 @@ private struct RecipeStepDetail: View {
                     }
                 }
                 if let minutes = step.suggestedTimerMinutes {
-                    Text(String(format: recordsText("Suggested timer: %lld min"), Int64(minutes)))
+                    Label(String(format: recordsText("Suggested timer: %lld min"), Int64(minutes)), systemImage: "timer")
+                        .font(.headline).foregroundStyle(Theme.action)
                 }
             }
         }
