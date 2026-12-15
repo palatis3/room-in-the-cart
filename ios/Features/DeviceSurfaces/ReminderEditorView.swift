@@ -65,7 +65,8 @@ struct ReminderQuietHoursDraft: Equatable {
     @State private var fireAt: Date
     @State private var timeZoneID: String
     @FocusState private var timeZoneFocused: Bool
-    @AccessibilityFocusState private var statusFocused: Bool
+    private enum Location: Hashable { case review, status, message }
+    @AccessibilityFocusState private var focus: Location?
     @State private var quiet: Bool
     @State private var quietTimes: ReminderQuietHoursDraft
     @State private var reviewed: ReminderIntent?
@@ -87,11 +88,22 @@ struct ReminderQuietHoursDraft: Equatable {
     }
     public var body: some View {
         ScrollViewReader { scroll in
-            reminderForm.onChange(of: version) { _, _ in
-                guard let saved, saved.status != .cancelled else { return }
-                scroll.scrollTo("reminder.status", anchor: .center)
-                statusFocused = true
-            }
+            reminderForm
+                .onChange(of: version) { _, _ in
+                    guard let saved, saved.status != .cancelled else { return }
+                    scroll.scrollTo(Location.status, anchor: .center)
+                    focus = .status
+                }
+                .onChange(of: reviewed != nil) { _, showing in
+                    guard showing else { return }
+                    scroll.scrollTo(Location.review, anchor: .top)
+                    focus = .review
+                }
+                .onChange(of: message) { _, value in
+                    guard value != nil else { return }
+                    scroll.scrollTo(Location.message, anchor: .center)
+                    focus = .message
+                }
         }
     }
 
@@ -99,33 +111,49 @@ struct ReminderQuietHoursDraft: Equatable {
         WorkingForm {
             if let sourceTitle {
                 Section {
-                    Text(sourceTitle).font(.headline).accessibilityIdentifier("reminder.subject")
-                    if let sourceSavedAt { LabeledContent(SurfaceCopy.text("Pickup last saved"), value: display(sourceSavedAt)) }
+                    Text(verbatim: sourceTitle).marketJournalTitle(.title2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("reminder.subject")
+                    if let sourceSavedAt {
+                        LabeledContent(SurfaceCopy.text("Pickup last saved"), value: display(sourceSavedAt)).font(.subheadline)
+                    }
                 }
-            }
-            Section(SurfaceCopy.text("Current reminder")) {
-                Text(statusText)
-                    .accessibilityIdentifier("reminder.status")
-                    .accessibilityAddTraits(.updatesFrequently)
-                    .accessibilityFocused($statusFocused)
-                    .id("reminder.status")
-                if let saved, saved.status == .scheduled {
-                    Text(display(saved.intent.fireAt, timeZone: saved.intent.localTime.timeZoneID))
-                    Text(saved.intent.localTime.timeZoneID)
-                }
+                .privacySensitive()
             }
             Section {
+                Text(statusText).font(.headline).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("reminder.status")
+                    .accessibilityAddTraits(.updatesFrequently)
+                    .accessibilityFocused($focus, equals: .status)
+                    .id(Location.status)
+                if let saved, saved.status == .scheduled {
+                    Text(display(saved.intent.fireAt, timeZone: saved.intent.localTime.timeZoneID))
+                    Text(saved.intent.localTime.timeZoneID).font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+            } header: {
+                HistoryHeading(SurfaceCopy.text("Current reminder"), symbol: "bell")
+            }
+            .listRowBackground(saved?.status == .scheduled && !busy && !statusLoadFailed ? DinnerTint.sage : Theme.surface)
+            Section {
                 Text(SurfaceCopy.text("Choose a reminder for this item. The notification contains no grocery or budget details."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 DatePicker(SurfaceCopy.text("Reminder time"), selection: $fireAt).environment(\.timeZone, TimeZone(identifier: timeZoneID) ?? .gmt)
                     .accessibilityIdentifier("reminder.time")
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(SurfaceCopy.text("Time zone")).font(.subheadline).foregroundStyle(Theme.secondary)
-                        .accessibilityHidden(true)
+                WorkingField(SurfaceCopy.text("Time zone"), onTitleTap: { timeZoneFocused = true }) {
                     workingTextField(SurfaceCopy.text("Time zone"), text: $timeZoneID)
+                        .textFieldStyle(WorkingInputStyle())
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .focused($timeZoneFocused).submitLabel(.done).onSubmit { timeZoneFocused = false }
                 }
-                Toggle(SurfaceCopy.text("Quiet hours"), isOn: $quiet).accessibilityIdentifier("reminder.quietHours")
+                if timeZoneID != TimeZone.current.identifier, !timeZoneFocused {
+                    Button { timeZoneID = TimeZone.current.identifier } label: {
+                        ShopActionLabel(SurfaceCopy.text("Use my iPhone’s time zone"), detail: TimeZone.current.identifier,
+                                        systemImage: "globe")
+                    }
+                }
+                Toggle(SurfaceCopy.text("Quiet hours"), isOn: $quiet)
+                    .accessibilityIdentifier("reminder.quietHours")
                 if quiet {
                     DatePicker(SurfaceCopy.text("Quiet hours start"), selection: $quietTimes.start, displayedComponents: .hourAndMinute)
                         .environment(\.timeZone, .gmt)
@@ -144,13 +172,24 @@ struct ReminderQuietHoursDraft: Equatable {
                     Toggle(SurfaceCopy.text("Use this expiry for this reminder"), isOn: $expiryConfirmed)
                         .accessibilityIdentifier("reminder.expiry.confirm")
                     Text(SurfaceCopy.text("This sets a reminder expiry. It does not date a meal or change the shopping list."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
-                Button(SurfaceCopy.text("Review reminder")) { prepare() }.frame(minHeight: 44).accessibilityIdentifier("reminder.review")
-                    .disabled(context.cutoff == nil && !expiryConfirmed)
+                Button { prepare() } label: {
+                    JournalActionLabel(SurfaceCopy.text("Review reminder"), systemImage: "list.clipboard")
+                }
+                .accessibilityIdentifier("reminder.review")
+                .disabled(context.cutoff == nil && !expiryConfirmed)
             }
             if let reviewed {
-                Section(SurfaceCopy.text("Review reminder")) {
+                Section {
                     LabeledContent(SurfaceCopy.text("Reminder time"), value: display(reviewed.fireAt) + " · " + reviewed.localTime.timeZoneID)
+                        .font(.headline).monospacedDigit()
+                        .accessibilityFocused($focus, equals: .review).id(Location.review)
+                    if let hours = reviewed.quietHours {
+                        let interval = ReminderQuietHoursDraft(hours)
+                        LabeledContent(SurfaceCopy.text("Quiet hours"), value: quietClock(interval.start) + " – " + quietClock(interval.end))
+                            .monospacedDigit()
+                    }
                     if let cutoff = reviewed.cutoff {
                         LabeledContent(SurfaceCopy.text("Offer cutoff"),
                                        value: reminderCutoffText(cutoff, timeZoneID: context.cutoffTimeZoneID, locale: locale))
@@ -160,9 +199,16 @@ struct ReminderQuietHoursDraft: Equatable {
                     Text(SurfaceCopy.text("Nothing is scheduled until you confirm. Quiet hours never move the chosen time automatically."))
                     Button(SurfaceCopy.text("Schedule reminder")) { save(reviewed) }
                         .buttonStyle(PrimaryAction()).accessibilityIdentifier("reminder.schedule")
+                } header: {
+                    HistoryHeading(SurfaceCopy.text("Review reminder"), symbol: "calendar")
                 }
             }
-            if let message { Text(message).accessibilityAddTraits(.updatesFrequently) }
+            if let message {
+                Text(message).font(.body.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.updatesFrequently)
+                    .accessibilityFocused($focus, equals: .message).id(Location.message)
+            }
             Text(SurfaceCopy.text("You can change the time or turn off this alert here on this iPhone. When it opens, the app checks your current access to the item."))
                 .font(.footnote).foregroundStyle(Theme.secondary)
             Button(SurfaceCopy.text("Turn off this reminder"), role: .destructive) { turnOff() }.frame(minHeight: 44).accessibilityIdentifier("reminder.turnOff")
@@ -201,6 +247,11 @@ struct ReminderQuietHoursDraft: Equatable {
         }
     }
     private func clearReview() { reviewed = nil; reviewedGeneration = nil; message = nil }
+    private func quietClock(_ date: Date) -> String {
+        var style = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale)
+        style.timeZone = .gmt
+        return date.formatted(style)
+    }
     private func display(_ date: Date, timeZone: String? = nil) -> String {
         let formatter = DateFormatter(); formatter.locale = locale; formatter.timeZone = TimeZone(identifier: timeZone ?? timeZoneID) ?? .gmt
         formatter.dateStyle = .full; formatter.timeStyle = .long; return formatter.string(from: date)

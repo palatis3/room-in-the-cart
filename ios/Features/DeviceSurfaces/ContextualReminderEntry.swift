@@ -59,18 +59,27 @@ struct SurfaceReminderSetup: View {
                     authorizeSave: { composition.authorizeReminderSave(target, reviewedGeneration: $0) })
             } else {
                 WorkingForm {
-                    Text(target.title).font(.headline).accessibilityIdentifier("reminder.subject")
-                    if let sourceSavedAt {
-                        LabeledContent(SurfaceCopy.text("Pickup last saved"), value: sourceSavedAt.formatted(date: .complete, time: .shortened))
+                    Section {
+                        Text(verbatim: target.title).marketJournalTitle(.title2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("reminder.subject")
+                        if let sourceSavedAt {
+                            LabeledContent(SurfaceCopy.text("Pickup last saved"), value: sourceSavedAt.formatted(date: .complete, time: .shortened))
+                                .font(.subheadline)
+                        }
                     }
+                    .listRowBackground(DinnerTint.honey)
+                    .privacySensitive()
                     Text(SurfaceCopy.text("Opening or reviewing this reminder does not schedule a notification. Your shop and retailer decision stay unchanged."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     if let cutoff = target.cutoff {
                         LabeledContent(SurfaceCopy.text("Offer cutoff"),
                                        value: reminderCutoffText(cutoff, timeZoneID: target.timeZoneID, locale: locale))
                     }
                     else if expiry == nil {
                         if failure != nil {
-                            Button(SurfaceCopy.text("Try again")) { loadAttempt += 1 }
+                            Button(SurfaceCopy.text("Try again")) { loadAttempt += 1 }.frame(minHeight: 44)
                         } else {
                             ProgressView(SurfaceCopy.text("Checking the saved reminder…"))
                         }
@@ -87,8 +96,10 @@ struct SurfaceReminderSetup: View {
                                 failure = SurfaceCopy.text("This reminder needs a fresh review.")
                             }
                         }
-                    }.disabled(target.cutoff == nil && expiry == nil)
-                        .accessibilityIdentifier("reminder.openEditor")
+                    }
+                    .buttonStyle(PrimaryAction(journal: true))
+                    .disabled(target.cutoff == nil && expiry == nil)
+                    .accessibilityIdentifier("reminder.openEditor")
                     if let failure { Text(failure).accessibilityAddTraits(.updatesFrequently) }
                 }
                 .task(id: loadAttempt) {
