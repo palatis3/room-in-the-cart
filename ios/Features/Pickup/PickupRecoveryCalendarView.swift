@@ -17,6 +17,7 @@ struct PickupRecoveryCalendarView: View {
     @State private var review: PickupMealContextReview?
     @State private var error: String?
     @State private var applied = false
+    @Environment(\.locale) private var locale
 
     init(model: PickupModel, original: PickupRecoveryMealDefinition,
          currentAuthority: @escaping () -> PickupRecoveryAuthority?) {
@@ -29,19 +30,31 @@ struct PickupRecoveryCalendarView: View {
         WorkingForm {
             PickupSaveStatus(model: model)
             if !authorized {
-                Text(recoveryText("Return to the same unlocked private pickup to review its dinners."))
+                Label(recoveryText("Return to the same unlocked private pickup to review its dinners."), systemImage: "lock")
+                    .fixedSize(horizontal: false, vertical: true)
             } else if applied {
+                if let saved = review?.domain.after.meals.first(where: { $0.id == original.meal.id }) {
+                    DinnerBanner(saved.title, detail: dayLabel(saved.scheduledDay), pose: .checked)
+                        .listRowInsets(EdgeInsets())
+                }
                 Text(currentDinnerText("Dinner date saved. Its food, portions, deadline and original purchase are unchanged."))
                     .accessibilityIdentifier("mealRecovery.calendarSaved")
             } else if let review {
-                Section(dinnerText("Preview calendar change")) {
-                    Text(original.meal.title).font(.headline)
-                    Text(dinnerFormat("Before: %@", original.meal.scheduledDay.map(dinnerDay) ?? dinnerText("Unscheduled")))
+                Section {
+                    Text(verbatim: original.meal.title).marketJournalTitle(.title2)
+                    PickupAmountRow(recoveryText("Before"), dayLabel(original.meal.scheduledDay))
                     if let current = review.domain.after.meals.first(where: { $0.id == original.meal.id }) {
-                        Text(dinnerFormat("After: %@", current.scheduledDay.map(dinnerDay) ?? dinnerText("Unscheduled")))
+                        PickupAmountRow(recoveryText("After"), dayLabel(current.scheduledDay))
+                            .listRowBackground(DinnerTint.lavender)
                     }
+                    PickupAmountRow(pTr("Time zone"), original.meal.timeZoneID)
                     preservedDeadline
                     Text(currentDinnerText("Only the current dinner date changes. Review any cook instructions already shared."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                } header: {
+                    DinnerSectionTitle(dinnerText("Preview calendar change"), symbol: "calendar")
+                }
+                Section {
                     Button(dinnerText("Cancel")) { self.review = nil; error = nil }
                         .disabled(model.hasPendingSave).accessibilityIdentifier("mealRecovery.calendarCancel")
                     Button(currentDinnerText("Apply dinner date")) {
@@ -53,19 +66,30 @@ struct PickupRecoveryCalendarView: View {
                     }.buttonStyle(PrimaryAction()).accessibilityIdentifier("mealRecovery.calendarApply")
                 }
             } else {
-                Section(original.meal.title) {
+                DinnerBanner(original.meal.title, detail: dayLabel(original.meal.scheduledDay), pose: .date)
+                    .listRowInsets(EdgeInsets())
+                Section {
                     Toggle(dinnerText("Assign a date"), isOn: $scheduled)
                     if scheduled {
                         DatePicker(dinnerText("Dinner date"), selection: $date, displayedComponents: .date)
                             .accessibilityIdentifier("mealRecovery.calendarDate")
                     }
-                    Text(original.meal.timeZoneID)
+                    PickupAmountRow(pTr("Time zone"), original.meal.timeZoneID)
                     preservedDeadline
+                    if dateUnchanged {
+                        Text(scheduled ? recoveryText("Choose a new day or turn off “Assign a date”.")
+                                       : recoveryText("Turn on “Assign a date” to choose a day."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
                     Button(dinnerText("Preview calendar change"), action: prepare)
-                        .disabled(model.hasPendingSave).accessibilityIdentifier("mealRecovery.calendarPreview")
+                        .buttonStyle(PrimaryAction())
+                        .disabled(dateUnchanged || model.hasPendingSave).accessibilityIdentifier("mealRecovery.calendarPreview")
                 }
             }
-            if let error { Text(error).foregroundStyle(Theme.error).accessibilityIdentifier("mealRecovery.calendarError") }
+            if let error {
+                Text(error).foregroundStyle(Theme.error).listRowBackground(Theme.errorSurface)
+                    .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("mealRecovery.calendarError")
+            }
         }
         .navigationTitle(dinnerText("Move this dinner"))
         .environment(\.timeZone, TimeZone(identifier: original.meal.timeZoneID) ?? .current)
@@ -83,11 +107,23 @@ struct PickupRecoveryCalendarView: View {
         guard let draftAuthority, let current = currentAuthority() else { return false }
         return current == draftAuthority
     }
+    private var dateUnchanged: Bool {
+        do {
+            let proposed = try DinnerEntry.date(date, zone: original.meal.timeZoneID, scheduled: scheduled)
+            return proposed == original.meal.scheduledDay
+        } catch { return false } // Keep Preview available to explain an invalid date.
+    }
+    private func dayLabel(_ day: MealDay?) -> String {
+        day.map { DinnerWeekDate.label($0, locale: locale) } ?? dinnerText("Unscheduled")
+    }
     @ViewBuilder private var preservedDeadline: some View {
         if let due = original.meal.due {
-            Text(recoveryText("Needed by") + ": " + due.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened,
+            PickupAmountRow(recoveryText("Needed by"), due.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened,
                 timeZone: TimeZone(identifier: original.meal.timeZoneID) ?? .current)))
-        } else { Text(recoveryText("Deadline unknown · timing remains conditional")) }
+        } else {
+            Label(recoveryText("Deadline unknown · timing remains conditional"), systemImage: "clock")
+                .font(.subheadline).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
+        }
     }
     private func prepare() {
         do {
