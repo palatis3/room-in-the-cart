@@ -81,34 +81,42 @@ import SwiftUI
                         }
                         if !previousRegions.isEmpty {
                             Text(captureText("Earlier regions have their own saved spellings. Select a region to review or delete them. New captures use the app language."))
+                                .font(.subheadline)
                         }
+                    } footer: {
                         Text(captureText("These spellings belong to this private workspace and the selected language. They stay on this iPhone."))
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     if let outcome {
-                        Section(captureText("Spelling result")) {
+                        Section {
                             Label {
                                 Text(outcome == .disabled && context?.scope.isPreviousRegion == true
                                      ? captureText("Saved spellings for this earlier region were deleted.") : outcome.text)
+                                    .font(.body.weight(.medium))
+                                    .fixedSize(horizontal: false, vertical: true)
                             } icon: {
                                 Image(systemName: outcome == .unconfirmed ? "questionmark.circle" : "checkmark.circle")
                                     .foregroundStyle(outcome == .unconfirmed ? Theme.warning : Theme.action)
                                     .accessibilityHidden(true)
                             }
-                                .id("corrections.result")
-                                .accessibilityIdentifier("corrections.result")
-                                .accessibilityFocused($outcomeFocused)
-                                .task(id: outcomeRevision) { await focusOutcome(using: scroll) }
+                            .id("corrections.result")
+                            .accessibilityIdentifier("corrections.result")
+                            .accessibilityFocused($outcomeFocused)
+                        } header: {
+                            HistoryHeading(captureText("Spelling result"), symbol: "info.circle")
                         }
                     }
-                    Section(captureText("Optional spelling memory")) {
-                        if !corrections.failed && (context?.scope.isPreviousRegion != true || corrections.snapshot.enabled) {
+                    if !corrections.failed && (context?.scope.isPreviousRegion != true || corrections.snapshot.enabled) {
+                        Section {
                             let title = captureText("Remember product spellings on this device")
                             let enabled = corrections.snapshot.enabled
                             // A tap on either part requests the change. The switch
                             // reflects the saved preference until deletion is confirmed.
                             Button { changeSpellingMemory(to: !enabled) } label: {
                                 HStack {
-                                    Text(title).frame(maxWidth: .infinity, alignment: .leading)
+                                    Text(title).font(.body.weight(.medium))
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
                                     Toggle(title, isOn: .constant(enabled))
                                         .toggleStyle(.switch).labelsHidden().allowsHitTesting(false)
                                 }
@@ -122,33 +130,34 @@ import SwiftUI
                             }
                             .disabled(working)
                             .accessibilityIdentifier("corrections.enabled")
+                        } header: {
+                            HistoryHeading(captureText("Optional spelling memory"), symbol: "textformat.abc")
+                        } footer: {
+                            Text(captureText("Choose which spellings to remember when reviewing an item. Turning this off deletes the saved spellings for this language. Your earlier records keep their original wording."))
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        Text(captureText("Choose which spellings to remember when reviewing an item. Turning this off deletes the saved spellings for this language. Your earlier records keep their original wording."))
-                            .foregroundStyle(Theme.secondary)
                     }
                     if !corrections.failed {
-                        Section(captureText("Saved spellings")) {
-                            if corrections.snapshot.entries.isEmpty { Text(captureText("No saved spellings for this language.")) }
-                            ForEach(corrections.snapshot.entries) { entry in
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text(entry.original + " → " + entry.replacement).textSelection(.enabled)
-                                    Button(captureText("Forget spelling"), role: .destructive) {
-                                        perform(.forget(entry))
-                                    }.frame(minHeight: 44).disabled(working)
-                                        .accessibilityLabel(CorrectionSettingsOutcome.forgetLabel(entry))
-                                        .accessibilityIdentifier("corrections.forget." + entry.id.uuidString)
-                                }
+                        Section {
+                            if corrections.snapshot.entries.isEmpty {
+                                Text(captureText("No saved spellings for this language."))
+                                    .foregroundStyle(Theme.secondary)
                             }
+                            ForEach(corrections.snapshot.entries) { entry in
+                                spellingRow(entry)
+                            }
+                        } header: {
+                            HistoryHeading(captureText("Saved spellings"), symbol: "list.bullet")
                         }
                     }
                     if corrections.failed {
                         Section {
                             Label(captureText("Spelling settings could not be updated. Reload them before trying again."), systemImage: "exclamationmark.circle")
                                 .foregroundStyle(Theme.error)
-                            Button(captureText("Reload spelling memory")) { reload() }.disabled(working)
+                            Button(captureText("Reload spelling memory")) { reload() }.frame(minHeight: 44).disabled(working)
                             Button(captureText("Turn off and delete these spellings"), role: .destructive) {
                                 requestDisable()
-                            }.disabled(working).accessibilityIdentifier("corrections.deleteUnreadable")
+                            }.frame(minHeight: 44).disabled(working).accessibilityIdentifier("corrections.deleteUnreadable")
                         }
                     }
                 } else if context != nil {
@@ -156,7 +165,12 @@ import SwiftUI
                 } else {
                     Text(captureText("Open your current private workspace to manage spelling memory. It is unavailable while access is locked or local deletion is pending."))
                 }
-            }.navigationTitle(captureText("Spelling corrections"))
+            }
+                .navigationTitle(captureText("Spelling corrections"))
+                .navigationBarTitleDisplayMode(.inline)
+                .privacySensitive()
+                // A long list may leave the result row outside the mounted viewport.
+                .task(id: outcomeRevision) { await focusOutcome(using: scroll) }
                 .task(id: context) {
                     corrections.invalidate(); boundContext = nil; working = false; requestedDisableContext = nil
                     outcome = nil; outcomeFocused = false
@@ -179,10 +193,44 @@ import SwiftUI
                     Button(captureText("Cancel"), role: .cancel) {}
                         .accessibilityIdentifier("corrections.cancelDisable")
                 } message: { requested in
-                    Text(captureText(requested.scope.isPreviousRegion
+                    Text(selectedLanguageName + "\n\n" + captureText(requested.scope.isPreviousRegion
                         ? "This deletes only the saved spellings for this earlier region."
                         : "This deletes remembered spellings for this private workspace and selected language. Other languages and previously saved records stay as they are."))
                 }
+        }
+    }
+
+    private func spellingRow(_ entry: CaptureCorrection) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Text(verbatim: entry.original).foregroundStyle(Theme.secondary)
+                    Image(systemName: "arrow.forward").font(.caption.bold()).foregroundStyle(Theme.action)
+                    Text(verbatim: entry.replacement).font(.headline)
+                }
+                .fixedSize()
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(captureText("Original spelling")).font(.caption).foregroundStyle(Theme.secondary)
+                    Text(verbatim: entry.original)
+                    Text(captureText("Remembered spelling")).font(.caption).foregroundStyle(Theme.secondary)
+                    Text(verbatim: entry.replacement).font(.headline)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .textSelection(.enabled)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([captureText("Original spelling"), entry.original,
+                                 captureText("Remembered spelling"), entry.replacement].joined(separator: ", "))
+            Button(role: .destructive) { perform(.forget(entry)) } label: {
+                Text(captureText("Forget spelling"))
+                    .font(.subheadline)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .disabled(working)
+            .accessibilityLabel(CorrectionSettingsOutcome.forgetLabel(entry))
+            .accessibilityIdentifier("corrections.forget." + entry.id.uuidString)
         }
     }
 
@@ -257,7 +305,9 @@ import SwiftUI
 
 struct CorrectionSettingsLink: View {
     var body: some View {
-        NavigationLink(captureText("Spelling corrections")) { CorrectionSettingsView() }
-            .accessibilityIdentifier("settings.corrections")
+        NavigationLink { CorrectionSettingsView() } label: {
+            HistoryRouteLabel(captureText("Spelling corrections"), symbol: "textformat.abc", tint: DinnerTint.sage)
+        }
+        .accessibilityIdentifier("settings.corrections")
     }
 }
