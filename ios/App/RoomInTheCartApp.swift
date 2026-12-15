@@ -1419,20 +1419,24 @@ struct SettingsView: View {
             case .appearance: [tr("Appearance"), tr("Light"), tr("Dark"), tr("Use iPhone appearance"), tr("Theme, dark mode and colors")]
             case .language: [tr("App language: %@"), "English Español Spanish Inglés", tr("Open iPhone settings")]
             case .shortcuts:
-                [SurfaceCopy.text("Device shortcuts"), tr("Reminders, Siri and widgets"), tr("Shortcut, notifications and alerts")]
+                [SurfaceCopy.text("Device shortcuts"), SurfaceCopy.text("Local reminders"),
+                 SurfaceCopy.text("Shared grocery drafts"), SurfaceCopy.text("Widgets and Shortcuts"),
+                 tr("Reminders, Siri and widgets"), tr("Shortcut, notifications and alerts")]
             case .help: [helpText("Search offline help"), tr("Guides and questions")]
             case .privacy: [helpText("Privacy and data"), tr("Your data"), tr("Personal information and sharing")]
             case .support: [helpText("Contact support"), tr("Help by email")]
             case .account:
-                [tr("Household requests"), tr("Sign-in and account settings"),
-                 tr("Account, sign in, invitations, delete account")]
+                [tr("Household requests"), ht("Account deletion"), tr("Delete account")]
             case .child:
                 [GuardianCopy.text("Child permissions"), tr("Household"), tr("Family and guardian controls"),
                  tr("Parental controls and kids")]
-            case .membership: [tr("Household membership"), tr("Subscription, billing, renew and restore purchases")]
+            case .membership:
+                [tr("Household membership"), tr("Subscription, billing, renew and restore purchases"),
+                 mtr("Manage Subscription"), tr("Cancel subscription")]
             case .pantry: [householdPantryText("Household pantry")]
             case .recovery:
-                [recordsText("Export or recover records"), recordsText("Save a copy, restore a file or manage local data"),
+                [recordsText("Export or recover records"), recordsText("Data and recovery"),
+                 recordsText("Save a copy, restore a file or manage local data"),
                  tr("Your data"), tr("Backup, restore, import and erase"), tr("Local backups")]
             case .corrections:
                 [captureText("Spelling corrections"), tr("Your data"), tr("Spelling memory, autocorrect, forget words")]
@@ -1441,17 +1445,28 @@ struct SettingsView: View {
             }
         }
 
-        func matches(_ words: [Substring]) -> Bool {
+        func matches(_ words: [Substring], including extra: [String] = []) -> Bool {
             guard !words.isEmpty else { return true }
-            let index = terms.joined(separator: " ")
+            let index = (terms + extra).joined(separator: " ")
             return words.allSatisfy { index.localizedStandardContains(String($0)) }
         }
+    }
+
+    private var accountDetail: String {
+        household.accountAccess == .privatePlanning
+            ? tr("Subscriptions and account deletion")
+            : tr("Sign-in and account settings")
     }
 
     private var matches: Set<Preference> {
         let words = query.split(whereSeparator: \.isWhitespace)
         return Set(Preference.allCases.filter { item in
             switch item {
+            case .account:
+                let extra = household.accountAccess == .privatePlanning
+                    ? [ht("Manage App Store subscriptions"), tr("Cancel subscription")]
+                    : [tr("Account, sign in, invitations, delete account")]
+                return item.matches(words, including: [accountDetail] + extra)
             case .shortcuts, .recovery, .corrections:
                 guard surfaces.privateAuthorized else { return false }
             case .measurement:
@@ -1704,11 +1719,11 @@ struct SettingsView: View {
                     NavigationLink {
                         HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true, showsMembershipDiscovery: true)
                     } label: {
-                        HistoryRouteLabel(tr("Household requests"), detail: tr("Sign-in and account settings"),
+                        HistoryRouteLabel(tr("Household requests"), detail: accountDetail,
                                           symbol: "person.2", tint: DinnerTint.sage)
                     }
                     .accessibilityLabel(tr("Household requests"))
-                    .accessibilityHint(tr("Sign-in and account settings"))
+                    .accessibilityHint(accountDetail)
                 }
                 if visible.contains(.child) {
                     Button { showingFamilyGuide = true } label: {
