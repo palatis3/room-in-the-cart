@@ -70,6 +70,7 @@ struct SharedMealFacts: View {
 }
 
 struct SharedMealEditor: View {
+    @Environment(\.locale) private var locale
     @ObservedObject var model: HouseholdShopModel
     let meals: [SharedMealOccurrence]
     let presentDay: (SharedMealDaySelection) -> Void
@@ -87,8 +88,15 @@ struct SharedMealEditor: View {
                 ForEach(meals) { occurrence in
                     VStack(alignment: .leading) {
                         SharedMealFacts(meal: occurrence.meal)
-                        Button(ht("Edit this meal")) { start(occurrence.id, occurrence.meal) }
-                        Button(ht("Review removing this meal"), role: .destructive) { start(occurrence.id, nil) }
+                        let context = occurrence.meal.title + ", " + sharedMealScheduleText(occurrence.meal.day, locale: locale)
+                        Button { start(occurrence.id, occurrence.meal) } label: {
+                            Text(ht("Edit this meal")).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }.accessibilityValue(Text(verbatim: context))
+                        Button(role: .destructive) { start(occurrence.id, nil) } label: {
+                            Text(ht("Review removing this meal")).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }.accessibilityValue(Text(verbatim: context))
                     }.buttonStyle(.borderless)
                 }
                 Button(ht("Add a meal"), systemImage: "plus") {

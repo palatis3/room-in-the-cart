@@ -1552,7 +1552,7 @@ struct SettingsView: View {
                     Button {
                         if searching { endSearch() } else { searching = true }
                     } label: {
-                        Image(systemName: searching ? "xmark" : "magnifyingglass").frame(minWidth: 44, minHeight: 44)
+                        Image(systemName: searching ? "chevron.backward" : "magnifyingglass").frame(minWidth: 44, minHeight: 44)
                     }
                     .accessibilityLabel(searching ? tr("Close search") : tr("Search settings"))
                     .accessibilityIdentifier("settings.search")
@@ -1624,6 +1624,7 @@ struct SettingsView: View {
         .padding(.horizontal, 20).padding(.vertical, 8)
         .background(Theme.canvas)
         .onChange(of: searching, initial: true) { _, active in searchFocused = active && query.isEmpty }
+        .onDisappear { searchFocused = false }
     }
 
     private var appearanceMenu: some View {
