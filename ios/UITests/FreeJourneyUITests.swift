@@ -1773,6 +1773,7 @@ import XCTest
         XCTAssertTrue(check.waitForExistence(timeout: 10))
         XCTAssertTrue(check.label.contains("Your check date"), check.label)
         XCTAssertTrue(check.isHittable)
+        XCTAssertTrue(app.buttons["pantry.recheck"].isHittable)
         XCTAssertTrue(lot.isHittable, "Show the first inventory row alongside the reviewed date.")
         let add = app.buttons["pantry.add"]
         XCTAssertTrue(add.isHittable)
@@ -6249,19 +6250,36 @@ import XCTest
         XCTAssertTrue(commit.waitForNonExistence(timeout: 10))
 
         let search = app.textFields["ledgerSearch"]
+        let clearSearch = app.buttons["ledgerClearSearch"]
+        func submitSearch(_ text: String, replacing: Bool = false) {
+            if replacing {
+                // Clear already returns focus to search. Tapping it again can race the keyboard.
+                tap(clearSearch)
+                XCTAssertTrue(clearSearch.waitForNonExistence(timeout: 5))
+            } else {
+                tap(search)
+            }
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            // Each key changes the visible results. Let the live filter render the
+            // final prefix before Return dismisses the keyboard and scrolls the list.
+            var query = ""
+            for character in text {
+                query.append(character)
+                search.typeText(String(character))
+                XCTAssertEqual(search.value as? String, query)
+            }
+            search.typeText("\n")
+            XCTAssertEqual(search.value as? String, text)
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        }
         reveal(app.buttons["ledgerHistory"])
         let first = app.fullListGrocery(labeled: "Inspect Wrap a")
         XCTAssertFalse(first.exists && first.isHittable)
-        tap(search)
-        search.typeText("Wrap a\n")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        submitSearch("Wrap a")
         XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 8))
         XCTAssertTrue(app.collectionViews.firstMatch.frame.contains(first.frame),
                       "Submitting from Pickup details must put the matching grocery inside the list viewport.")
-        tap(app.buttons["ledgerClearSearch"])
-        tap(search); search.typeText("Wrap\n")
-        XCTAssertEqual(search.value as? String, "Wrap")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        submitSearch("Wrap", replacing: true)
         let row = app.fullListGrocery(labeled: "Inspect Wrap n")
         XCTAssertFalse(row.exists && row.isHittable, "The anchor must start beyond the filtered viewport")
         reveal(row)
@@ -6295,21 +6313,7 @@ import XCTest
 
         // Search the complete list for the cancelled row; absence from a lazy
         // offscreen accessibility tree alone would not prove cancellation.
-        let clearSearch = app.buttons["ledgerClearSearch"]
-        tap(clearSearch)
-        XCTAssertTrue(clearSearch.waitForNonExistence(timeout: 5))
-        tap(search)
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        // Each key changes the visible results. Verify the rendered prefix
-        // before sending another key into the live filter.
-        var query = ""
-        for character in "cancelled" {
-            query.append(character)
-            search.typeText(String(character))
-            XCTAssertEqual(search.value as? String, query)
-        }
-        search.typeText("\n")
-        XCTAssertEqual(search.value as? String, "cancelled")
+        submitSearch("cancelled", replacing: true)
         let empty = app.staticTexts["No active items match your search."]
         XCTAssertTrue(empty.wait(for: \.isHittable, toEqual: true, timeout: 8))
         XCTAssertTrue(app.collectionViews.firstMatch.frame.contains(empty.frame))
@@ -6499,12 +6503,19 @@ import XCTest
         tapVisibleFormRow(note)
         XCTAssertTrue(app.navigationBars["Nota del día"].waitForExistence(timeout: 8))
         tap(app.navigationBars["Nota del día"].buttons.firstMatch)
-        // The accessible date grid can put the week controls above the lazy list's visible rows.
-        let nextWeek = element("dinner.weekNext")
-        reveal(nextWeek, initiallyUpward: false)
-        nextWeek.tap()
+        // Scrolling to the arrows can unmount the day row even if the week never changed.
+        // Tap clear of the navigation bar and verify the range in both directions.
+        let nextWeek = app.buttons["dinner.weekNext"]
+        reveal(nextWeek, initiallyUpward: false, requiredHit: CGVector(dx: 0.5, dy: 0.5))
+        let range = element("dinner.weekRange")
+        let originalRange = range.label
+        XCTAssertFalse(originalRange.isEmpty)
+        tapVisibleFormRow(nextWeek)
+        XCTAssertTrue(app.buttons["dinner.weekToday"].waitForExistence(timeout: 5))
+        XCTAssertNotEqual(range.label, originalRange)
         XCTAssertTrue(add.waitForNonExistence(timeout: 5))
-        tap(element("dinner.weekPrevious"))
+        tapVisibleFormRow(app.buttons["dinner.weekPrevious"])
+        XCTAssertTrue(range.wait(for: \.label, toEqual: originalRange, timeout: 5))
         XCTAssertTrue(grid.isSelected)
         let shortcut = app.buttons["dinner.jumpDay." + dayID.dropFirst("dinnerDayAdd-".count)]
         reveal(shortcut)

@@ -486,6 +486,8 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(edit.waitForExistence(timeout: 8))
         XCTAssertEqual(edit.label, "Edit name, notes and department")
         XCTAssertTrue(app.staticTexts["Oats"].exists)
+        XCTAssertTrue(app.staticTexts["Original wording"].isHittable)
+        screenshot("Renamed quick grocery keeps its original wording")
         tap(app.navigationBars.buttons.firstMatch)
         tap(app.fullListCheck(labeled: "Check Oats (rolled)"))
         tap(element("ledgerRecentlyChecked"))
@@ -2223,10 +2225,9 @@ final class RoomInTheCartUITests: XCTestCase {
     }
 
     private func enterTwoPacksWithNext(item: String, first: (String, String), second: (String, String)) {
-        let name = comparisonInput("itemName")
-        tap(name)
-        name.typeText(item)
-        XCTAssertEqual(name.value as? String, item)
+        // After a Dynamic Type audit, a visible editor can still be waiting for focus.
+        // Verify the field and keyboard, then leave them active for the first Next tap.
+        type([("itemName", item)], dismissKeyboard: false)
         for (id, literal) in [("needed", "12"), ("aQuantity", first.0), ("aPrice", first.1),
                               ("bQuantity", second.0), ("bPrice", second.1)] {
             let next = app.buttons["comparison.next." + id]
@@ -3498,7 +3499,8 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(title.waitForNonExistence(timeout: 5))
     }
 
-    private func type(_ fields: [(id: String, text: String)], afterDigit: ((String, XCUIElement) -> Void)? = nil) {
+    private func type(_ fields: [(id: String, text: String)], dismissKeyboard: Bool = true,
+                      afterDigit: ((String, XCUIElement) -> Void)? = nil) {
         var previousDone: String?
         for entry in fields {
             let (id, text) = entry
@@ -3548,7 +3550,7 @@ final class RoomInTheCartUITests: XCTestCase {
             }
             previousDone = "comparison.done." + id
         }
-        if let previousDone { dismissComparisonKeyboard(previousDone) }
+        if dismissKeyboard, let previousDone { dismissComparisonKeyboard(previousDone) }
         for (id, text) in fields {
             let field = comparisonInput(id)
             // UIKit exposes the value of an offscreen row while it is still in the hierarchy.

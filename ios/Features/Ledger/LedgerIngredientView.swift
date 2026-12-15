@@ -144,9 +144,31 @@ struct LedgerIngredientView: View {
                 let typedItemBatches = shop.typedItemBatchIDs
                 let primaryQuantitySource = shop.ordinaryQuantitySource(for: line, contributions: contributions,
                                                                    typedItemBatches: shop.directEntryBatchIDs)
+                // A renamed, directly entered item has one unambiguous original name.
+                // Keep full pack descriptions and multi-source details with their amounts below.
+                let originalName = primaryQuantitySource.flatMap { source in
+                    source.originalText != line.name && QuickGrocery.plainName(source.originalText) != nil
+                        ? source.originalText : nil
+                }
                 Section {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(verbatim: line.name).marketJournalTitle(.title2)
+                        if let originalName {
+                            let caption = Text(ledgerText("Original wording")).foregroundStyle(Theme.secondary)
+                            let value = Text(verbatim: originalName).fontWeight(.semibold)
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 6) {
+                                    caption
+                                    Text(verbatim: "·").accessibilityHidden(true)
+                                    value
+                                }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    caption
+                                    value
+                                }
+                            }
+                            .font(.subheadline)
+                        }
                         if let amount = shop.shoppingRowQuantity(for: line) {
                             Text(verbatim: amount).font(.headline).monospacedDigit()
                                 .accessibilityIdentifier("ledgerIngredientTotal")
@@ -244,7 +266,9 @@ struct LedgerIngredientView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             JournalSourceLabel(kind: contribution.source.journalMark, title: source).font(.headline)
                             Text(contribution.sourceQuantityLabel).monospacedDigit()
-                            Text(verbatim: contribution.originalText).font(.footnote).foregroundStyle(Theme.secondary)
+                            if originalName == nil {
+                                Text(verbatim: contribution.originalText).font(.footnote).foregroundStyle(Theme.secondary)
+                            }
                             if let pack = contribution.originalPack { LedgerPackLabelFacts(pack: pack) }
                             let displayedNote = ledgerEditableNote(contribution)
                             if !displayedNote.isEmpty {

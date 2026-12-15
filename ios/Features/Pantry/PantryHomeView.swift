@@ -447,12 +447,13 @@ struct PantryHomeView: View {
         return digest.document.earliestHomeChecks(lots: lots.filter(shelfFilter.includes), now: clock, zone: .current)
     }
 
-    private func introduction(_ snapshot: PantryRepository.Snapshot) -> some View {
+    private func introduction(_ snapshot: PantryRepository.Snapshot, hasCheckCard: Bool) -> some View {
         let empty = snapshot.lots.isEmpty
         let privacy = recoveredHistoryAccess == nil ? pantryText("Private · On this iPhone") : recordsText("Recovered workspace")
         return Section {
             VStack(alignment: .leading, spacing: 10) {
-                if !showingSearch || empty {
+                // Use soon already highlights the food. Keep one illustrated card above the shelf.
+                if empty || (!showingSearch && !hasCheckCard) {
                     PantryJournalHeading(title: pantryText("Food at home"), isEmpty: empty, privacy: privacy,
                                          recovered: recoveredHistoryAccess != nil, saved: revealedLot != nil)
                 } else {
@@ -532,7 +533,7 @@ struct PantryHomeView: View {
                         }
                     }
                     if model.phase == .ready, let snapshot = model.snapshot {
-                        introduction(snapshot)
+                        introduction(snapshot, hasCheckCard: digestAccess != nil && !checks.isEmpty)
                         if !showingSearch {
                             if let digestAccess, let first = checks.first {
                                 Section { checkCard(first, checks: checks, access: digestAccess) }
