@@ -70,7 +70,7 @@ struct ReceiptReadingEditor: View {
     @State private var strongerContrast = false
 
     var body: some View {
-        Section(captureText("Check the print")) {
+        Section {
             if let region {
                 Image(region.image, scale: 1, label: Text(captureText("Original printed line")))
                     .resizable().scaledToFit()
@@ -109,8 +109,11 @@ struct ReceiptReadingEditor: View {
                 }
                 .disabled(draft != line.text)
             }
-            Button(captureText("Restore original wording")) { draft = line.text }
-                .disabled(draft == line.text)
+            Button { draft = line.text } label: {
+                Label(captureText("Restore original wording"), systemImage: "arrow.uturn.backward")
+            }.disabled(draft == line.text)
+        } header: {
+            HistoryHeading(captureText("Check the print"), symbol: "text.magnifyingglass")
         }
     }
 }

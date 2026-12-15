@@ -84,13 +84,16 @@ private struct DuplicateAssistanceControls: View {
             if let shown = preview {
                 if expanded {
                     Text(duplicateHelpText("Only these words and candidate labels will be shared with OpenAI."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                     Text(verbatim: shown.source.text).font(.headline).textSelection(.enabled)
+                        .modifier(MarketJournalPaper(verticalInset: 10))
                     ForEach(shown.candidates) { candidate in Text(verbatim: candidate.text) }
                     if let suggested, let match = shown.candidates.first(where: { $0.id == suggested }) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(duplicateHelpText("Suggested match")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
                             Text(verbatim: match.text).font(.headline)
                         }
+                        .dinnerPaper(DinnerTint.lavender)
                         Button(duplicateHelpText("Use this candidate in my review")) {
                             guard preview == shown, authorized() else { reset(); return }
                             Task {
@@ -104,15 +107,17 @@ private struct DuplicateAssistanceControls: View {
                     } else if !checked || attempt != nil {
                         ProgressView()
                     } else if available {
-                        Button(duplicateHelpText("Send these words and compare")) { attempt = UUID() }
-                            .accessibilityIdentifier("duplicates.assistance.send")
+                        Button { attempt = UUID() } label: {
+                            Label(duplicateHelpText("Send these words and compare"), systemImage: "icloud.and.arrow.up")
+                        }.accessibilityIdentifier("duplicates.assistance.send")
                     } else {
                         Text(duplicateHelpText("Online matching is unavailable. You can compare the choices yourself."))
                     }
                     Button(duplicateHelpText("Cancel comparison")) { reset() }
                 } else {
-                    Button(duplicateHelpText("Get help comparing these choices")) { expanded = true }
-                        .accessibilityIdentifier("duplicates.assistance.open")
+                    Button { expanded = true } label: {
+                        WorkingRouteLabel(duplicateHelpText("Get help comparing these choices"), systemImage: "rectangle.on.rectangle")
+                    }.accessibilityIdentifier("duplicates.assistance.open")
                 }
             }
         }

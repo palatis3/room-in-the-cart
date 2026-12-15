@@ -27,11 +27,28 @@ struct PriceImageReview: View {
     var body: some View {
         WorkingForm {
             PhotosPicker(selection: $photo, matching: .images, preferredItemEncoding: .current) {
-                Label(pantryText("Choose a price image"), systemImage: "photo")
-            }.accessibilityIdentifier("priceImage.choose")
-            if loading { ProgressView() }
-            if let notice { Text(verbatim: notice) }
+                if sourcePreview == nil {
+                    HistoryPanel(pantryText("Choose a price image"),
+                        detail: captureText(purpose == .shelf ? "Choose a shelf label, then check the printed price." :
+                            "Compare each amount with your checkout screenshot."),
+                        pose: purpose == .shelf ? .search : .math, accessory: "photo")
+                } else {
+                    WorkingRouteLabel(pantryText("Choose a price image"), systemImage: "photo")
+                        .padding(.horizontal)
+                }
+            }
+            .buttonStyle(DinnerPress()).listRowInsets(EdgeInsets())
+            .accessibilityLabel(pantryText("Choose a price image"))
+            .accessibilityIdentifier("priceImage.choose")
+            if loading { ProgressView(captureText("Preparing text for review…")) }
+            if let notice { Text(verbatim: notice).foregroundStyle(Theme.warning) }
             if let image = sourcePreview, let digest = sourceDigest, authorized() {
+                DisclosureGroup(captureText("Compare with the original")) {
+                    if let preview = UIImage(data: image) {
+                        Image(uiImage: preview).resizable().scaledToFit()
+                            .accessibilityLabel(captureText("Selected source photo"))
+                    }
+                }
                 let reviewed = lines
                 let originals = reviewed.map(\.wording) + (reviewed.count < 200 ? [""] : [])
                 AssistedImageLines(wording: originals, image: image, purpose: purpose == .shelf ? .shelf : .checkout, authorized: {
@@ -53,7 +70,7 @@ struct PriceImageReview: View {
             }
             if authorized(), !lines.isEmpty {
                 if purpose == .shelf {
-                    Section(pantryText("Choose the printed price line")) {
+                    Section {
                         ForEach(lines, id: \.ordinal) { line in
                             Button { guard authorized() else { return }; acceptShelf(line); dismiss() } label: {
                                 VStack(alignment: .leading) {
@@ -65,15 +82,20 @@ struct PriceImageReview: View {
                                         Text(pantryText("Uncertain image wording")).font(.subheadline).foregroundStyle(Theme.warning)
                                     }
                                 }
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
                             }
                         }
+                    } header: {
+                        HistoryHeading(pantryText("Choose the printed price line"), symbol: "tag")
                     }
                 } else {
                     if lines.contains(where: { !PrintedCurrencyEvidence($0.effectiveWording).permits(currency) }) {
                         Text(pantryFormat("Some printed prices use a different currency. Only amounts in %@ can be added to this shop.", currency.rawValue))
+                            .foregroundStyle(Theme.warning)
                     }
                     ForEach(ReviewedCheckoutImage.Field.allCases, id: \.self) { field in
-                        Section(priceImageField(field)) {
+                        Section {
                             Picker(pantryText("Printed wording"), selection: Binding(
                                 get: { selections[field] ?? -1 }, set: { index in
                                     guard selections[field] != index else { return }
@@ -114,6 +136,8 @@ struct PriceImageReview: View {
                                     }
                                 }
                             }
+                        } header: {
+                            HistoryHeading(priceImageField(field), symbol: field == .total ? "sum" : "receipt")
                         }
                     }
                     Button(pantryText("Use reviewed screenshot")) {

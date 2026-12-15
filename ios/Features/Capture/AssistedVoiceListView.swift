@@ -36,47 +36,63 @@ import SwiftUI
     var body: some View {
         NavigationStack {
             WorkingForm {
-                if !checked { ProgressView() }
+                if !checked { ProgressView(captureText("Checking availability…")) }
                 else if !available || !current {
                     Text(captureText("Online transcription is unavailable. Return to your list to dictate on this iPhone or type."))
+                        .modifier(MarketJournalPaper())
                 } else {
-                    Section {
-                        Text(captureText("Record up to 30 seconds on this iPhone. You can listen, replace or discard the recording before sharing it."))
-                        if audio.recording {
-                            Button(captureText("Stop this recording")) { audio.stop() }
-                        } else if audio.preparing { ProgressView() }
-                        else if audio.clip == nil, transcript == nil {
-                            Button(captureText("Record a new list on this iPhone")) {
-                                operation = Task { await audio.start() }
+                    if transcript == nil {
+                        Section {
+                            Text(captureText("Record up to 30 seconds on this iPhone. You can listen, replace or discard the recording before sharing it."))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                            if audio.recording {
+                                Button { audio.stop() } label: {
+                                    Label(captureText("Stop this recording"), systemImage: "stop.circle.fill")
+                                }
+                                .buttonStyle(PrimaryAction())
+                            } else if audio.preparing { ProgressView(captureText("Preparing microphone…")) }
+                            else if audio.clip == nil {
+                                Button { operation = Task { await audio.start() } } label: {
+                                    JournalActionLabel(captureText("Record a new list on this iPhone"), systemImage: "mic")
+                                }
                             }
+                            if audio.failed || (failed && audio.clip == nil) { recordingError }
                         }
-                        if audio.failed || (failed && audio.clip == nil) { recordingError }
                     }
                     if let clip = audio.clip {
                         Section {
-                            LabeledContent(captureText("Recording length"), value: Duration.seconds(clip.duration).formatted(.time(pattern: .minuteSecond)))
-                                .monospacedDigit()
-                            Button(captureText("Listen to this recording")) { audio.play() }.disabled(sending)
+                            let length = Duration.seconds(clip.duration).formatted(.time(pattern: .minuteSecond))
+                            Button { audio.play() } label: {
+                                HistoryPanel(captureText("Listen to this recording"),
+                                    detail: captureText("Recording length") + " · " + length, pose: .book, accessory: "play.fill")
+                            }
+                            .buttonStyle(DinnerPress()).listRowInsets(EdgeInsets()).disabled(sending)
+                            .accessibilityLabel(captureText("Listen to this recording"))
+                            .accessibilityValue(captureText("Recording length") + " · " + length)
                             Button(captureText("Discard recording")) { clear() }.disabled(sending)
                         }
                         Section {
                             Text(captureText("OpenAI will receive this entire recording and the selected language through Room in the Cart."))
                                 .font(.headline)
                             LabeledContent(captureText("Transcription language"), value: language == "es" ? captureText("Spanish") : captureText("English"))
-                            Button(captureText("Send this recording to OpenAI for transcription")) { send(clip) }
-                                .disabled(sending || attempts >= 2 || transcript != nil)
-                            if sending { ProgressView() }
+                            Button { send(clip) } label: {
+                                Label(captureText("Send this recording to OpenAI for transcription"), systemImage: "icloud.and.arrow.up")
+                            }
+                            .disabled(sending || attempts >= 2 || transcript != nil)
+                            if sending { ProgressView(captureText("Transcribing recording…")) }
                             if failed { recordingError }
                         }
                     }
                     if let transcript {
-                        Section(captureText("Review the online transcript")) {
-                            Text(verbatim: transcript).textSelection(.enabled)
+                        Section {
+                            Text(verbatim: transcript).textSelection(.enabled).modifier(MarketJournalPaper())
                             Button(captureText("Use this transcript in list review")) {
                                 guard current else { return }
                                 stage(transcript); clear(); dismiss()
                             }
                             .buttonStyle(PrimaryAction())
+                        } header: {
+                            HistoryHeading(captureText("Review the online transcript"), symbol: "text.magnifyingglass")
                         }
                     }
                 }
