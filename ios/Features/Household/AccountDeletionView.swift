@@ -46,7 +46,7 @@ struct AccountDeletionView: View {
                             ht("Sign in to your adult account to review deletion. Saved receipts can be checked after sign-out."))
                 }
             }
-            if let notice = deletion.notice { Section { Text(notice) } }
+            if let notice = deletion.notice { Section { Text(notice).listRowBackground(DinnerTint.lavender) } }
             if deletion.busy { ProgressView(ht("Checking service…")) }
         }
         .disabled(deletion.busy || account.busy)
@@ -71,9 +71,13 @@ struct AccountDeletionView: View {
     }
 
     @ViewBuilder private func reviewSection(_ subject: String) -> some View {
-        Section(ht("Review this account")) {
-            if let email = account.identity?.email { Text(email) }
-            Button(ht("Review current responsibilities")) { Task { await deletion.review(subject: subject) } }
+        HouseholdSettingsSection(ht("Review this account"), symbol: "person.crop.circle") {
+            if let email = account.identity?.email {
+                Text(verbatim: email).font(.headline).privacySensitive().fixedSize(horizontal: false, vertical: true)
+            }
+            Button { Task { await deletion.review(subject: subject) } } label: {
+                JournalActionLabel(ht("Review current responsibilities"), systemImage: "arrow.clockwise")
+            }.buttonStyle(.plain)
             if let preview = deletion.preview {
                 if let days = preview.verifiedBackupRetentionDays {
                     if days == 1 { Text(ht("Older backups may retain data for up to one day.")) }
@@ -93,16 +97,19 @@ struct AccountDeletionView: View {
     }
 
     @ViewBuilder private func receiptSection(_ receipt: DeletionReceipt) -> some View {
-        Section(ht("Deletion receipt")) {
+        HouseholdSettingsSection(ht("Deletion receipt"), symbol: "doc.text") {
             Text(receipt.created.formatted(date: .abbreviated, time: .shortened))
+                .font(.headline).monospacedDigit()
             if let status = deletion.statuses[receipt.id] {
                 if status.status == .complete {
                     Text(ht("Deletion complete. The service erased the live account data and confirmed deletion of the sign-in account."))
+                        .listRowBackground(DinnerTint.sage)
                     if let expiry = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(status.receiptExpiresAt) {
                         Text(String.localizedStringWithFormat(ht("Receipt available until %@."), expiry.formatted(date: .abbreviated, time: .shortened)))
                     }
                 } else {
                     Text(ht("Access to this account has ended. Deletion is still pending. Check this receipt after the next daily run at 08:00 UTC. If it stays pending, open Support in Settings for help."))
+                        .listRowBackground(DinnerTint.lavender)
                     if status.appDataErased { Text(ht("Live application data has been erased.")) }
                 }
             } else { Text(ht("This device saved a receipt. Check it to learn whether the service accepted the request.")) }
@@ -123,11 +130,17 @@ struct AccountDeletionView: View {
 
 struct AccountDeletionScope: View {
     var body: some View {
-        Section(ht("What will be deleted")) {
+        HouseholdSettingsSection(ht("What will be deleted"), symbol: "trash") {
             Text(ht("This permanently deletes your household service account and its private data across all households. Access ends when the service accepts the request. The receipt shows when deletion finishes."))
             Text(ht("Leaving one household only ends that membership. Account deletion applies to every household."))
+                .fontWeight(.medium)
+        }
+        HouseholdSettingsSection(ht("Records that stay available"), symbol: "doc.on.doc") {
             Text(ht("Your private records stay on this phone. Copies you already shared stay with their recipients. Other members keep their own records."))
+        }
+        HouseholdSettingsSection(ht("App Store subscriptions"), symbol: "creditcard") {
             Text(ht("If you have an App Store subscription, cancel it before deleting your account to avoid future charges. Apple can continue billing after you delete this account."))
+                .fontWeight(.medium).listRowBackground(DinnerTint.honey)
             Text(ht("Deleting your account also stops any renewal emails you enabled in Room in the Cart."))
             Link(ht("Manage App Store subscriptions"), destination: URL(string: "https://apps.apple.com/account/subscriptions/")!)
         }
@@ -138,8 +151,10 @@ struct HouseholdResponsibilities: View {
     let household: DeletionPreview.Household
     @Binding var choices: DeletionChoices
     let eraseChildren: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ViewBuilder var body: some View {
-        Text(household.label).font(.headline)
+        Text(verbatim: household.label).marketJournalTitle(.title3).privacySensitive()
+            .listRowBackground(DinnerTint.lavender)
         if household.needsOrganizer {
             choice(ht("Organizer responsibility"), fallback: ht("Archive if I am the last organizer"),
                    adults: household.otherAdults, selection: $choices.organizers[household.householdId])
@@ -155,7 +170,7 @@ struct HouseholdResponsibilities: View {
                 Toggle(String.localizedStringWithFormat(ht("Erase %@’s child profile in this household"), child.alias),
                        isOn: Binding(get: { choices.children.contains(target) }, set: {
                     if $0 { choices.children.insert(target) } else { choices.children.remove(target) }
-                }))
+                })).privacySensitive()
             }
             if !household.soleGuardianChildren.isEmpty { Text(ht("This affects only the listed household profiles where you are the sole verified guardian.")) }
         }
@@ -170,15 +185,18 @@ struct HouseholdResponsibilities: View {
         }
     }
 
-    private func choice(_ label: String, fallback: String, adults: [DeletionPreview.Adult],
-                        selection: Binding<DeletionChoices.Responsibility?>) -> some View {
-        Picker(label, selection: selection) {
+    @ViewBuilder private func choice(_ label: String, fallback: String, adults: [DeletionPreview.Adult],
+                                     selection: Binding<DeletionChoices.Responsibility?>) -> some View {
+        let picker = Picker(label, selection: selection) {
             Text(ht("Choose an action")).tag(nil as DeletionChoices.Responsibility?)
             Text(fallback).tag(Optional(DeletionChoices.Responsibility.archiveOrClose))
             ForEach(adults, id: \.memberId) { adult in
                 Text(String.localizedStringWithFormat(ht("Transfer to %@"), adult.alias)).tag(Optional(DeletionChoices.Responsibility.transfer(adult.memberId)))
             }
         }
+        .privacySensitive()
+        if typeSize.isAccessibilitySize { picker.pickerStyle(.inline) }
+        else { picker }
     }
 
 }

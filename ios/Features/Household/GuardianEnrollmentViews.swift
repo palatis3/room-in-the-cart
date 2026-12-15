@@ -30,7 +30,9 @@ private struct GuardianSetupHost: View {
     var body: some View {
         GuardianEnrollmentView(model: model, serviceURL: household.service?.baseURL,
                                householdName: household.projection?.household.label, allowsNewSetup: lifecycle.canAdminister) {
-            NavigationLink(GuardianCopy.text("Review or withdraw current permissions")) { HouseholdGuardianView(model: lifecycle) }
+            NavigationLink { HouseholdGuardianView(model: lifecycle) } label: {
+                HistoryRouteLabel(GuardianCopy.text("Review or withdraw current permissions"), symbol: "hand.raised")
+            }
             GuardianChildDeletionLink(household: household)
         }
     }
@@ -50,9 +52,10 @@ struct GuardianEnrollmentView<Withdrawal: View>: View {
             Section {
                 GuardianDeviceHeading(device: GuardianCopy.text("On the guardian’s device"),
                                      instruction: GuardianCopy.text("Verify your adulthood, give permission for this child’s own requests, then confirm the child’s device."))
+                    .listRowBackground(DinnerTint.sage)
                 if let householdName { LabeledContent(ht("Household"), value: householdName).privacySensitive() }
             }
-            Section(GuardianCopy.text("Current guardian notice")) {
+            HouseholdSettingsSection(GuardianCopy.text("Current guardian notice"), symbol: "doc.text") {
                 Picker(GuardianCopy.text("Notice language"), selection: $model.language) {
                     Text(GuardianCopy.text("English")).tag(GuardianLanguage.en)
                     Text(GuardianCopy.text("Spanish")).tag(GuardianLanguage.es)
@@ -63,6 +66,8 @@ struct GuardianEnrollmentView<Withdrawal: View>: View {
                     Text(notice.text).textSelection(.enabled).accessibilityIdentifier("guardian.noticeText")
                     LabeledContent(GuardianCopy.text("Notice version"), value: notice.version)
                     Text(GuardianCopy.text("Permission covers this child's own requests. It does not provide basket or budget access."))
+                        .font(.body.weight(.medium))
+                        .listRowBackground(DinnerTint.lavender)
                     Toggle(GuardianCopy.text("I reviewed this current notice"), isOn: $model.noticeReviewed)
                         .accessibilityIdentifier("guardian.reviewedNotice")
                 } else if model.busy, model.availability == nil {
@@ -79,7 +84,7 @@ struct GuardianEnrollmentView<Withdrawal: View>: View {
                 }
             }
             if model.hasPending {
-                Section(GuardianCopy.text("Saved setup action")) {
+                HouseholdSettingsSection(GuardianCopy.text("Saved setup action"), symbol: "clock") {
                     Text(GuardianCopy.text("An exact action is saved on this device. Check its status before starting a different action."))
                     if model.pending != nil {
                         Button(GuardianCopy.text("Retry the same setup action")) { Task { await model.retry() } }
@@ -89,9 +94,11 @@ struct GuardianEnrollmentView<Withdrawal: View>: View {
                 }
             }
             if let invitation = model.invitation {
-                Section(GuardianCopy.text("Child invitation")) {
+                HouseholdSettingsSection(GuardianCopy.text("Child invitation"), symbol: "envelope") {
                     Text(GuardianCopy.text("Send this invitation privately to the child’s device. The child will use the email you approved."))
                     Text(invitation.token).font(.body.monospaced()).textSelection(.enabled).privacySensitive()
+                        .fixedSize(horizontal: false, vertical: true)
+                        .listRowBackground(DinnerTint.honey)
                         .accessibilityIdentifier("guardian.invitationToken")
                     LabeledContent(GuardianCopy.text("Expires"), value: GuardianCopy.date(invitation.expiresAt, includingTimeZone: true))
                     if let serviceURL {
@@ -102,25 +109,28 @@ struct GuardianEnrollmentView<Withdrawal: View>: View {
                 }
             }
             if !model.enrollments.isEmpty {
-                Section(GuardianCopy.text("Your child setups")) {
+                HouseholdSettingsSection(GuardianCopy.text("Your child setups"), symbol: "person.2") {
                     ForEach(model.enrollments, id: \.enrollmentId) { enrollment in
                         Button {
                             model.select(enrollment)
                         } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(enrollment.childAlias ?? GuardianCopy.text("Child setup"))
-                                Text(GuardianCopy.state(enrollment.state.rawValue)).font(.caption).foregroundStyle(Theme.secondary)
-                                Text(String(enrollment.enrollmentId.suffix(8))).font(.caption.monospaced())
-                            }
+                            HouseholdSelectionLabel(
+                                title: enrollment.childAlias ?? GuardianCopy.text("Child setup"),
+                                isSelected: model.selected?.enrollmentId == enrollment.enrollmentId,
+                                detail: GuardianCopy.state(enrollment.state.rawValue),
+                                reference: String(enrollment.enrollmentId.suffix(8)))
                         }.buttonStyle(.borderless)
                             .accessibilityIdentifier("guardian.enrollment." + enrollment.enrollmentId)
                     }
                 }
             }
             if let selected = model.selected {
-                Section(GuardianCopy.text("Selected setup")) {
-                    Text(selected.childAlias ?? GuardianCopy.text("Child setup")).font(.headline)
-                    Text(GuardianCopy.state(selected.state.rawValue)).accessibilityIdentifier("guardian.state")
+                HouseholdSettingsSection(GuardianCopy.text("Selected setup"), symbol: "person.crop.circle") {
+                    Text(selected.childAlias ?? GuardianCopy.text("Child setup"))
+                        .marketJournalTitle(.title2).privacySensitive()
+                    Text(GuardianCopy.state(selected.state.rawValue))
+                        .font(.headline).listRowBackground(DinnerTint.lavender)
+                        .accessibilityIdentifier("guardian.state")
                     LabeledContent(GuardianCopy.text("Expires"), value: GuardianCopy.date(selected.expiresAt, includingTimeZone: true))
                     selectedActions(selected)
                     if !["active", "cancelled", "expired", "withdrawn"].contains(selected.state.rawValue) {
@@ -130,18 +140,23 @@ struct GuardianEnrollmentView<Withdrawal: View>: View {
                 }
             }
             if allowsNewSetup, model.available, !model.hasPending {
-                Section(GuardianCopy.text("Begin a new child setup")) {
+                HouseholdSettingsSection(GuardianCopy.text("Begin a new child setup"), symbol: "person.badge.plus") {
                     childResidenceFields
                     Toggle(GuardianCopy.text("I am this child's parent or legal guardian"), isOn: $model.guardianDeclaration)
                         .accessibilityIdentifier("guardian.declaration")
                     Text(GuardianCopy.text("This is your declaration. The verification provider checks adulthood and does not independently establish your relationship to the child."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                     Button(GuardianCopy.text("Create a child setup")) { Task { await model.start() } }
+                        .buttonStyle(PrimaryAction())
                         .disabled(!model.canStart).accessibilityIdentifier("guardian.create")
                 }
             }
             Section { withdrawal() }
             if let message = model.message {
-                Section { Text(message).accessibilityIdentifier("guardian.result").accessibilityAddTraits(.updatesFrequently) }
+                Section {
+                    Text(message).listRowBackground(DinnerTint.lavender)
+                        .accessibilityIdentifier("guardian.result").accessibilityAddTraits(.updatesFrequently)
+                }
             }
             if model.busy { ProgressView(GuardianCopy.text("Checking guardian setup…")) }
         }.disabled(model.busy || !model.live)
@@ -163,9 +178,12 @@ struct GuardianEnrollmentView<Withdrawal: View>: View {
         if model.usesLegacyChildLocation {
             Text(GuardianCopy.text("For a child living in a U.S. state or DC, enter US or a state code such as US-CA. U.S. territories are outside the enrollment area."))
                 .font(.footnote)
-            TextField(GuardianCopy.text("Child's country or region code"), text: $model.childLocation)
-                .textInputAutocapitalization(.characters).autocorrectionDisabled()
-                .accessibilityIdentifier("guardian.childLocation")
+            WorkingField(GuardianCopy.text("Child's country or region code")) {
+                TextField(GuardianCopy.text("Child's country or region code"), text: $model.childLocation, prompt: Text(""))
+                    .textFieldStyle(WorkingInputStyle()).privacySensitive()
+                    .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                    .accessibilityIdentifier("guardian.childLocation")
+            }
         } else {
             Picker(GuardianCopy.text("Child's country of residence"), selection: $model.childCountry) {
                 Text(GuardianCopy.text("Choose a country")).tag(GuardianChildCountry?.none)
@@ -176,10 +194,13 @@ struct GuardianEnrollmentView<Withdrawal: View>: View {
             .pickerStyle(.menu)
             .accessibilityIdentifier("guardian.childCountry")
             if model.childCountry == .unitedStates {
-                TextField(GuardianCopy.text("U.S. state code or DC (optional)"), text: $model.childUSRegion,
-                          prompt: Text(verbatim: "CA"))
-                    .textInputAutocapitalization(.characters).autocorrectionDisabled()
-                    .accessibilityIdentifier("guardian.childUSRegion")
+                WorkingField(GuardianCopy.text("U.S. state code or DC (optional)")) {
+                    TextField(GuardianCopy.text("U.S. state code or DC (optional)"), text: $model.childUSRegion,
+                              prompt: Text(verbatim: "CA"))
+                        .textFieldStyle(WorkingInputStyle()).privacySensitive()
+                        .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                        .accessibilityIdentifier("guardian.childUSRegion")
+                }
             }
         }
     }
@@ -188,6 +209,7 @@ struct GuardianEnrollmentView<Withdrawal: View>: View {
         case "awaiting_verification":
             Text(GuardianCopy.text("Request adulthood verification using the confirmed email on your current account. Verification alone does not give permission."))
             Button(GuardianCopy.text("Request adult verification")) { Task { await model.requestVerification() } }
+                .buttonStyle(PrimaryAction())
                 .disabled(!model.available || model.hasPending).accessibilityIdentifier("guardian.verify")
         case "verification_uncertain":
             Text(GuardianCopy.text("The verification request is uncertain. Refresh status or wait for the verified result. A new verification email cannot be requested from this setup."))
@@ -195,11 +217,17 @@ struct GuardianEnrollmentView<Withdrawal: View>: View {
             Text(GuardianCopy.text("Complete the verification provider's process, then refresh status. A browser return does not confirm verification."))
         case "verified":
             Text(GuardianCopy.text("Adulthood verification is complete. Review the current notice and make a separate permission decision."))
-            TextField(GuardianCopy.text("Child's household alias"), text: $model.childAlias)
-                .accessibilityIdentifier("guardian.childAlias")
-            TextField(GuardianCopy.text("Child's exact sign-in email"), text: $model.childSignInEmail)
-                .textContentType(.emailAddress).keyboardType(.emailAddress).textInputAutocapitalization(.never)
-                .autocorrectionDisabled().privacySensitive().accessibilityIdentifier("guardian.childSignInEmail")
+            WorkingField(GuardianCopy.text("Child's household alias")) {
+                TextField(GuardianCopy.text("Child's household alias"), text: $model.childAlias, prompt: Text(""))
+                    .textFieldStyle(WorkingInputStyle()).privacySensitive()
+                    .accessibilityIdentifier("guardian.childAlias")
+            }
+            WorkingField(GuardianCopy.text("Child's exact sign-in email")) {
+                TextField(GuardianCopy.text("Child's exact sign-in email"), text: $model.childSignInEmail, prompt: Text(""))
+                    .textFieldStyle(WorkingInputStyle())
+                    .textContentType(.emailAddress).keyboardType(.emailAddress).textInputAutocapitalization(.never)
+                    .autocorrectionDisabled().privacySensitive().accessibilityIdentifier("guardian.childSignInEmail")
+            }
             Text(GuardianCopy.text("Review this exact email before granting permission. The child may sign in only with this email after permission is recorded."))
             Toggle(GuardianCopy.text("I grant this child permission for their own requests under this notice"), isOn: $model.grantReviewed)
                 .accessibilityIdentifier("guardian.grantReviewed")
@@ -207,12 +235,16 @@ struct GuardianEnrollmentView<Withdrawal: View>: View {
                 .buttonStyle(PrimaryAction()).disabled(!model.canGrant).accessibilityIdentifier("guardian.grant")
         case "consented":
             Button(GuardianCopy.text("Create a child invitation")) { Task { await model.createInvitation() } }
+                .buttonStyle(PrimaryAction())
                 .disabled(!model.available || model.hasPending).accessibilityIdentifier("guardian.invite")
         case "child_claimed":
             Text(GuardianCopy.text("Look at the pairing code on the child’s phone. Enter it here, on your phone, to confirm that device."))
-            TextField(GuardianCopy.text("Code on the child's device"), text: $model.pairingCode)
-                .textInputAutocapitalization(.characters).autocorrectionDisabled().privacySensitive()
-                .accessibilityIdentifier("guardian.pairingCode")
+            WorkingField(GuardianCopy.text("Code on the child's device")) {
+                TextField(GuardianCopy.text("Code on the child's device"), text: $model.pairingCode, prompt: Text(""))
+                    .textFieldStyle(WorkingInputStyle())
+                    .textInputAutocapitalization(.characters).autocorrectionDisabled().privacySensitive()
+                    .accessibilityIdentifier("guardian.pairingCode")
+            }
             Button(GuardianCopy.text("Confirm this child's device")) { Task { await model.confirmChild() } }
                 .buttonStyle(PrimaryAction()).disabled(!model.available || model.hasPending || model.pairingCode.isEmpty).accessibilityIdentifier("guardian.confirmChild")
         case "child_approved":
@@ -301,24 +333,32 @@ private struct FamilyPermissionSections: View {
     var done: (() -> Void)? = nil
     private let configuration = HelpConfiguration.fromBundle()
     @State private var showingOnlineGuide = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Section {
-            Text(GuardianCopy.text("When child setup is available, a child with an approved account and guardian permission can send grocery requests and see the status of their own requests. The assigned shopper decides what goes in the basket. The household budget stays private."))
-                .accessibilityIdentifier("guardian.familyGuide.scope")
-        } header: {
-            Text(GuardianCopy.text("What a child can do"))
-                .marketJournalTitle(.title2).textCase(nil)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(GuardianCopy.text("What a child can do")).marketJournalTitle(.title2)
+                    Spacer(minLength: 0)
+                    if !typeSize.isAccessibilitySize { DinnerPear(.book, size: 60) }
+                }
+                Text(GuardianCopy.text("When child setup is available, a child with an approved account and guardian permission can send grocery requests and see the status of their own requests. The assigned shopper decides what goes in the basket. The household budget stays private."))
+                    .accessibilityIdentifier("guardian.familyGuide.scope")
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 6)
+            .listRowBackground(DinnerTint.sage)
         }
-        Section(GuardianCopy.text("On the guardian’s iPhone")) {
+        HouseholdSettingsSection(GuardianCopy.text("On the guardian’s iPhone"), symbol: "iphone") {
             Text(GuardianCopy.text("When child setup is available, open Household requests in Settings, sign in to your adult account, choose your child’s household, then open Guardian controls."))
                 .accessibilityIdentifier("guardian.familyGuide.start")
             Text(GuardianCopy.text("A parent or legal guardian verifies adulthood, gives permission and confirms the child’s device. Keep the invitation private. The child signs in with their own approved email."))
         }
-        Section(GuardianCopy.text("If someone can’t join")) {
+        HouseholdSettingsSection(GuardianCopy.text("If someone can’t join"), symbol: "lifepreserver") {
             Text(GuardianCopy.text("Ask a parent or guardian to open Support and describe where setup stopped. Keep invitation links, sign-in codes and the child’s email private. You can keep using your shopping list."))
                 .accessibilityIdentifier("guardian.familyGuide.joinHelp")
-            NavigationLink(helpText("Support")) {
+            NavigationLink {
                 HelpSupportView().toolbar {
                     if let done {
                         ToolbarItem(placement: .confirmationAction) {
@@ -327,6 +367,8 @@ private struct FamilyPermissionSections: View {
                         }
                     }
                 }
+            } label: {
+                HistoryRouteLabel(helpText("Support"), symbol: "questionmark.circle", tint: DinnerTint.honey)
             }.accessibilityIdentifier("guardian.familyGuide.support")
         }
         Section {
@@ -335,13 +377,16 @@ private struct FamilyPermissionSections: View {
                  : GuardianCopy.text("You can read this guide on this iPhone without an internet connection."))
                 .accessibilityIdentifier("guardian.familyGuide.offline")
             if let url = configuration.familyHelpURL {
-                Button(GuardianCopy.text("Read the family guide online")) { showingOnlineGuide = true }
-                    .accessibilityAddTraits(.isLink)
-                    .accessibilityIdentifier("guardian.familyGuide.online")
-                    .fullScreenCover(isPresented: $showingOnlineGuide) {
-                        FamilyGuideBrowser(url: url) { showingOnlineGuide = false }
-                            .ignoresSafeArea()
-                    }
+                Button { showingOnlineGuide = true } label: {
+                    JournalActionLabel(GuardianCopy.text("Read the family guide online"), systemImage: "safari")
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(.isLink)
+                .accessibilityIdentifier("guardian.familyGuide.online")
+                .fullScreenCover(isPresented: $showingOnlineGuide) {
+                    FamilyGuideBrowser(url: url) { showingOnlineGuide = false }
+                        .ignoresSafeArea()
+                }
             } else if let url = configuration.helpURL {
                 Link(helpText("Online help"), destination: url)
             }
