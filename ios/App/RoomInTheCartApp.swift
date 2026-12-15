@@ -1524,7 +1524,10 @@ struct SettingsView: View {
             }
             .navigationDestination(for: HouseholdSettingsDestination.self, destination: householdDestination)
             .navigationTitle(tr("Settings"))
-            .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
+            .navigationBarTitleDisplayMode(searching || typeSize.isAccessibilitySize ? .inline : .automatic)
+            // Settings can be its own presentation. Reflect a theme choice here
+            // immediately, even before the shopper returns to their original tab.
+            .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {

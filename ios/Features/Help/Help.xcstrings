@@ -1,6 +1,91 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Add a widget to your Home Screen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a widget to your Home Screen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar un widget a la pantalla de inicio"
+          }
+        }
+      }
+    },
+    "Touch and hold an empty spot on your Home Screen. Tap Edit, then Add Widget.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch and hold an empty spot on your Home Screen. Tap Edit, then Add Widget."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantén presionado un espacio vacío en la pantalla de inicio. Toca Editar y luego Agregar widget."
+          }
+        }
+      }
+    },
+    "Touch and hold an empty spot on your Home Screen, then tap the plus button.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch and hold an empty spot on your Home Screen, then tap the plus button."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantén presionado un espacio vacío en la pantalla de inicio y toca el botón de más."
+          }
+        }
+      }
+    },
+    "Search for Room in the Cart. Choose a widget and size, then tap Add Widget.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search for Room in the Cart. Choose a widget and size, then tap Add Widget."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca Room in the Cart. Elige un widget y su tamaño y toca Agregar widget."
+          }
+        }
+      }
+    },
+    "Anyone who can see your unlocked Home Screen can read the widget.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone who can see your unlocked Home Screen can read the widget."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quien vea tu pantalla de inicio desbloqueada puede leer el widget."
+          }
+        }
+      }
+    },
     "Add food and prices": {
       "extractionState": "manual",
       "localizations": {

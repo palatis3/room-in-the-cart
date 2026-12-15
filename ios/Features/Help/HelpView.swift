@@ -508,6 +508,20 @@ struct WidgetHelpLinks: View {
         } else {
             Text(helpText("Open your private pantry to change the Use soon widget. Open Tonight to change the dinner widget. In each, choose Show on my Home Screen."))
         }
+        DisclosureGroup {
+            if #available(iOS 18, *) {
+                Text(helpText("Touch and hold an empty spot on your Home Screen. Tap Edit, then Add Widget."))
+            } else {
+                Text(helpText("Touch and hold an empty spot on your Home Screen, then tap the plus button."))
+            }
+            Text(helpText("Search for Room in the Cart. Choose a widget and size, then tap Add Widget."))
+            Text(helpText("Anyone who can see your unlocked Home Screen can read the widget."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+        } label: {
+            Text(helpText("Add a widget to your Home Screen"))
+                .fixedSize(horizontal: false, vertical: true).frame(minHeight: 44)
+        }
+        .accessibilityIdentifier("help.widget.instructions")
     }
 
     private func destination(_ kind: AdultFoodSummaryKind, access: PantryDigestAccess, ledgerID: UUID? = nil, title: String) -> some View {
