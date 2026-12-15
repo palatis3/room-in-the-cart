@@ -144,11 +144,12 @@ struct LedgerIngredientView: View {
                 let typedItemBatches = shop.typedItemBatchIDs
                 let primaryQuantitySource = shop.ordinaryQuantitySource(for: line, contributions: contributions,
                                                                    typedItemBatches: shop.directEntryBatchIDs)
-                // A renamed, directly entered item has one unambiguous original name.
-                // Keep full pack descriptions and multi-source details with their amounts below.
-                let originalName = primaryQuantitySource.flatMap { source in
-                    source.originalText != line.name && QuickGrocery.plainName(source.originalText) != nil
-                        ? source.originalText : nil
+                // Use the same single-item distinction as the source label. Imported
+                // list rows keep their original wording beside the source quantity.
+                let originalName: String? = primaryQuantitySource.flatMap { source in
+                    if case .imported(let batchID) = source.source, !typedItemBatches.contains(batchID) { return nil }
+                    guard source.originalText != line.name, QuickGrocery.plainName(source.originalText) != nil else { return nil }
+                    return source.originalText
                 }
                 Section {
                     VStack(alignment: .leading, spacing: 5) {
