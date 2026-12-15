@@ -682,6 +682,13 @@ import XCTest
         let pack = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "recipeShopping.pack.")).firstMatch
         reveal(pack)
         capture("Recipe ingredient and pack review")
+        let toggleEggs = app.buttons["Skip eggs"]
+        tap(toggleEggs)
+        let addGroceries = app.buttons["recipeShopping.add"]
+        reveal(addGroceries)
+        XCTAssertEqual(addGroceries.label, "Create “Rice bowls” with 1 item")
+        capture("One ingredient selected for shopping")
+        tap(app.buttons["Include eggs"])
         tap(pack)
         let size = app.textFields["recipeShopping.packSize"]
         XCTAssertTrue(size.waitForExistence(timeout: 6))
@@ -696,8 +703,10 @@ import XCTest
         reveal(total)
         XCTAssertTrue(total.exists)
         XCTAssertTrue(app.staticTexts["Items without a price are excluded."].exists)
+        reveal(addGroceries)
+        XCTAssertEqual(addGroceries.label, "Create “Rice bowls” with 2 items")
         capture("Recipe cost with unknown price")
-        tap(app.buttons["recipeShopping.add"])
+        tap(addGroceries)
         let openList = app.buttons["recipeShopping.openList"]
         XCTAssertTrue(openList.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["recipeShopping.add"].exists)

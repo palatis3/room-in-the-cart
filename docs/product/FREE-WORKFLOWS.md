@@ -37,10 +37,12 @@ A shared container label is a readable snapshot. Anyone holding the image can se
 
 The ten items correspond to the free sections of *Room in the Cart | 20 workflow opportunities*. The review used [AnyList’s recipe workflow](https://www.anylist.com/recipes) and [ReciMe’s import and planning flow](https://www.recime.app/) as references for keeping recipes close to their shopping actions. The app’s own quantities, holds and purchase evidence determine what is safe to offer.
 
+Two Mobbin comparisons informed the final review. [Crouton’s grocery selection](https://mobbin.com/flows/616ef77e-cbf5-486b-a4c3-9219f0e8b0e3?tab=screens) shows which ingredients will carry over. The recipe review here lets the shopper skip an unlinked ingredient in one tap and names both the count and destination in the final action. When the same shopper reopens a favorite, an unchanged, still-open grocery added from that exact recipe is marked as already on the list. A similar product name alone is insufficient. [Instacart’s replacement flow](https://mobbin.com/flows/fed4bc84-2ae0-4c53-9fc8-578c230a23f6?tab=screens) keeps the choice with the product. Room keeps its backup and ask-first instruction with the grocery across trips.
+
 ## Acceptance walkthrough
 
 1. Start without a pantry. Try cooked beans, tortillas and shredded cabbage. Leave counts blank, then enter 1 cup, 4 tortillas and 1 cup. Confirm stovetop access. Review corn for the alternative. Check that only the reviewed amount reaches Shop.
-2. Paste a two-serving recipe with 3 cups of rice and 2 eggs. Enter a 2-cup pack at $3. The priced subtotal is $6 and eggs are explicitly excluded. Open the list, return, save the recipe and find it from Reuse.
+2. Paste a two-serving recipe with 3 cups of rice and 2 eggs. Enter a 2-cup pack at $3. Skip the eggs, check the one-item action, then include them again. The priced subtotal is $6 for two groceries because the eggs are unpriced. Open the list, return, save the recipe and find it from Reuse.
 3. Pin a preferred package with a backup. Reopen Shop. Confirm the grocery is still unchecked, both choices are visible and a helper receives only the information approved for sharing.
 4. Save a discard reason, find it on the next matching list and dismiss it. In a separate check, choose Later on an unknown amount. Confirm no stock change.
 5. Use a no-shop dinner and protect lunch. Open a printed code after a new reservation has reduced the available amount. Check that an invalid or newly unavailable serving cannot be claimed.

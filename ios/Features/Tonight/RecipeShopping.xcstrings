@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Add %lld items to “%@”": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add %lld items to “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar %lld productos a «%@»"
+          }
+        }
+      }
+    },
+    "Add 1 item to “%@”": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add 1 item to “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar 1 producto a «%@»"
+          }
+        }
+      }
+    },
     "Add another full amount": {
       "extractionState": "manual",
       "localizations": {
@@ -14,23 +48,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Agregar otra cantidad completa"
-          }
-        }
-      }
-    },
-    "Add missing items to “%@”": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add missing items to “%@”"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añadir lo que falta a «%@»"
           }
         }
       }
@@ -239,19 +256,36 @@
         }
       }
     },
-    "Create “%@” and add groceries": {
+    "Create “%@” with %lld items": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create “%@” and add groceries"
+            "value": "Create “%@” with %lld items"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Crear «%@» y añadir ingredientes"
+            "value": "Crear «%@» con %lld productos"
+          }
+        }
+      }
+    },
+    "Create “%@” with 1 item": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create “%@” with 1 item"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear «%@» con 1 producto"
           }
         }
       }
@@ -320,6 +354,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Los productos que agregaste seguirán en tu lista."
+          }
+        }
+      }
+    },
+    "Include %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incluir %@"
           }
         }
       }
@@ -558,6 +609,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lista de compras · %@"
+          }
+        }
+      }
+    },
+    "Skip %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omitir %@"
           }
         }
       }

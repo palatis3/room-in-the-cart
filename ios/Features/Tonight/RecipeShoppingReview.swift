@@ -151,7 +151,23 @@ import CoreDomain
                 Text(recipeShopText("Pantry unavailable. You can still choose what to buy.")).foregroundStyle(Theme.secondary)
             }
             ForEach(recipe.ingredients) { ingredient in
-                matchMenu(ingredient, draft: value, plan: plan)
+                HStack(spacing: 6) {
+                    if value.matches[ingredient.id] == nil && !value.alreadyListed.contains(ingredient.id) {
+                        let include = !value.skipped.contains(ingredient.id)
+                        Button {
+                            if include { draft?.skip(ingredient.id) }
+                            else { draft?.select(nil, for: ingredient.id) }
+                        } label: {
+                            Image(systemName: include ? "checkmark.circle.fill" : "circle")
+                                .font(.title2).foregroundStyle(include ? Theme.action : Theme.secondary)
+                                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(recipeShopText(include ? "Skip %@" : "Include %@", ingredient.name))
+                        .accessibilityIdentifier("recipeShopping.include." + ingredient.id.uuidString)
+                    }
+                    matchMenu(ingredient, draft: value, plan: plan)
+                }
             }
         }
         .disabled(busy || ledger.hasPendingSave)
@@ -179,8 +195,7 @@ import CoreDomain
                     Label(recipeShopText("Nothing to add for these servings."), systemImage: "checkmark.circle.fill")
                         .foregroundStyle(Theme.action)
                 } else if let proposal {
-                    let title = value.createsList ? recipeShopText("Create “%@” and add groceries", destination.title)
-                                                  : recipeShopText("Add missing items to “%@”", destination.title)
+                    let title = addTitle(count: plan.missing.count, list: destination.title, creating: value.createsList)
                     Button(title) { Task { await add(proposal, plan: plan, draft: value, origin: origin) } }
                         .buttonStyle(PrimaryAction(journal: true))
                         .accessibilityIdentifier("recipeShopping.add")
@@ -198,6 +213,14 @@ import CoreDomain
             Text(recipeShopText("Check the serving count, pantry matches and meal preferences before adding groceries."))
                 .foregroundStyle(Theme.warning)
         }
+    }
+
+    private func addTitle(count: Int, list: String, creating: Bool) -> String {
+        if count == 1 {
+            return creating ? recipeShopText("Create “%@” with 1 item", list) : recipeShopText("Add 1 item to “%@”", list)
+        }
+        return creating ? recipeShopText("Create “%@” with %lld items", list, Int64(count))
+                        : recipeShopText("Add %lld items to “%@”", Int64(count), list)
     }
 
     private func matchMenu(_ item: MealIngredient, draft value: RecipeShoppingDraft, plan: RecipeShoppingPlan?) -> some View {
@@ -226,7 +249,9 @@ import CoreDomain
             Button(listed ? recipeShopText("Add another full amount") : recipeShopText("Buy the full amount")) {
                 draft?.select(nil, for: item.id)
             }
-            Button(recipeShopText("Skip this item")) { draft?.skip(item.id) }
+            if linked != nil || listed {
+                Button(recipeShopText("Skip this item")) { draft?.skip(item.id) }
+            }
         } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
