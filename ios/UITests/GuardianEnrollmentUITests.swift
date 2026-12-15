@@ -714,10 +714,21 @@ import XCTest
             closeShare.tap()
         }
         XCTAssertTrue(activity.waitForNonExistence(timeout: 10))
-        XCTAssertTrue(element("guardian.invitationToken").waitForExistence(timeout: 10))
-        let clearRetry=app.buttons["Check status, then clear local retry"]; reveal(clearRetry); clearRetry.tap()
-        XCTAssertTrue(element("guardian.clearRetryCancel").waitForExistence(timeout:5)); element("guardian.clearRetryCancel").tap()
-        XCTAssertTrue(element("guardian.invitationToken").exists)
+        let invitationToken = element("guardian.invitationToken")
+        XCTAssertTrue(invitationToken.waitForExistence(timeout: 10))
+        let beforeCancel = invitationToken.label
+        XCTAssertFalse(beforeCancel.isEmpty)
+        let clearRetry = app.buttons["Check status, then clear local retry"]
+        reveal(clearRetry, searchTowardStart: true)
+        clearRetry.tap()
+        let cancel = element("guardian.clearRetryCancel")
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        cancel.tap()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+        // Scrolling back to the retry can unload the invitation row. Bring
+        // it into view and verify continuity without printing its contents.
+        reveal(invitationToken, hitTarget: false)
+        XCTAssertTrue(invitationToken.exists && invitationToken.label == beforeCancel)
         let continueSharing=app.buttons["I finished sharing; continue to pairing"]; reveal(continueSharing); continueSharing.tap()
         tap("guardian.fixture.childClaimed", searchTowardStart: true); state("Child device is waiting for your confirmation")
         reveal(element("guardian.confirmChild")); XCTAssertFalse(element("guardian.confirmChild").isEnabled)
