@@ -1453,6 +1453,27 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Shop"].waitForExistence(timeout: 8))
     }
 
+    func testSpanishSettingsSearchFindsSpellingWithoutAccentAtLargestType() {
+        launch(language: "es", region: "MX", largeDark: true)
+        tap(app.buttons["settings"])
+        tap(app.buttons["settings.search"])
+        let search = app.textFields["settings.query"]
+        tap(search)
+        search.typeText("ortografia\n")
+        let corrections = app.buttons["settings.corrections"]
+        XCTAssertTrue(corrections.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["settings.showAll"].exists)
+        screenshot("Spelling by synonym at largest text")
+        tap(corrections)
+        let editor = app.navigationBars["Correcciones de escritura"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
+        tap(editor.buttons.firstMatch)
+        XCTAssertTrue(search.waitForExistence(timeout: 8))
+        XCTAssertEqual(search.value as? String, "ortografia")
+        tap(app.buttons["settings.search"])
+        XCTAssertTrue(app.buttons["settings.appearance"].waitForExistence(timeout: 8))
+    }
+
     func testSpanishSettingsExposeAppearanceAndAppLanguageAtLargestType() {
         launch(language: "es", region: "MX", largeDark: true)
         tap(app.buttons["settings"])

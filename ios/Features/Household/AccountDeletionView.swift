@@ -142,7 +142,9 @@ struct AccountDeletionScope: View {
             Text(ht("If you have an App Store subscription, cancel it before deleting your account to avoid future charges. Apple can continue billing after you delete this account."))
                 .fontWeight(.medium).listRowBackground(DinnerTint.honey)
             Text(ht("Deleting your account also stops any renewal emails you enabled in Room in the Cart."))
-            Link(ht("Manage App Store subscriptions"), destination: URL(string: "https://apps.apple.com/account/subscriptions/")!)
+            Link(destination: URL(string: "https://apps.apple.com/account/subscriptions/")!) {
+                JournalActionLabel(ht("Manage App Store subscriptions"), systemImage: "arrow.up.forward.app")
+            }
         }
     }
 }

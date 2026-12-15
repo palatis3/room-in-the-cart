@@ -1418,20 +1418,24 @@ struct SettingsView: View {
             switch self {
             case .appearance: [tr("Appearance"), tr("Light"), tr("Dark"), tr("Use iPhone appearance"), tr("Theme, dark mode and colors")]
             case .language: [tr("App language: %@"), "English Español Spanish Inglés", tr("Open iPhone settings")]
-            case .shortcuts: [SurfaceCopy.text("Device shortcuts"), tr("Reminders, Siri and widgets")]
+            case .shortcuts:
+                [SurfaceCopy.text("Device shortcuts"), tr("Reminders, Siri and widgets"), tr("Shortcut, notifications and alerts")]
             case .help: [helpText("Search offline help"), tr("Guides and questions")]
-            case .privacy: [helpText("Privacy and data"), tr("Your data")]
+            case .privacy: [helpText("Privacy and data"), tr("Your data"), tr("Personal information and sharing")]
             case .support: [helpText("Contact support"), tr("Help by email")]
             case .account:
                 [tr("Household requests"), tr("Sign-in and account settings"),
                  tr("Account, sign in, invitations, delete account")]
-            case .child: [GuardianCopy.text("Child permissions"), tr("Household"), tr("Family and guardian controls")]
+            case .child:
+                [GuardianCopy.text("Child permissions"), tr("Household"), tr("Family and guardian controls"),
+                 tr("Parental controls and kids")]
             case .membership: [tr("Household membership"), tr("Subscription, billing, renew and restore purchases")]
             case .pantry: [householdPantryText("Household pantry")]
             case .recovery:
                 [recordsText("Export or recover records"), recordsText("Save a copy, restore a file or manage local data"),
-                 tr("Your data"), tr("Backup, restore, import and erase")]
-            case .corrections: [captureText("Spelling corrections"), tr("Your data")]
+                 tr("Your data"), tr("Backup, restore, import and erase"), tr("Local backups")]
+            case .corrections:
+                [captureText("Spelling corrections"), tr("Your data"), tr("Spelling memory, autocorrect, forget words")]
             case .feedback: [pTr("Offer optional feedback after a pickup"), tr("Feedback")]
             case .measurement: [pTr("Optional household measurement"), tr("Feedback")]
             }

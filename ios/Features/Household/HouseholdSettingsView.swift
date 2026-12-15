@@ -210,7 +210,7 @@ struct HouseholdSettingsView: View {
                 .onChange(of: model.notice) { _, notice in
                     guard showsAdultSignIn, notice != nil else { return }
                     reader.scrollTo("household.notice", anchor: model.codeSent ? .bottom : .center)
-                    if UIAccessibility.isVoiceOverRunning { signInNoticeFocused = true }
+                    signInNoticeFocused = true
                 }
         }
     }
@@ -870,7 +870,9 @@ struct PrivatePlanningAccountOptions: View {
                 .accessibilityIdentifier("household.privatePlanning")
         }
         Section {
-            Link(ht("Manage App Store subscriptions"), destination: URL(string: "https://apps.apple.com/account/subscriptions/")!)
+            Link(destination: URL(string: "https://apps.apple.com/account/subscriptions/")!) {
+                JournalActionLabel(ht("Manage App Store subscriptions"), systemImage: "arrow.up.forward.app")
+            }
             NavigationLink(ht("Account deletion")) {
                 ExistingAccountDeletionEntry()
             }.accessibilityIdentifier("household.accountDeletion")
