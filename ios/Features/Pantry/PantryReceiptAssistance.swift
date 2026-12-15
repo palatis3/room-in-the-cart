@@ -57,6 +57,7 @@ extension ReceiptImportDraft.Line {
     @EnvironmentObject private var household: HouseholdModel
     @Environment(\.scenePhase) private var scene
     @Environment(\.dismiss) private var dismiss
+    @FocusState private var editing: Bool
     @State private var selected = ""
     @State private var basis: CapturePrivateIdentity?
     @State private var checked = false
@@ -96,30 +97,37 @@ extension ReceiptImportDraft.Line {
     var body: some View {
         NavigationStack {
             WorkingForm {
-                if scene == .active, identity != nil { Section(isReceipt ? pantryText("Original receipt wording") : pantryText("Original source wording")) { Text(verbatim: original) } }
+                if scene == .active, identity != nil {
+                    VStack(alignment: .leading, spacing: 6) {
+                        JournalSourceLabel(kind: isReceipt ? .receipt : nil,
+                                           title: isReceipt ? pantryText("Original receipt wording") : pantryText("Original source wording"))
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
+                        ReceiptPerforation()
+                        Text(verbatim: original).font(.system(.body, design: .monospaced, weight: .medium))
+                    }.receiptSlip()
+                }
                 if !checked { ProgressView() }
                 else if !current {
                     Text(isReceipt ? pantryText("For optional online help, open an authorized adult account. You can keep editing the receipt here.") : pantryText("Online image reading requires an authorized adult account. Continue with the local source editor."))
+                        .fixedSize(horizontal: false, vertical: true)
                 } else if !available {
                     Text(isReceipt ? pantryText("Online receipt help is unavailable. You can keep editing the receipt on this iPhone.") : pantryText("Online image reading is unavailable. Continue with the local source editor."))
+                        .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Section(pantryText("Text to share with OpenAI")) {
-                        Text(pantryText("Edit or remove personal details. Your chosen text and its page and line numbers go to OpenAI through Room in the Cart."))
-                        TextField(isReceipt ? pantryText("Selected receipt wording") : pantryText("Optional text to share with this crop"), text: $selected, axis: .vertical)
-                            .disabled(sending).accessibilityIdentifier("receipt.assistance.text")
-                        Text(pantryFormat("Page %lld · line %lld", Int64(page), Int64(lineNumber)))
-                        if allowsCrop { cropControls }
-                        Button(crop == nil ? pantryText("Send this text for a suggestion") : pantryText("Send this crop and selected text to OpenAI")) { send() }
-                            .disabled(!ReceiptLineAssistanceRequest.accepts(selected, crop: crop) || (!isReceipt && crop == nil) || sending || preparingPhoto || result != nil || readLine != nil || attempts >= 2)
-                            .accessibilityIdentifier("receipt.assistance.send")
+                    if allowsCrop {
+                        Section { cropControls } header: {
+                            HistoryHeading(pantryText("Preview on this iPhone"), symbol: "iphone")
+                        }
                     }
+                    sharingSection
                     if sending { ProgressView(pantryText("Reading selected wording…")) }
                     if case let .receipt(apply) = destination, let result, let request {
-                        Section(pantryText("Review the suggestion")) {
+                        Section {
                             if let name = result.foodName { LabeledContent(pantryText("Suggested food"), value: name) }
                             if let quantity = result.quantity, let unit = result.unit.flatMap(UnitOfMeasure.init(rawValue:)) {
                                 LabeledContent(pantryText("Printed quantity"), value: pantryPrintedQuantity(quantity, unit: unit))
                                 Toggle(pantryText("I received this quantity and want to use it."), isOn: $received)
+                                    .toggleStyle(LabeledRowToggleStyle())
                             }
                             if result.foodName == nil && result.quantity == nil { Text(pantryText("No food or quantity could be identified.")) }
                             else {
@@ -129,26 +137,38 @@ extension ReceiptImportDraft.Line {
                                         try apply(result, request, received)
                                         dismiss()
                                     } catch { feedback = pantryText("The receipt changed. Reopen the line to review it again.") }
-                                }.disabled(result.foodName == nil && !received)
+                                }
+                                .buttonStyle(PrimaryAction(journal: true))
+                                .disabled(result.foodName == nil && !received)
                                 .accessibilityIdentifier("receipt.assistance.apply")
                             }
+                        } header: {
+                            HistoryHeading(pantryText("Review the suggestion"), symbol: "checklist")
                         }
                     }
                 }
                 if current, case let .image(_, apply) = destination, let readLine {
-                    Section(pantryText("Compare this reading with the image")) {
+                    Section {
                         if let wording = readLine.wording {
-                            Text(verbatim: wording)
+                            Text(verbatim: wording).font(.body.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                             Button(pantryText("Use this reviewed wording")) {
                                 do { guard current else { throw PantryReceiptError.stale }; try apply(reviewedWording(wording, method: .assistedImage)); dismiss() }
                                 catch { feedback = pantryText("The source changed. Open the line again.") }
-                            }.accessibilityIdentifier("assistance.useWording")
+                            }
+                            .buttonStyle(PrimaryAction(journal: true))
+                            .accessibilityIdentifier("assistance.useWording")
                         } else { Text(pantryText("This line could not be read. You can type the wording in the source editor.")) }
+                    } header: {
+                        HistoryHeading(pantryText("Compare this reading with the image"), symbol: "text.viewfinder")
                     }
                 }
-                if let feedback { Text(feedback).accessibilityIdentifier("receipt.assistance.status") }
+                if let feedback {
+                    Text(feedback).foregroundStyle(Theme.warning).accessibilityIdentifier("receipt.assistance.status")
+                }
             }
             .navigationTitle(pantryText("Help with this line"))
+            .navigationBarTitleDisplayMode(.inline)
+            .keyboardDoneAction(visible: editing, title: pantryText("Done")) { editing = false }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(pantryText("Close")) { cancel(); dismiss() } } }
             .privacySensitive()
         }
@@ -196,32 +216,77 @@ extension ReceiptImportDraft.Line {
         .onChange(of: scene) { _, phase in if phase == .background { cancel(); dismiss() } }
         .onDisappear { if cropSource == nil { cancel() } }
     }
+
+    private var sharingSection: some View {
+        Section {
+            let title = isReceipt ? pantryText("Selected receipt wording") : pantryText("Optional text to share with this crop")
+            WorkingField(title, onTitleTap: { editing = true }) {
+                workingTextField(title, text: $selected, axis: .vertical)
+                    .frame(minHeight: 44)
+                    .focused($editing)
+                    .disabled(sending)
+                    .accessibilityIdentifier("receipt.assistance.text")
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(pantryFormat("Page %lld · line %lld", Int64(page), Int64(lineNumber)))
+                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+                Text(pantryText("Edit or remove personal details. Your chosen text and its page and line numbers go to OpenAI through Room in the Cart."))
+                    .font(.callout).foregroundStyle(Theme.secondary)
+            }.fixedSize(horizontal: false, vertical: true)
+            if !selected.isEmpty && !ReceiptLineAssistanceRequest.accepts(selected, crop: crop) {
+                Text(pantryText("Use one short line of text. Remove line breaks and extra spaces."))
+                    .font(.footnote).foregroundStyle(Theme.warning)
+            }
+            Button { send() } label: {
+                JournalActionLabel(crop == nil ? pantryText("Send this text for a suggestion") : pantryText("Send this crop and selected text to OpenAI"),
+                                   systemImage: "paperplane")
+            }
+            .disabled(!ReceiptLineAssistanceRequest.accepts(selected, crop: crop) || (!isReceipt && crop == nil) || sending || preparingPhoto || result != nil || readLine != nil || attempts >= 2)
+            .accessibilityIdentifier("receipt.assistance.send")
+        } header: {
+            HistoryHeading(pantryText("Text to share with OpenAI"), symbol: "paperplane")
+        }
+    }
+
     @ViewBuilder private var cropControls: some View {
         if let crop, let preview = crop.previewImage {
-            Image(decorative: preview, scale: 1).resizable().scaledToFit().accessibilityLabel(pantryText("Exact image crop to share"))
-            Text(pantryText("This grayscale crop is the image OpenAI will receive. Check that it contains only the line you chose."))
+            VStack(alignment: .leading, spacing: 9) {
+                Image(preview, scale: 1, label: Text(pantryText("Exact image crop to share")))
+                    .resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: 240)
+                Text(pantryText("This grayscale crop is the image OpenAI will receive. Check that it contains only the line you chose."))
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+            }.padding(.vertical, 4)
             if let localWording, !localWording.isEmpty {
-                Text(verbatim: localWording)
-                Button(pantryText("Use this local text instead of sharing the crop")) {
+                Text(verbatim: localWording).font(.system(.body, design: .monospaced))
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
                     if case let .image(_, apply) = destination {
                         do { guard current else { throw PantryReceiptError.stale }; try apply(reviewedWording(localWording, method: .deviceOCR)); dismiss() }
                         catch { feedback = pantryText("The source changed. Open the line again.") }
                     } else { selected = localWording; self.crop = nil; cropDigest = nil; self.localWording = nil; resetReview() }
-                }.disabled(sending)
+                } label: {
+                    JournalActionLabel(pantryText("Use this local text instead of sharing the crop"), systemImage: "iphone")
+                }
+                .disabled(sending)
             }
-            Button(pantryText("Remove the crop")) { self.crop = nil; cropDigest = nil; localWording = nil; resetReview() }.disabled(sending)
+            Button(pantryText("Remove the crop")) { self.crop = nil; cropDigest = nil; localWording = nil; resetReview() }
+                .disabled(sending)
         } else {
             if let sourceImage {
-                Button(isReceipt ? pantryText("Crop the reviewed receipt photo") : pantryText("Crop the selected source image")) { openCrop(sourceImage) }.disabled(sending)
+                Button { openCrop(sourceImage) } label: {
+                    JournalActionLabel(isReceipt ? pantryText("Crop the reviewed receipt photo") : pantryText("Crop the selected source image"),
+                                       systemImage: "crop")
+                }.disabled(sending)
             }
             if isReceipt {
                 PhotosPicker(selection: $pickedPhoto, matching: .images, preferredItemEncoding: .current) {
-                    Text(pantryText("Choose a photo to crop on this iPhone"))
+                    JournalActionLabel(pantryText("Choose a photo to crop on this iPhone"), systemImage: "photo")
                 }.disabled(sending || preparingPhoto)
             }
             if preparingPhoto { ProgressView() }
         }
     }
+
     private func reviewedWording(_ text: String, method: ReviewedImageWording.Method) throws -> ReviewedImageWording {
         guard crop != nil, let cropDigest else { throw PantryReceiptError.stale }
         return try ReviewedImageWording(text: text, method: method, cropDigest: cropDigest)
