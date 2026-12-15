@@ -34,14 +34,15 @@ private struct SharedMealIdeaProposalContent: View {
     var body: some View {
         WorkingForm {
             if model.live, model.page != nil {
-                WorkingRecordHeading(idea.draft.title,
+                HistoryPanel(idea.draft.title,
                     detail: ht("Choose an optional night and review this proposal. Only the current shopper can apply shared packs."),
-                    systemImage: "calendar")
+                    pose: model.review == nil ? .date : .book)
                     .privacySensitive()
                 SharedMealIdeaPreviewView(idea: idea)
                 if let review = model.review {
                     SharedMealFacts(meal: review.request.meal)
                     Button(ht("Send reviewed proposal")) { Task { await model.sendReviewed() } }
+                        .buttonStyle(PrimaryAction(journal: true))
                         .accessibilityIdentifier("household-idea-send-proposal." + review.request.accessibilityReference)
                     Button(ht("Cancel proposal review")) { model.cancelReview() }
                 } else if let pending = model.pending {
@@ -55,6 +56,7 @@ private struct SharedMealIdeaProposalContent: View {
                             .environment(\.timeZone, TimeZone(secondsFromGMT: 0)!)
                     } else { Text(ht("Unscheduled")) }
                     Button(ht("Review new household meal proposal")) { Task { await model.prepareNew(idea: idea, day: assignNight ? sharedMealDay(day) : nil) } }
+                        .buttonStyle(PrimaryAction(journal: true))
                         .accessibilityIdentifier("household-idea-prepare-proposal")
                 }
                 if household.projection?.role == "shopper", model.page?.shopper == true {

@@ -33,7 +33,8 @@ struct HouseholdTonightLink: View {
             NavigationLink {
                 HouseholdTonightView(household: household, scope: scope)
             } label: {
-                WorkingRouteLabel(tonightText("Household Tonight"), detail: cookingText("See what you can cook from the shared pantry."), systemImage: "fork.knife")
+                HistoryRouteLabel(tonightText("Household Tonight"), detail: cookingText("See what you can cook from the shared pantry."),
+                                  symbol: "fork.knife", tint: DinnerTint.honey)
             }.accessibilityIdentifier("household.tonight")
         }
     }
@@ -100,9 +101,10 @@ private struct HouseholdTonightView: View {
             if live {
                 JournalList {
                     Section {
-                        WorkingRecordHeading(household.projection?.household.label ?? "",
+                        HistoryPanel(household.projection?.household.label ?? "",
                             detail: tonightText("Only recipes reviewed for this household and food available after reservations are shown here."),
-                            systemImage: "cabinet")
+                            pose: preview != nil ? .book : selection != nil ? .date : .cook,
+                            tint: DinnerTint.sage, acknowledgement: Int(day.timeIntervalSinceReferenceDate))
                     }
                     if let notice { Text(notice).accessibilityIdentifier("householdTonight.notice") }
                     if busy { ProgressView() }
@@ -148,7 +150,7 @@ private struct HouseholdTonightView: View {
         Section {
             if let date = serviceDate(page.asOf) { LabeledContent(ht("Previously confirmed"), value: date.formatted()) }
             if page.recipes.isEmpty {
-                Text(tonightText("No household recipes are available for tonight."))
+                Text(tonightText("No household recipes are available for tonight.")).font(.headline)
                 if !page.canReviewRecipes { Text(tonightText("Ask a household organizer to review a recipe or update its ingredient details.")) }
             }
             if page.excludedCount > 0 { LabeledContent(tonightText("Recipes excluded by household restrictions"), value: page.excludedCount.formatted()) }
@@ -156,10 +158,10 @@ private struct HouseholdTonightView: View {
                 Button(tonightText("Review a household recipe")) { Task { await openRecipe(page) } }.disabled(busy)
                     .accessibilityIdentifier("householdTonight.recipe.new")
             }
-            Button(tonightText("Refresh recipes and pantry")) { Task { await load() } }.disabled(busy)
+            Button(tonightText("Refresh recipes and pantry"), systemImage: "arrow.clockwise") { Task { await load() } }.disabled(busy)
         }
         if paid {
-            Section(cookingText("Use soon across two dinners")) {
+            Section {
                 if let twoNights {
                     if !twoNights.lots.isEmpty {
                         Text(cookingText("Choose up to 12 foods to use first. Leave all unchecked to consider any of them."))
@@ -202,16 +204,19 @@ private struct HouseholdTonightView: View {
                                 secondDay = Calendar(identifier: .gregorian).date(byAdding: .day, value: 1, to: day) ?? day
                                 selection = first; secondSelection = second; notice = nil
                             }
+                            .buttonStyle(PrimaryAction(journal: true))
                             .accessibilityIdentifier("householdTonight.reviewPair")
                         }
                     }
                 } else {
                     Button { Task { await loadTwoNights(page) } } label: {
-                        WorkingRouteLabel(cookingText("Find two dinners using available food"),
+                        HistoryRouteLabel(cookingText("Find two dinners using available food"),
                             detail: cookingText("Preview two recipes and what would be left. Nothing is reserved."),
-                            systemImage: "calendar")
+                            symbol: "calendar")
                     }.disabled(busy).accessibilityIdentifier("householdTonight.findPair")
                 }
+            } header: {
+                HistoryHeading(cookingText("Use soon across two dinners"), symbol: "calendar.badge.clock")
             }
         }
         if !paid, page.recipes.contains(where: { $0.status == .eligible }), notice == nil {
@@ -244,17 +249,26 @@ private struct HouseholdTonightView: View {
                 else { Text(dinnerText("Total elapsed preparation time is unknown.")) }
                 ForEach(recipe.ingredients) { ingredient in
                     VStack(alignment: .leading) {
-                        Text(verbatim: ingredient.name)
-                        if let missing = ingredient.missing { LabeledContent(tonightText("Still needed"), value: deliveryQuantityText(missing)) }
-                        else { Text(tonightText(ingredient.status == .covered ? "Covered by available household food" : "Available quantity needs review")) }
+                        Text(verbatim: ingredient.name).font(.headline)
+                        if let missing = ingredient.missing {
+                            LabeledContent(tonightText("Still needed"), value: deliveryQuantityText(missing))
+                                .fontWeight(.semibold).monospacedDigit().foregroundStyle(Theme.warning)
+                        } else {
+                            Text(tonightText(ingredient.status == .covered ? "Covered by available household food" : "Available quantity needs review"))
+                                .font(.subheadline).foregroundStyle(ingredient.status == .covered ? Theme.secondary : Theme.warning)
+                        }
                         if let time = ingredient.evidenceAt.flatMap(serviceDate) { Text(time.formatted(date: .abbreviated, time: .shortened)).font(.caption) }
-                        if ingredient.useSoon { Text(pantryText("Use soon")).font(.caption) }
+                        if ingredient.useSoon {
+                            Label(pantryText("Use soon"), systemImage: "calendar.badge.clock")
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                        }
                     }
                 }
                 Text(tonightText(recipe.checkoutEstimate == .noPurchaseNeeded ?
                     "Confirmed pantry food covers these recipe amounts." : "Some amounts or package prices still need review."))
                 if recipe.status == .eligible {
                     Button(tonightText("Choose a shared dinner destination")) { selection = recipe; secondSelection = nil; notice = nil }
+                        .buttonStyle(PrimaryAction(journal: true))
                         .accessibilityIdentifier("householdTonight.choose." + recipe.id.uuidString)
                 } else { Text(tonightText("Review household restrictions and recipe details before choosing this meal.")) }
             }
@@ -262,7 +276,7 @@ private struct HouseholdTonightView: View {
     }
 
     @ViewBuilder private func destination(_ recipe: HouseholdTonightPage.Recipe, page: HouseholdTonightPage) -> some View {
-        Section(tonightText("Choose a shared dinner destination")) {
+        Section {
             Text(verbatim: recipe.title).font(.headline)
             DatePicker(ht("Meal day"), selection: $day, displayedComponents: .date)
                 .environment(\.timeZone, TimeZone(secondsFromGMT: 0)!)
@@ -299,11 +313,13 @@ private struct HouseholdTonightView: View {
                 Text(tonightText("You can browse the shared recipes and available food. Ask the assigned shopper to plan this dinner, or choose a draft shop assigned to you."))
             } else { Text(tonightText("Only the assigned shopper can add a dinner to a draft shared shop.")) }
             Button(ht("Cancel")) { household.tonightDestinationReturn = nil; selection = nil; secondSelection = nil; notice = nil }.accessibilityIdentifier("householdTonight.cancel")
+        } header: {
+            HistoryHeading(tonightText("Choose a shared dinner destination"), symbol: "calendar")
         }.disabled(busy)
     }
 
     @ViewBuilder private func confirmation(_ value: Preview) -> some View {
-        Section(tonightText("Review dinner choice")) {
+        Section {
             Text(verbatim: value.recipe.title).font(.headline)
             LabeledContent(ht("Shared household shop"), value: String(value.shop.shopId.suffix(8)))
             Text(verbatim: sharedMealScheduleText(value.day))
@@ -314,10 +330,13 @@ private struct HouseholdTonightView: View {
                 Text(tonightText("Confirm to add one dinner to this shared shop. Pantry quantities and shopping items stay as reviewed."))
             }
             Button(value.second == nil ? tonightText("Confirm shared dinner") : cookingText("Confirm both dinners")) { Task { await apply(value) } }
+                .buttonStyle(PrimaryAction(journal: true))
                 .accessibilityIdentifier("householdTonight.confirm").disabled(value.second != nil && !paid)
             Button(cookingText("Change dates or shop")) { preview = nil }
                 .accessibilityIdentifier("householdTonight.editDestination")
             Button(ht("Cancel")) { preview = nil; selection = nil; secondSelection = nil }.accessibilityIdentifier("householdTonight.cancel")
+        } header: {
+            HistoryHeading(tonightText("Review dinner choice"), symbol: "checklist")
         }.disabled(busy)
     }
 

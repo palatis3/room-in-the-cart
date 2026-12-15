@@ -27,26 +27,37 @@ import SwiftUI
 
     var body: some View {
         WorkingForm {
+            if authorize() {
+                HistoryPanel(initialLabel, detail: captureText("References are private source evidence. They do not change quantities, prices, payments or arrivals."),
+                    pose: entries.isEmpty ? .search : .book, tint: DinnerTint.lavender)
+            }
             Section {
-                Text(captureText("References are private source evidence. They do not change quantities, prices, payments or arrivals."))
                 Text(captureText("Saved references stay on this device until removed or their saved pickup or grocery workspace is deleted. You can choose references separately for an encrypted recovery file in History."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 if target.kind == .receiptEvidence {
                     ReceiptPhotoShortcuts(target: target, authorize: { authorize() && !saving && pending == nil }, reviewsPrivateReceipt: true, reviewed: save)
                 }
-                Button(captureText("Add a source photo or typed reference")) {
+                Button {
                     mode = Mode(kind: target.kind == .receiptEvidence ? .receipt : .packageReference)
+                } label: {
+                    HistoryRouteLabel(captureText("Add a source photo or typed reference"), symbol: "photo.badge.plus", tint: DinnerTint.sage)
                 }.disabled(!authorize() || saving || pending != nil)
                 if target.kind == .packageReference {
-                    Button(captureText("Scan a code and match it manually")) { mode = Mode(kind: .barcode) }
-                        .disabled(!authorize() || saving || pending != nil)
+                    Button { mode = Mode(kind: .barcode) } label: {
+                        HistoryRouteLabel(captureText("Scan a code and match it manually"), symbol: "barcode.viewfinder", tint: DinnerTint.honey)
+                    }.disabled(!authorize() || saving || pending != nil)
                 }
             }
             if target.kind == .packageReference, let photoOwner, let packageLedger, authorize() {
-                NavigationLink(packagePhotoText("Use a package cue from another trip")) {
+                NavigationLink {
                     EarlierPackageCueView(ledger: packageLedger, target: target, owner: photoOwner, authorize: authorize)
+                } label: {
+                    WorkingRouteLabel(packagePhotoText("Use a package cue from another trip"), systemImage: "clock.arrow.circlepath")
                 }.accessibilityIdentifier("privatePackagePhoto.previous")
             }
-            if let pending {
+            if saving {
+                ProgressView(captureText("Saving reference…"))
+            } else if let pending {
                 Section {
                     Text(captureText("This reference still needs a save check. Retry, or remove this draft and any saved copy."))
                         .foregroundStyle(Theme.warning)
@@ -61,9 +72,11 @@ import SwiftUI
             }
             ForEach(entries) { entry in
                 Section {
-                    Text(entry.reviewedLabel).font(.headline)
-                    Text(entry.capturedAt, style: .date)
-                    Text(captureText("Source revision") + ": " + String(entry.target.revision)).font(.footnote).foregroundStyle(Theme.secondary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(entry.reviewedLabel).marketJournalTitle(.title2)
+                        Text(entry.capturedAt, style: .date).font(.subheadline)
+                        Text(captureText("Source revision") + ": " + String(entry.target.revision)).font(.footnote).foregroundStyle(Theme.secondary)
+                    }
                     if let data = entry.imageJPEG, let image = UIImage(data: data) {
                         Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 260)
                             .accessibilityLabel(captureText("Saved reduced-size source reference"))
@@ -73,9 +86,11 @@ import SwiftUI
                     }
                     SourceReferenceWording(source: entry)
                     if target.kind == .receiptEvidence, !entry.receiptLines.isEmpty, let makePantry {
-                        Button(pantryText("Review received food in My Pantry")) {
+                        Button {
                             guard authorize(), let pantry = makePantry() else { failed = true; return }
                             receiptReview = ReceiptReview(source: entry, pantry: pantry)
+                        } label: {
+                            WorkingRouteLabel(pantryText("Review received food in My Pantry"), systemImage: "basket")
                         }.disabled(!authorize() || saving)
                     }
                     if let barcode = entry.barcode {
@@ -101,6 +116,7 @@ import SwiftUI
             }
         }
         .navigationTitle(captureText("Source references"))
+        .privacySensitive()
         .keyboardDoneAction(visible: focusedPackageCue != nil, title: ledgerText("Done"),
                             identifier: "privatePackagePhoto.keyboardDone") { focusedPackageCue = nil }
         .sheet(item: $receiptReview) { review in

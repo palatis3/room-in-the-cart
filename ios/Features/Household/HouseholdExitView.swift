@@ -15,29 +15,34 @@ struct HouseholdExitView: View {
         WorkingForm {
             Section {
                 Text(ht("Leaving ends your access to one household and its shared views. You keep your account, other memberships and private records. Your App Store subscription is managed separately."))
+                    .listRowBackground(DinnerTint.honey)
             }
             if let subject {
                 if let pending = exit.pending {
-                    Section(ht("Saved exit request")) {
-                        Text(pending.householdLabel)
+                    HouseholdSettingsSection(ht("Saved exit request"), symbol: "clock") {
+                        Text(verbatim: pending.householdLabel).marketJournalTitle(.title3).privacySensitive()
                         Button(ht("Retry the saved exit request")) { Task { await finish(await exit.send(subject: subject)) } }
                     }
                 } else {
-                    Section(ht("Your households")) {
-                        Button(ht("Review current memberships")) { Task { await exit.review(subject: subject) } }
+                    HouseholdSettingsSection(ht("Your households"), symbol: "person.2") {
+                        Button { Task { await exit.review(subject: subject) } } label: {
+                            JournalActionLabel(ht("Review current memberships"), systemImage: "arrow.clockwise")
+                        }.buttonStyle(.plain)
                         if let preview = exit.preview {
                             if !preview.adult { Text(ht("Only an adult account can leave a household here.")) }
                             else {
                                 let active = preview.households.filter { $0.state == "active" }
                                 if active.isEmpty { Text(ht("This account has no active household memberships.")) }
                                 ForEach(active, id: \.householdId) { household in
-                                    Button(household.label) { exit.select(household) }.disabled(preview.reauthenticationRequired)
+                                    Button { exit.select(household) } label: {
+                                        HouseholdSelectionLabel(title: household.label, isSelected: exit.selected?.householdId == household.householdId)
+                                    }.disabled(preview.reauthenticationRequired)
                                 }
                             }
                         }
                     }
                     if let selected = exit.selected {
-                        Section(ht("Review household exit")) {
+                        HouseholdSettingsSection(ht("Review household exit"), symbol: "rectangle.portrait.and.arrow.right") {
                             HouseholdResponsibilities(household: selected, choices: $exit.choices, eraseChildren: false)
                             if !selected.soleGuardianChildren.isEmpty {
                                 Text(ht("Resolve sole guardianship before leaving. Leaving a household cannot erase a child profile."))
@@ -56,7 +61,7 @@ struct HouseholdExitView: View {
                     } else { Text(ht("You need a new email code to leave this household. Email verification is unavailable.")) }
                 }
             } else { Text(ht("Sign in to your adult account to review household memberships.")) }
-            if let notice = exit.notice { Section { Text(notice) } }
+            if let notice = exit.notice { Section { Text(notice).listRowBackground(DinnerTint.lavender) } }
             if exit.busy { ProgressView(ht("Checking service…")) }
         }
         .disabled(exit.busy || account.busy)

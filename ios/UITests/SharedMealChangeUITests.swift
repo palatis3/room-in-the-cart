@@ -474,20 +474,21 @@ import XCTest
         review.tap()
     }
     private func reveal(_ target: XCUIElement, fullyVisible: Bool = false, searchTowardEndFirst: Bool = true) {
-        for attempt in 0..<24 {
-            let exists = target.exists
-            let hittable = exists && target.isHittable
-            if hittable && !fullyVisible { return }
+        for attempt in 0...24 {
             let (bounds, area) = scrollGeometry()
-            let frame = exists ? target.frame : .zero
-            if hittable && frame.minY >= area.minY && frame.maxY <= area.maxY { return }
+            // Removing an ingredient can recycle the reason field between
+            // exists and a live frame read. Reacquire it on the next scroll.
+            let frame = target.exists ? ((try? target.snapshot().frame) ?? .zero) : .zero
+            let visible = !frame.isEmpty && (!fullyVisible || (frame.minY >= area.minY && frame.maxY <= area.maxY))
+            if visible && target.isHittable { return }
+            if attempt == 24 { break }
             let upward: Bool
             if !frame.isEmpty {
                 upward = frame.midY > area.midY
             } else { upward = attempt < 16 ? searchTowardEndFirst : !searchTowardEndFirst }
             scrollContent(upward: upward, area: area, bounds: bounds)
         }
-        XCTAssertTrue(target.exists && target.isHittable, "Missing actionable UI element: \(target.debugDescription)")
+        XCTFail("Missing actionable UI element: \(target.debugDescription)")
     }
     private func scrollGeometry(screen: (any XCUIElementSnapshot)? = nil) -> (bounds: CGRect, area: CGRect) {
         // Opening a review can dismiss the keyboard between live XCUI queries.

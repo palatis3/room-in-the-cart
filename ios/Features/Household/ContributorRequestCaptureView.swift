@@ -22,16 +22,22 @@ import SwiftUI
                 WorkingForm {
                     Section {
                         if let scope = household.projection {
-                            Text(verbatim: scope.household.label).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                            Text(verbatim: scope.household.label).marketJournalTitle(.title2).accessibilityAddTraits(.isHeader)
                         }
                         LabeledContent(GuardianCopy.text("Pickup for this request"), value: pickupLabel ?? String(scope.targetShopID.prefix(8)))
                             .accessibilityIdentifier("guardian.childReviewedPickup")
                     }
                     if review.structured || review.originalText != review.item {
-                        Section(ht("Original wording")) { Text(verbatim: review.originalText).textSelection(.enabled) }
+                        Section {
+                            Text(verbatim: review.originalText).textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading).shopPaper()
+                        } header: {
+                            HistoryHeading(ht("Original wording"), symbol: "text.quote")
+                        }
                     }
-                    Section(ht("Request the household will receive")) {
-                        LabeledContent(ht("Item")) { Text(verbatim: review.item).textSelection(.enabled) }
+                    Section(header: HistoryHeading(ht("Request the household will receive"), symbol: "paperplane")) {
+                        LabeledContent(ht("Item")) { Text(verbatim: review.item).font(.headline).textSelection(.enabled) }
                         LabeledContent(ht("Quantity"), value: review.quantity.isEmpty ? ht("Unknown amount") : review.quantity)
                         LabeledContent(ht("Destination"), value: scope.destination)
                             .accessibilityIdentifier("household.request.reviewDestination")
@@ -60,9 +66,10 @@ import SwiftUI
                                 failure = household.notice
                             }
                         } }.buttonStyle(PrimaryAction()).disabled(!authorized || !approved).accessibilityIdentifier("household.request.sendReviewed")
-                        if let failure { Text(failure).accessibilityIdentifier("household.request.reviewError") }
+                        if let failure { Text(failure).foregroundStyle(Theme.warning).accessibilityIdentifier("household.request.reviewError") }
                         Text(sending ? ht("Waiting for the household to confirm receipt")
                                      : ht("Cancelling leaves your request unsent. No captured photo or audio is sent with this request."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
                     }
                 }.navigationTitle(ht("Review your request"))
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ht("Cancel")) { dismiss() }.disabled(sending) } }

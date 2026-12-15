@@ -36,6 +36,7 @@ func mealExplanationText(_ key: String) -> String {
     var body: some View {
         Section(mealExplanationText("Optional meal explanations")) {
             Text(mealExplanationText("Tonight’s matches work on this device. Online help can propose among meals you have already reviewed; it cannot change stock, prices or preferences."))
+                .font(.subheadline)
             if let identity, let scope, let service = household.service {
                 Button(mealExplanationText("Review meals to share")) {
                     Task { @MainActor in
@@ -59,6 +60,7 @@ func mealExplanationText(_ key: String) -> String {
                 }
             } else {
                 Text(mealExplanationText("Online help requires an authorized adult account. Keep reviewing local matches without signing in."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
             }
         }
         .onChange(of: identity) { _, _ in session = nil }
@@ -92,13 +94,17 @@ func mealExplanationText(_ key: String) -> String {
                     if reply.suggestions.isEmpty { Text(mealExplanationText("No meal was proposed. Continue with your local matches.")) }
                     ForEach(reply.suggestions, id: \.sourceLineID) { suggestion in
                         if let candidate = snapshot.candidates.first(where: { $0.id == suggestion.sourceLineID }) {
-                            Text(candidate.review.recipe.title).font(.headline)
-                            ForEach(suggestion.reasons, id: \.self) { Text(reasonText($0)) }
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(verbatim: candidate.review.recipe.title).marketJournalTitle(.title2)
+                                ForEach(suggestion.reasons, id: \.self) { Text(reasonText($0)).font(.subheadline) }
+                            }
+                            .dinnerPaper().listRowInsets(EdgeInsets())
                             // Quantities, dates and prices never come from generated text.
                             ForEach(candidate.review.numericIngredients) { row in
                                 LabeledContent(row.ingredient.name, value: ledgerQuantity(TonightMealModel.missingQuantity(row)))
                             }
                             Text(mealExplanationText("Amounts above still need to be obtained; zero means covered. All figures come from the current local review."))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
                             TonightPricesView(estimate: try? TonightPurchaseEstimate.estimate(candidate.review,
                                 workspace: snapshot.input.workspace, workspaceID: snapshot.ledgerID,
                                 shopID: snapshot.input.workspace.selectedShopID, at: Date()), hasHandCheckedIngredients: candidate.review.hasHandCheckedIngredients)
@@ -107,7 +113,7 @@ func mealExplanationText(_ key: String) -> String {
                                     guard isCurrent(), await refresh(), !Task.isCancelled, isCurrent() else { model.clear(); return }
                                     choose(candidate.review.recipe)
                                 }
-                            }.accessibilityIdentifier("tonight.explanations.choose.\(candidate.id)")
+                            }.buttonStyle(PrimaryAction()).accessibilityIdentifier("tonight.explanations.choose.\(candidate.id)")
                         }
                     }
                     Text(mealExplanationText("This proposal has not saved a dinner or changed any food. Review the destination and confirm in Tonight."))
@@ -116,10 +122,17 @@ func mealExplanationText(_ key: String) -> String {
                 Section(mealExplanationText("Choose what to share with OpenAI")) {
                     Text(mealExplanationText("Select up to eight reviewed meals. Sending shares only their displayed titles, reference IDs, language and the explanation labels below. Ingredient names, quantities, prices and your preference profile stay on this device. Do not select a title containing details you do not want to share."))
                     ForEach(snapshot.candidates) { candidate in
-                        Toggle(candidate.review.recipe.title, isOn: Binding(get: { selected.contains(candidate.id) }, set: { value in
-                            if value { selected.insert(candidate.id) } else { selected.remove(candidate.id) }
-                        })).disabled(model.busy || (!selected.contains(candidate.id) && selected.count >= 8))
-                        ForEach(candidate.reasons, id: \.self) { Text(reasonText($0)).font(.caption) }
+                        VStack(alignment: .leading, spacing: 6) {
+                            Toggle(candidate.review.recipe.title, isOn: Binding(get: { selected.contains(candidate.id) }, set: { value in
+                                if value { selected.insert(candidate.id) } else { selected.remove(candidate.id) }
+                            }))
+                            .font(.headline)
+                            .disabled(model.busy || (!selected.contains(candidate.id) && selected.count >= 8))
+                            ForEach(candidate.reasons, id: \.self) { reason in
+                                Text(reasonText(reason)).font(.subheadline).foregroundStyle(Theme.secondary)
+                            }
+                        }
+                        .padding(.vertical, 4)
                     }
                     Button(mealExplanationText("Send selected meals for a proposal")) {
                         task = Task { @MainActor in
@@ -127,14 +140,19 @@ func mealExplanationText(_ key: String) -> String {
                                 isCurrent: { scene == .active && isCurrent() }, refresh: refresh,
                                 transport: { try await service.mealExplanations($0, scope: scope) })
                         }
-                    }.disabled(model.busy || (try? snapshot.request(selected: selected, locale: language)) == nil)
+                    }.buttonStyle(PrimaryAction(journal: true))
+                        .disabled(model.busy || (try? snapshot.request(selected: selected, locale: language)) == nil)
                         .accessibilityIdentifier("tonight.explanations.send")
                     if model.busy { ProgressView() }
-                    if model.failed { Text(mealExplanationText("The proposal could not be verified. Local matches are unchanged. You may retry or close this review.")) }
+                    if model.failed {
+                        Text(mealExplanationText("The proposal could not be verified. Local matches are unchanged. You may retry or close this review."))
+                            .foregroundStyle(Theme.warning)
+                    }
                 }
             }
         }
         .navigationTitle(mealExplanationText("Meal explanations"))
+        .navigationBarTitleDisplayMode(.inline)
         .privacySensitive()
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(mealExplanationText("Close")) { cancel(); dismiss() } } }
         .task {

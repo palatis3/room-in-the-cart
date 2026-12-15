@@ -122,7 +122,7 @@ struct PrivatePackagePhotoLink: View {
 
     var body: some View {
         if let workspaceID = model.sourceWorkspaceID, !line.isTrashed {
-            NavigationLink(packagePhotoText("Package photos and barcode references")) {
+            NavigationLink {
                 PrivateSourceReferenceEntry(target: CaptureTarget(workspaceID: workspaceID, containerID: shop.id,
                     objectID: line.id, revision: Int64(shop.revision), kind: .packageReference), initialLabel: line.name,
                     sourceCurrent: {
@@ -131,6 +131,8 @@ struct PrivatePackagePhotoLink: View {
                         model.shop?.revision == shop.revision &&
                         model.shop?.lines.contains(where: { $0.id == line.id && !$0.isTrashed }) == true
                     }, packageLedger: model)
+            } label: {
+                WorkingRouteLabel(packagePhotoText("Package photos and barcode references"), systemImage: "barcode.viewfinder")
             }.accessibilityIdentifier("ledger.scanReferences")
         }
     }
@@ -152,17 +154,25 @@ struct PackagePhotoChoice: View {
         if authorize() {
             VStack(alignment: .leading, spacing: 8) {
                 if let saved {
-                    Label(packagePhotoText("Shown on my in-store list"), systemImage: "checkmark")
-                    Text(verbatim: saved.cue)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Label(packagePhotoText("Shown on my in-store list"), systemImage: "checkmark.circle")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                        Text(verbatim: saved.cue).font(.headline)
+                    }
+                    .dinnerPaper(DinnerTint.sage)
                 }
                 if editor {
-                    Text(packagePhotoText("Distinguishing detail")).font(.subheadline)
-                    TextField(packagePhotoText("Distinguishing detail"), text: $wording)
-                        .focused(focus, equals: entry.id).submitLabel(.done)
-                        .onSubmit { focus.wrappedValue = nil }
-                        .accessibilityIdentifier("privatePackagePhoto.cue")
-                    Text(packagePhotoText("Use a short detail, such as blue cap or unsweetened.")).font(.footnote)
-                    Button { update(show: true) } label: { actionLabel(packagePhotoText("Save photo and cue")) }
+                    let title = packagePhotoText("Distinguishing detail")
+                    WorkingField(title) {
+                        TextField(title, text: $wording, prompt: Text(""))
+                            .textFieldStyle(WorkingInputStyle())
+                            .focused(focus, equals: entry.id).submitLabel(.done)
+                            .onSubmit { focus.wrappedValue = nil }
+                            .accessibilityIdentifier("privatePackagePhoto.cue")
+                    }
+                    Text(packagePhotoText("Use a short detail, such as blue cap or unsweetened.")).font(.footnote).foregroundStyle(Theme.secondary)
+                    Button(packagePhotoText("Save photo and cue")) { update(show: true) }
+                        .buttonStyle(PrimaryAction(journal: true))
                         .accessibilityIdentifier("privatePackagePhoto.save")
                         .disabled((try? PackageRowPhoto.normalizedCue(wording)) == nil)
                     Button { focus.wrappedValue = nil; editor = false } label: { actionLabel(ledgerText("Cancel")) }
@@ -175,7 +185,7 @@ struct PackagePhotoChoice: View {
                         Button { update(show: false) } label: { actionLabel(packagePhotoText("Hide photo from my in-store list")) }
                     }
                 }
-                if failed { Text(packagePhotoText("Could not update this photo. Reopen the reference and try again.")) }
+                if failed { Text(packagePhotoText("Could not update this photo. Reopen the reference and try again.")).foregroundStyle(Theme.error) }
             }.buttonStyle(.borderless).disabled(busy)
              .task(id: refresh) {
                  do {
@@ -224,7 +234,7 @@ struct EarlierPackageCueView: View {
     var body: some View {
         WorkingForm {
             if authorize(), let destination = grocery(target) {
-                Section(packagePhotoText("This grocery")) { Text(verbatim: destination.name) }
+                HistoryPanel(destination.name, detail: packagePhotoText("This grocery"), pose: selected == nil ? .search : .basket)
                 if !loaded && !failed { ProgressView() }
                 else if let existing {
                     if existing.association != nil {
@@ -235,17 +245,20 @@ struct EarlierPackageCueView: View {
                         Text(packagePhotoText("This grocery already has its own photo. Hide it in source references to use another cue."))
                     }
                 } else if let selected, let selectedMatch {
-                    Section(packagePhotoText("Previous package")) {
+                    Section {
                         sourceLabel(selected)
                         Button(packagePhotoText("Same product and pack · Use this cue")) { confirm(selected, match: selectedMatch) }
+                            .buttonStyle(PrimaryAction(journal: true))
                             .accessibilityIdentifier("privatePackagePhoto.confirmReuse")
                         Button(ledgerText("Cancel")) { clearSelection() }
+                    } header: {
+                        HistoryHeading(packagePhotoText("Previous package"), symbol: "shippingbox")
                     }
                 } else if loaded {
                     let choices = earlier.filter { grocery($0.target) != nil }
                     if choices.isEmpty { Text(packagePhotoText("No earlier trips have a saved package cue.")) }
                     else {
-                        Section(packagePhotoText("Choose the exact previous package")) {
+                        Section {
                             ForEach(choices, id: \.revision) { photo in
                                 Button {
                                     guard let original = PackageRowPhoto.productSignature(photo.target, in: ledger.workspace),
@@ -254,6 +267,8 @@ struct EarlierPackageCueView: View {
                                     selectedMatch = .init(id: UUID(), target: target, originalProduct: original, destinationProduct: destination)
                                 } label: { sourceLabel(photo) }
                             }
+                        } header: {
+                            HistoryHeading(packagePhotoText("Choose the exact previous package"), symbol: "shippingbox")
                         }
                     }
                 }

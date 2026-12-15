@@ -31,10 +31,10 @@ struct DinnerSharedPlanningEntry: View {
         JournalList {
             if let scope = household.sharedMealChangeScope, let projection = household.projection {
                 Section {
-                    WorkingRecordHeading(projection.household.label, detail: projection.role == "shopper"
+                    HistoryPanel(projection.household.label, detail: projection.role == "shopper"
                         ? ht("You’re the assigned shopper. You decide which grocery changes to approve.")
                         : ht("With a planning seat, you can suggest changes. The shopper reviews them before changing the list."),
-                        systemImage: "person.2")
+                        pose: projection.role == "shopper" ? .basket : .book)
                         .privacySensitive()
                         .accessibilityIdentifier("dinner.sharedRole")
                 }
@@ -42,8 +42,8 @@ struct DinnerSharedPlanningEntry: View {
                     NavigationLink {
                         SharedMealIdeasView(household: household)
                     } label: {
-                        WorkingRouteLabel(ht("Shared meal ideas"),
-                            detail: ht("Draft a dinner and check ingredients before proposing it."), systemImage: "lightbulb")
+                        HistoryRouteLabel(ht("Shared meal ideas"),
+                            detail: ht("Draft a dinner and check ingredients before proposing it."), symbol: "lightbulb", tint: DinnerTint.honey)
                             .accessibilityLabel(ht("Shared meal ideas"))
                             .accessibilityHint(ht("Draft a dinner and check ingredients before proposing it."))
                     }
@@ -55,7 +55,7 @@ struct DinnerSharedPlanningEntry: View {
                           detail: projection.role == "shopper" ? ht("Review suggestions before updating the shop.")
                             : ht("Suggest a change or check the shopper’s decision."), symbol: "person.2")
                 } header: {
-                    Text(ht("Plan together")).marketJournalTitle(.title2).textCase(nil)
+                    HistoryHeading(ht("Plan together"), symbol: "person.2")
                 }
             } else {
                 Text(ht("Refresh the household and check meal planning access."))
@@ -112,7 +112,8 @@ struct DinnerSharedPlanningEntry: View {
             returnTarget = destination
             presentation = Presentation(destination: destination, scope: scope)
         } label: {
-            WorkingRouteLabel(title, detail: detail, systemImage: symbol)
+            HistoryRouteLabel(title, detail: detail, symbol: symbol,
+                              tint: destination == .dates ? DinnerTint.lavender : DinnerTint.sage)
                 .accessibilityLabel(title).accessibilityHint(detail)
         }
         .accessibilityFocused($focused, equals: destination)
@@ -152,7 +153,7 @@ private struct SharedWeekDeliveryLink: View {
                     SharedDeliveryView(model: model, household: household, shopID: shopID)
                 }
             } label: {
-                WorkingRouteLabel(ht("What came home"), systemImage: "bag")
+                HistoryRouteLabel(ht("What came home"), symbol: "bag", tint: DinnerTint.sage)
             }
             .disabled(model.busy)
             .accessibilityIdentifier("week.sharedDelivery")
@@ -277,19 +278,21 @@ private struct DinnerSharedProposalContent: View {
     var body: some View {
         Group {
             if canReview, !meals.isEmpty {
-                Section(ht("Shared meal proposal")) {
+                Section {
                     Text(ht("Review one dinner before sharing. Nothing is sent when you open it. Your prices and stock stay private."))
                         .fixedSize(horizontal: false, vertical: true)
                     ForEach(meals) { meal in
                         Button { openReview(meal.id) } label: {
-                            WorkingRouteLabel(meal.title,
+                            HistoryRouteLabel(meal.title,
                                 detail: meal.scheduledDay.map { DinnerWeekDate.label($0, locale: locale) } ?? dinnerText("Unscheduled"),
-                                systemImage: "person.2")
+                                symbol: "person.2")
                         }
                         .accessibilityIdentifier("dinner.shareProposal.\(meal.id)")
                         .accessibilityFocused($focusedMeal, equals: meal.id)
                     }
                     if let failure { Text(failure).foregroundStyle(Theme.error) }
+                } header: {
+                    HistoryHeading(ht("Shared meal proposal"), symbol: "paperplane")
                 }
             }
         }

@@ -16,8 +16,11 @@ struct HouseholdMealPreferencesLink: View {
     var source: FamilyDecisionRecord? = nil
     var body: some View {
         if let scope = household.mealPreferenceScope, let service = household.service {
-            NavigationLink(dinnerText(source == nil ? "Household meal preferences" : "Review a household preference from this note")) {
+            NavigationLink {
                 HouseholdMealPreferencesView(household: household, scope: scope, service: service, source: source, sourceAccess: household.decisionAccess)
+            } label: {
+                HistoryRouteLabel(dinnerText(source == nil ? "Household meal preferences" : "Review a household preference from this note"),
+                                  symbol: "fork.knife", tint: DinnerTint.sage)
             }.accessibilityIdentifier("household.mealPreferences")
         }
     }
@@ -49,7 +52,7 @@ private struct HouseholdMealPreferencesView: View {
                 JournalList {
                     if let page {
                         if let settings = page.settings { MealPreferenceSummary(settings: settings) }
-                        else { Text(dinnerText("No household meal preferences saved.")) }
+                        else { HistoryPanel(dinnerText("No household meal preferences saved."), pose: .cook, tint: DinnerTint.sage) }
                         if page.canWrite && scope.administer {
                             if let source, let session {
                                 HistoricalPreferencePromotion(record: source, settings: page.settings ?? .init()) { proposed, reference in
@@ -59,8 +62,8 @@ private struct HouseholdMealPreferencesView: View {
                             }
                             Button(dinnerText("Edit household preferences")) { editing = true }
                                 .accessibilityIdentifier("household.preferences.edit")
-                            if let grants {
-                                Section(dinnerText("Adults who can read preferences")) {
+                            if let grants, !grants.adults.isEmpty {
+                                Section(header: HistoryHeading(dinnerText("Adults who can read preferences"), symbol: "person.2")) {
                                     ForEach(grants.adults) { adult in
                                         Toggle(adult.label, isOn: Binding(get: { adult.enabled }, set: { enabled in
                                             Task { await changeGrant(adult, enabled: enabled) }
@@ -71,7 +74,7 @@ private struct HouseholdMealPreferencesView: View {
                         }
                     }
                     if busy { ProgressView() }
-                    if let saveIssue { Text(saveIssue) }
+                    if let saveIssue { Text(saveIssue).foregroundStyle(Theme.warning) }
                     if failed { Text(dinnerText("Household preferences are unavailable. Refresh to check current access.")) }
                     Button(dinnerText("Refresh household preferences")) { Task { await load() } }
                 }.disabled(busy)
@@ -184,13 +187,22 @@ private struct HouseholdMealPreferencesView: View {
 private struct MealPreferenceSummary: View {
     let settings: MealPreferenceSettings
     var body: some View {
-        Section(dinnerText("Hard constraints")) {
+        Section(header: HistoryHeading(dinnerText("Hard constraints"), symbol: "exclamationmark.shield")) {
+            if settings.exclusions.isEmpty {
+                Text(tr("No excluded ingredients listed")).foregroundStyle(Theme.secondary)
+            }
             ForEach(settings.exclusions, id: \.self) { Text(dinnerFormat("Excluded ingredient: %@", $0)) }
             if let appliances = settings.availableAppliances {
-                LabeledContent(dinnerText("Available appliances"), value: appliances.joined(separator: ", "))
+                LabeledContent(dinnerText("Available appliances"), value: appliances.isEmpty ? tr("None available") : appliances.joined(separator: ", "))
+            } else {
+                Text(tr("Appliances not reviewed")).foregroundStyle(Theme.secondary)
             }
         }
-        Section(dinnerText("Preferences")) {
+        Section(header: HistoryHeading(dinnerText("Preferences"), symbol: "slider.horizontal.3")) {
+            if settings.dislikes.isEmpty && !settings.strictDislikes && settings.preferredBrands.isEmpty &&
+                settings.timeLimit == nil && settings.maximumEffort == nil {
+                Text(tr("No preferences selected")).foregroundStyle(Theme.secondary)
+            }
             ForEach(settings.dislikes, id: \.self) { Text(dinnerFormat("Disliked ingredient: %@", $0)) }
             if settings.strictDislikes { Text(dinnerText("Require meals without these dislikes")) }
             if !settings.preferredBrands.isEmpty {
@@ -239,7 +251,7 @@ private struct HistoricalPreferencePromotion: View {
         }
     }
     var body: some View {
-        Section(dinnerText("Review a household preference from this note")) {
+        Section(header: HistoryHeading(dinnerText("Review a household preference from this note"), symbol: "text.book.closed")) {
             Text(verbatim: record.decision)
             Picker(dinnerText("Preference type"), selection: $field) {
                 ForEach(HouseholdPreferenceSource.Field.allCases, id: \.self) { field in Text(title(field)).tag(field) }

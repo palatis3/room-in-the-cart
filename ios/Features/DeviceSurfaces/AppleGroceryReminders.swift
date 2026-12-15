@@ -91,6 +91,8 @@ struct AppleGroceryReminders: View {
     @State private var pasted: [ReminderCopyRow]?
     @State private var copyMessage = ""
     @State private var destination: UUID
+    private enum Anchor: Hashable { case destination, notice }
+    @AccessibilityFocusState private var focus: Anchor?
 
     init(original: String, destinations: [CapturePickup], destination: UUID, authorize: @escaping () -> Bool,
          review: @escaping (String, CapturePickup) -> Bool) {
@@ -103,82 +105,142 @@ struct AppleGroceryReminders: View {
 
     var body: some View {
         NavigationStack {
-            WorkingForm {
-                Section {
-                    Text(applePlanningText("Apple requires full Reminders access to read a list. Choose one list to view its incomplete titles."))
-                    Button(applePlanningText("Choose a Reminders list")) {
-                        guard authorize() else { dismiss(); return }
-                        source = ""; pasted = nil; selected.removeAll(); copyMessage = ""
-                        Task { await reader.loadSources() }
-                    }.disabled(reader.loading)
-                    if !reader.sources.isEmpty {
-                        Picker(applePlanningText("Source list"), selection: Binding(get: { source }, set: { id in
-                            source = id
-                            selected.removeAll(); pasted = nil; copyMessage = ""
-                            if authorize() { reader.loadRows(from: id) } else { dismiss() }
-                        })) {
-                            Text(applePlanningText("Choose a list")).tag("")
-                            ForEach(reader.sources) { Text(verbatim: $0.title).tag($0.id) }
+            ScrollViewReader { proxy in
+                copyForm
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(applePlanningText("Cancel")) { dismiss() }
+                        }
+                        if !selected.isEmpty, !rows.isEmpty, !reader.loading {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button {
+                                    proxy.scrollTo(Anchor.destination, anchor: .top)
+                                    focus = .destination
+                                } label: {
+                                    Label(applePlanningText("Go to destination pickup"), systemImage: "arrow.down.to.line")
+                                }
+                                .accessibilityValue(selected.count.formatted())
+                            }
                         }
                     }
-                    if reader.loading { ProgressView() }
-                    if !reader.status.isEmpty { Text(applePlanningText(reader.status)) }
-                }
-                Section {
-                    Text(applePlanningText("Or copy reminder titles and paste them here, one per line."))
-                    PasteButton(payloadType: String.self) { values in
-                        guard authorize() else { dismiss(); return }
-                        do {
-                            let copied = try ReminderCopyRow.pastedTitles(values)
-                            reader.clear(); selected.removeAll(); copyMessage = ""; pasted = copied
-                        } catch let limit as ImportTextLimit { copyMessage = ledgerImportLimitMessage(limit) }
-                        catch { copyMessage = applePlanningText("Check the copied titles and try again.") }
+                    .onChange(of: copyMessage) { _, message in
+                        guard !message.isEmpty else { return }
+                        proxy.scrollTo(Anchor.notice, anchor: .center)
+                        focus = .notice
                     }
-                }
-                if !rows.isEmpty {
-                    Section(applePlanningText("Select titles to copy")) {
-                        ForEach(rows) { row in
-                            Toggle(isOn: Binding(get: { selected[row.id] == row.title }, set: { enabled in
-                                selected[row.id] = enabled ? row.title : nil
-                            })) { Text(verbatim: row.title) }
-                        }
-                    }
-                }
-                Section {
-                    Picker(applePlanningText("Destination pickup"), selection: $destination) {
-                        ForEach(destinations) { Text(verbatim: $0.title).tag($0.id) }
-                    }
-                    Button(applePlanningText("Review selected titles")) {
-                        guard authorize(), let target = destinations.first(where: { $0.id == destination }) else { dismiss(); return }
-                        guard pasted != nil || (EKEventStore.authorizationStatus(for: .reminder) == .fullAccess && reader.store.calendar(withIdentifier: source) != nil) else {
-                            reader.clear(); selected.removeAll()
-                            copyMessage = applePlanningText("Reminders access is unavailable. You can paste selected titles below."); return
-                        }
-                        do {
-                            let text = try ReminderCopyRow.selectedText(rows: rows, selected: Set(selected.keys), appendingTo: original)
-                            if review(text, target) { dismiss() }
-                            else { copyMessage = applePlanningText("The destination changed. Close and choose the pickup again.") }
-                        } catch let limit as ImportTextLimit { copyMessage = ledgerImportLimitMessage(limit) }
-                        catch { copyMessage = applePlanningText("Check the copied titles and try again.") }
-                    }.disabled(selected.isEmpty || reader.loading || rows.isEmpty)
-                    Text(applePlanningText("Review duplicates before adding the copy. The original reminders and completion states stay in Reminders."))
-                    if !copyMessage.isEmpty { Text(verbatim: copyMessage) }
-                }
-            }.navigationTitle(applePlanningText("Copy from Reminders"))
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(applePlanningText("Cancel")) { dismiss() } } }
-                .onDisappear { reader.clear() }
-                .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged, object: reader.store)) { _ in
-                    guard pasted == nil, !source.isEmpty else { return }
-                    guard authorize() else { selected.removeAll(); reader.clear(); dismiss(); return }
-                    reader.loadRows(from: source) { freshRows in
-                        guard authorize() else { selected.removeAll(); reader.clear(); dismiss(); return }
-                        let retained = ReminderCopyRow.stillSelected(selected, in: freshRows)
-                        if retained.count != selected.count {
-                            copyMessage = applePlanningText("The list changed. Review the remaining selections.")
-                        }
-                        selected = retained
-                    }
-                }
+            }
         }
+    }
+
+    private var copyForm: some View {
+        WorkingForm {
+            Section {
+                Text(applePlanningText("Apple requires full Reminders access to read a list. Choose one list to view its incomplete titles."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    guard authorize() else { dismiss(); return }
+                    source = ""; pasted = nil; selected.removeAll(); copyMessage = ""
+                    Task { await reader.loadSources() }
+                } label: {
+                    ShopActionLabel(applePlanningText("Choose a Reminders list"), systemImage: "list.bullet")
+                }
+                .disabled(reader.loading)
+                if !reader.sources.isEmpty {
+                    Picker(applePlanningText("Source list"), selection: Binding(get: { source }, set: { id in
+                        source = id
+                        selected.removeAll(); pasted = nil; copyMessage = ""
+                        if authorize() { reader.loadRows(from: id) } else { dismiss() }
+                    })) {
+                        Text(applePlanningText("Choose a list")).tag("")
+                        ForEach(reader.sources) { Text(verbatim: $0.title).tag($0.id) }
+                    }
+                    .privacySensitive()
+                }
+                if reader.loading { ProgressView() }
+                if !reader.status.isEmpty {
+                    Text(applePlanningText(reader.status)).accessibilityAddTraits(.updatesFrequently)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } header: {
+                HistoryHeading(applePlanningText("Incomplete reminders"), symbol: "checklist")
+            }
+            Section {
+                Text(applePlanningText("Or copy reminder titles and paste them here, one per line."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                PasteButton(payloadType: String.self) { values in
+                    guard authorize() else { dismiss(); return }
+                    do {
+                        let copied = try ReminderCopyRow.pastedTitles(values)
+                        reader.clear(); selected.removeAll(); copyMessage = ""; pasted = copied
+                    } catch let limit as ImportTextLimit { copyMessage = ledgerImportLimitMessage(limit) }
+                    catch { copyMessage = applePlanningText("Check the copied titles and try again.") }
+                }
+                .frame(minHeight: 44)
+            } header: {
+                HistoryHeading(applePlanningText("Paste without list access"), symbol: "doc.on.clipboard")
+            }
+            if !rows.isEmpty {
+                Section {
+                    ForEach(rows) { row in
+                        Toggle(isOn: Binding(get: { selected[row.id] == row.title }, set: { enabled in
+                            selected[row.id] = enabled ? row.title : nil
+                        })) { Text(verbatim: row.title).fixedSize(horizontal: false, vertical: true) }
+                        .toggleStyle(LabeledRowToggleStyle())
+                        .privacySensitive()
+                    }
+                } header: {
+                    HistoryHeading(applePlanningText("Select titles to copy"), symbol: "checkmark.circle")
+                }
+            }
+            Section {
+                if !rows.isEmpty {
+                    LabeledContent(applePlanningText("Titles selected"), value: selected.count.formatted())
+                        .font(.headline).monospacedDigit()
+                }
+                Picker(applePlanningText("Destination pickup"), selection: $destination) {
+                    ForEach(destinations) { Text(verbatim: $0.title).tag($0.id) }
+                }
+                .privacySensitive()
+                .accessibilityFocused($focus, equals: .destination).id(Anchor.destination)
+                Button(applePlanningText("Review selected titles")) {
+                    guard authorize(), let target = destinations.first(where: { $0.id == destination }) else { dismiss(); return }
+                    guard pasted != nil || (EKEventStore.authorizationStatus(for: .reminder) == .fullAccess && reader.store.calendar(withIdentifier: source) != nil) else {
+                        reader.clear(); selected.removeAll()
+                        copyMessage = applePlanningText("Reminders access is unavailable. You can paste selected titles below."); return
+                    }
+                    do {
+                        let text = try ReminderCopyRow.selectedText(rows: rows, selected: Set(selected.keys), appendingTo: original)
+                        if review(text, target) { dismiss() }
+                        else { copyMessage = applePlanningText("The destination changed. Close and choose the pickup again.") }
+                    } catch let limit as ImportTextLimit { copyMessage = ledgerImportLimitMessage(limit) }
+                    catch { copyMessage = applePlanningText("Check the copied titles and try again.") }
+                }
+                .buttonStyle(PrimaryAction(journal: true))
+                .disabled(selected.isEmpty || reader.loading || rows.isEmpty)
+                Text(applePlanningText("Review duplicates before adding the copy. The original reminders and completion states stay in Reminders."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !copyMessage.isEmpty {
+                    Text(verbatim: copyMessage).font(.body.weight(.medium))
+                        .accessibilityFocused($focus, equals: .notice).id(Anchor.notice)
+                }
+            }
+        }.navigationTitle(applePlanningText("Copy from Reminders"))
+            .navigationBarTitleDisplayMode(.inline)
+            .onDisappear { reader.clear() }
+            .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged, object: reader.store)) { _ in
+                guard pasted == nil, !source.isEmpty else { return }
+                guard authorize() else { selected.removeAll(); reader.clear(); dismiss(); return }
+                reader.loadRows(from: source) { freshRows in
+                    guard authorize() else { selected.removeAll(); reader.clear(); dismiss(); return }
+                    let retained = ReminderCopyRow.stillSelected(selected, in: freshRows)
+                    if retained.count != selected.count {
+                        copyMessage = applePlanningText("The list changed. Review the remaining selections.")
+                    }
+                    selected = retained
+                }
+            }
     }
 }

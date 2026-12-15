@@ -56,8 +56,8 @@ private struct SharedFallbackMenu: View {
                 NavigationLink {
                     SharedFallbackLibraryView(model: model, household: household, recovery: page)
                 } label: {
-                    WorkingRouteLabel(fallbackText("Manage accepted recipes"),
-                        detail: fallbackText("Read the saved instructions or withdraw a recipe."), systemImage: "books.vertical")
+                    HistoryRouteLabel(fallbackText("Manage accepted recipes"),
+                        detail: fallbackText("Read the saved instructions or withdraw a recipe."), symbol: "books.vertical")
                 }.accessibilityIdentifier("fallback.library")
                 if model.pending != nil {
                     Text(fallbackText("Open the library to check the saved change before comparing recipes."))
@@ -68,7 +68,7 @@ private struct SharedFallbackMenu: View {
                     Text(fallbackText("Accept a recipe in the library before comparing dinners."))
                 }
                 if model.canSuggest, !library.candidates.isEmpty, model.pending == nil {
-                    Section(fallbackText("Meal to repair")) {
+                    Section {
                         let targets = page.meals.filter { $0.needs.contains { $0.priority == "required" } }
                         if targets.isEmpty { Text(fallbackText("No scheduled meal has required ingredients to replace.")) }
                         ForEach(targets) { target in
@@ -80,9 +80,12 @@ private struct SharedFallbackMenu: View {
                                     Text(sharedRecoveryText("Refresh the current meal record."))
                                 }
                             } label: {
-                                WorkingRouteLabel(target.title, detail: sharedMealScheduleText(target.day, locale: .current))
+                                HistoryRouteLabel(target.title, detail: sharedMealScheduleText(target.day, locale: .current),
+                                                  symbol: "calendar", tint: DinnerTint.sage)
                             }.accessibilityIdentifier("fallback.target." + target.id.uuidString)
                         }
+                    } header: {
+                        HistoryHeading(fallbackText("Meal to repair"), symbol: "arrow.triangle.2.circlepath")
                     }
                 }
             }

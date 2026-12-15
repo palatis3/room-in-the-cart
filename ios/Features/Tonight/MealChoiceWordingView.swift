@@ -76,6 +76,7 @@ import SwiftUI
   @Environment(\.scenePhase) private var scene
   @State private var available: Bool?
   @State private var words = ""
+  @FocusState private var editingWords: Bool
   @State private var selected = Set<UUID>()
   @State private var result: MealChoiceWording.Option?
   @State private var task: Task<Void, Never>?
@@ -105,10 +106,14 @@ import SwiftUI
                 mealExplanationText(
                   "Type what you want and select up to eight titles. Only your words, language and these titles with temporary references will be shared. Omit personal details."
                 ))
-              TextField(mealExplanationText("What would you like?"), text: $words).submitLabel(
-                .done
-              )
-              .accessibilityIdentifier("mealChoice.words")
+              .font(.subheadline)
+              WorkingField(mealExplanationText("What would you like?"), onTitleTap: { editingWords = true }) {
+                TextField("", text: $words)
+                  .textFieldStyle(WorkingInputStyle())
+                  .focused($editingWords)
+                  .submitLabel(.done)
+                  .accessibilityIdentifier("mealChoice.words")
+              }
               ForEach(source.options.filter(\.shareable)) { option in
                 Toggle(
                   option.title,
@@ -121,20 +126,25 @@ import SwiftUI
                   .accessibilityIdentifier("mealChoice.title." + option.id.uuidString)
               }
               Button(mealExplanationText("Send these words and titles")) { request() }
+                .buttonStyle(PrimaryAction(journal: true))
                 .disabled(!canSend || result != nil).accessibilityIdentifier("mealChoice.send")
             }.disabled(busy)
             if let result {
               Section(mealExplanationText("Suggested meal to review")) {
-                Text(verbatim: result.title).accessibilityIdentifier("mealChoice.proposed")
-                Text(
-                  mealExplanationText(
+                VStack(alignment: .leading, spacing: 5) {
+                  Text(verbatim: result.title).marketJournalTitle(.title2)
+                    .accessibilityIdentifier("mealChoice.proposed")
+                  Text(mealExplanationText(
                     "Review this choice with the current local quantities, holds and prices."))
+                    .font(.subheadline)
+                }
+                .dinnerPaper().listRowInsets(EdgeInsets())
                 Button(mealExplanationText("Review this choice")) { adopt(result) }
-                  .disabled(busy).accessibilityIdentifier("mealChoice.use")
+                  .buttonStyle(PrimaryAction()).disabled(busy).accessibilityIdentifier("mealChoice.use")
               }
             }
             if busy { ProgressView() }
-            if let message { Text(message) }
+            if let message { Text(message).foregroundStyle(Theme.warning) }
           } else if available == false {
             Text(
               mealExplanationText(
@@ -144,6 +154,7 @@ import SwiftUI
           }
         }
       }.navigationTitle(mealExplanationText("Choose from reviewed meals"))
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
           ToolbarItem(placement: .cancellationAction) {
             Button(mealExplanationText("Close")) {

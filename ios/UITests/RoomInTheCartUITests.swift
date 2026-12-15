@@ -1412,6 +1412,68 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(app.fullListCheck(labeled: "Check " + name).exists)
     }
 
+    func testSettingsSearchFindsBackupAndRestoresTheListAfterANonmatch() {
+        launch()
+        tap(app.buttons["settings"])
+        let settings = app.navigationBars["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 8))
+        screenshot("Settings from Shop")
+        tap(app.buttons["settings.search"])
+        let field = app.textFields["settings.query"]
+        tap(field)
+        field.typeText("backup\n")
+        let backup = app.buttons["settings.recovery"]
+        XCTAssertTrue(backup.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["settings.appearance"].exists)
+        screenshot("Search by everyday words")
+        tap(backup)
+        let destination = app.navigationBars["Data and recovery"]
+        XCTAssertTrue(destination.waitForExistence(timeout: 8))
+        tap(destination.buttons.firstMatch)
+        XCTAssertTrue(settings.waitForExistence(timeout: 8))
+        XCTAssertEqual(field.value as? String, "backup")
+        XCTAssertTrue(backup.isHittable)
+        tap(app.buttons["settings.clear"])
+        field.typeText("account settings\n")
+        XCTAssertTrue(app.buttons["Household requests"].waitForExistence(timeout: 8))
+        XCTAssertFalse(backup.exists)
+        tap(app.buttons["settings.clear"])
+        field.typeText("restore a file\n")
+        XCTAssertTrue(backup.waitForExistence(timeout: 8))
+        tap(app.buttons["settings.clear"])
+        field.typeText("zzqq\n")
+        let showAll = app.buttons["settings.showAll"]
+        XCTAssertTrue(showAll.waitForExistence(timeout: 8))
+        XCTAssertFalse(backup.exists)
+        screenshot("Settings search recovery")
+        tap(showAll)
+        XCTAssertTrue(app.buttons["settings.appearance"].waitForExistence(timeout: 8))
+        XCTAssertFalse(field.exists)
+        tap(app.buttons["settings.done"])
+        XCTAssertTrue(app.navigationBars["Shop"].waitForExistence(timeout: 8))
+    }
+
+    func testSpanishSettingsSearchFindsSpellingWithoutAccentAtLargestType() {
+        launch(language: "es", region: "MX", largeDark: true)
+        tap(app.buttons["settings"])
+        tap(app.buttons["settings.search"])
+        let search = app.textFields["settings.query"]
+        tap(search)
+        search.typeText("ortografia\n")
+        let corrections = app.buttons["settings.corrections"]
+        XCTAssertTrue(corrections.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["settings.showAll"].exists)
+        screenshot("Spelling by synonym at largest text")
+        tap(corrections)
+        let editor = app.navigationBars["Correcciones de escritura"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
+        tap(editor.buttons.firstMatch)
+        XCTAssertTrue(search.waitForExistence(timeout: 8))
+        XCTAssertEqual(search.value as? String, "ortografia")
+        tap(app.buttons["settings.search"])
+        XCTAssertTrue(app.buttons["settings.appearance"].waitForExistence(timeout: 8))
+    }
+
     func testSpanishSettingsExposeAppearanceAndAppLanguageAtLargestType() {
         launch(language: "es", region: "MX", largeDark: true)
         tap(app.buttons["settings"])

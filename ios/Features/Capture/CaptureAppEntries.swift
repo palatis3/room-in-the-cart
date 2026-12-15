@@ -72,7 +72,12 @@ extension EnvironmentValues {
                 CaptureReferenceShelf(target: target, initialLabel: initialLabel, photoOwner: .init(identity),
                                       authorize: { authorized() }, makePantry: makePantry, packageLedger: packageLedger)
             }
-            else { WorkingForm { Text(captureText("Unlock your private workspace to review this source.")) } }
+            else {
+                WorkingForm {
+                    Label(captureText("Unlock your private workspace to review this source."), systemImage: "lock")
+                        .foregroundStyle(Theme.secondary)
+                }
+            }
         }.task(id: target) { identity = CapturePrivateIdentity.current(access: access, household: household) }
     }
     private func authorized() -> Bool {
@@ -112,27 +117,38 @@ extension EnvironmentValues {
     var body: some View {
         WorkingForm {
             Section {
-                Text(captureText("Review a recipe from text or photo"))
-                Text(captureText("Accepting a recipe saves an editable candidate. Choose it separately in the dinner library to add grocery needs."))
                 if saved {
                     Text(captureText("Recipe accepted. No dinner was chosen and no groceries were added."))
-                    NavigationLink(dinnerText("Dinner library")) { DinnerLibraryView(model: model) }
+                        .font(.headline).foregroundStyle(Theme.ink)
+                    NavigationLink { DinnerLibraryView(model: model) } label: {
+                        HistoryRouteLabel(dinnerText("Dinner library"), symbol: "books.vertical", tint: DinnerTint.sage)
+                    }
                 } else if let review {
                     let reviewed = review.template
-                    Text(reviewed.title).marketJournalTitle(.title2)
-                    Text(dinnerFormat("Servings: %@", reviewed.servings.description))
+                    HistoryPanel(reviewed.title, detail: dinnerFormat("Servings: %@", reviewed.servings.description), pose: .cook)
                     ForEach(reviewed.ingredients) { ingredient in
                         Text(ingredient.name + " · " + dinnerQuantity(ingredient.quantity))
                     }
                     if let evidence = reviewed.sourceEvidence { RecipeSourceDisclosure(evidence: evidence) }
+                    Text(captureText("Accepting a recipe saves an editable candidate. Choose it separately in the dinner library to add grocery needs."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                     Text(captureText("The original source stays with this recipe. Saved photos stay on this device unless you choose them for an encrypted recovery file in History."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                     Button(captureText("Accept reviewed recipe")) { Task { await accept() } }
-                        .buttonStyle(PrimaryAction())
+                        .buttonStyle(PrimaryAction(journal: true))
                         .disabled(!authorized(review.session) || !model.editable || saving)
                         .accessibilityIdentifier("dinner.acceptScannedRecipe")
                 } else {
-                    Button(captureText("Start recipe review")) { begin() }
-                        .disabled(!canBegin).accessibilityIdentifier("dinner.beginRecipeReview")
+                    Button { begin() } label: {
+                        HistoryPanel(captureText("Start recipe review"), detail: captureText("Review a recipe from text or photo"),
+                            pose: .cook, tint: DinnerTint.sage, accessory: "arrow.up.forward")
+                    }
+                    .buttonStyle(DinnerPress()).listRowInsets(EdgeInsets())
+                    .accessibilityLabel(captureText("Start recipe review"))
+                    .accessibilityHint(captureText("Review a recipe from text or photo"))
+                    .disabled(!canBegin).accessibilityIdentifier("dinner.beginRecipeReview")
+                    Text(captureText("Accepting a recipe saves an editable candidate. Choose it separately in the dinner library to add grocery needs."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 if failed {
                     Text(captureText("The recipe save did not finish. Resolve any pending grocery save, then retry this same reviewed recipe. Nothing is chosen automatically."))
@@ -213,7 +229,7 @@ struct RecipeSourceDisclosure: View {
     let evidence: RecipeSourceEvidence
     var body: some View {
         DisclosureGroup(captureText("Original recipe source")) {
-            Text(evidence.originalText).textSelection(.enabled)
+            Text(evidence.originalText).textSelection(.enabled).modifier(MarketJournalPaper(verticalInset: 10))
             if evidence.localMedia != nil {
                 Text(captureText("The source photo is local evidence. Encrypted recovery includes it only when you select it in History."))
                     .font(.footnote)
@@ -255,7 +271,10 @@ struct RecipeSourceDisclosure: View {
                     Image(uiImage: image).resizable().scaledToFit().accessibilityLabel(captureText("Saved reduced-size source reference"))
                     Button(captureText("Remove saved recipe photo"), role: .destructive) { confirmRemoval = true }
                 }
-                if unavailable { Text(captureText("The source photo is unavailable. The original wording and editable recipe remain usable.")) }
+                if unavailable {
+                    Text(captureText("The source photo is unavailable. The original wording and editable recipe remain usable."))
+                        .foregroundStyle(Theme.warning)
+                }
             }
         }
         .navigationTitle(captureText("Original recipe source"))

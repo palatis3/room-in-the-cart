@@ -51,12 +51,13 @@ struct HouseholdTonightRecipeEditor: View {
 
     var body: some View {
         WorkingForm {
-            Section(tonightText("Household recipe")) {
-                Text(verbatim: householdName).font(.headline)
-                Text(tonightText("The adults with access to this household pantry can read this recipe."))
+            Section {
+                HistoryPanel(householdName, detail: tonightText("The adults with access to this household pantry can read this recipe."),
+                             pose: reviewed == nil ? .cook : .book, tint: DinnerTint.sage)
+                    .privacySensitive()
             }
             if let reviewed {
-                Section(tonightText("Review recipe facts")) {
+                Section {
                     SharedMealFacts(meal: reviewed)
                     ForEach(ingredients) { row in
                         if !row.reviewedLots.isEmpty {
@@ -72,24 +73,27 @@ struct HouseholdTonightRecipeEditor: View {
                         }
                     }
                     Button(tonightText("Save recipe to household")) { Task { await commit(reviewed) } }
+                        .buttonStyle(PrimaryAction(journal: true))
                         .accessibilityIdentifier("householdTonight.recipe.save")
                     if !attempted { Button(tonightText("Keep editing")) { self.reviewed = nil; failed = false } }
+                } header: {
+                    HistoryHeading(tonightText("Review recipe facts"), symbol: "list.clipboard")
                 }
             } else {
-                Section(tonightText("Recipe")) {
-                    TextField(ledgerText("Dinner title"), text: $title)
-                        .focused($focus, equals: "title").accessibilityIdentifier("householdTonight.recipe.title")
-                    TextField(ledgerText("Servings"), text: $servings).keyboardType(.numberPad)
-                        .focused($focus, equals: "servings").accessibilityIdentifier("householdTonight.recipe.servings")
-                    TextField(tonightText("Preparation minutes, unknown if blank"), text: $minutes)
-                        .keyboardType(.numberPad).focused($focus, equals: "minutes")
+                Section {
+                    field(ledgerText("Dinner title"), text: $title, key: "title", id: "householdTonight.recipe.title")
+                    field(ledgerText("Servings"), text: $servings, key: "servings", id: "householdTonight.recipe.servings")
+                        .keyboardType(.numberPad)
+                    field(tonightText("Preparation minutes, unknown if blank"), text: $minutes, key: "minutes", id: "householdTonight.recipe.minutes")
+                        .keyboardType(.numberPad)
+                } header: {
+                    HistoryHeading(tonightText("Recipe"), symbol: "book")
                 }
                 ForEach($ingredients) { $row in
                     Section {
-                        TextField(tonightText("Ingredient"), text: $row.name).focused($focus, equals: "name-" + row.id.uuidString)
-                            .accessibilityIdentifier("householdTonight.recipe.ingredient")
-                        TextField(tonightText("Amount, unknown if blank"), text: $row.amount).keyboardType(.numbersAndPunctuation)
-                            .focused($focus, equals: "amount-" + row.id.uuidString).accessibilityIdentifier("householdTonight.recipe.amount")
+                        field(tonightText("Ingredient"), text: $row.name, key: "name-" + row.id.uuidString, id: "householdTonight.recipe.ingredient")
+                        field(tonightText("Amount, unknown if blank"), text: $row.amount, key: "amount-" + row.id.uuidString,
+                              id: "householdTonight.recipe.amount").keyboardType(.numbersAndPunctuation)
                         Picker(pantryText("Unit"), selection: $row.unit) {
                             ForEach(UnitOfMeasure.allCases, id: \.self) { unit in Text(pantryUnit(unit)).tag(unit) }
                         }
@@ -135,11 +139,11 @@ struct HouseholdTonightRecipeEditor: View {
                 Button(tonightText("Review recipe facts")) {
                     do { reviewed = try makeMeal(); focus = nil; failed = false }
                     catch { failed = true }
-                }.accessibilityIdentifier("householdTonight.recipe.review")
+                }.buttonStyle(PrimaryAction(journal: true)).accessibilityIdentifier("householdTonight.recipe.review")
             }
             if failed {
                 Text(tonightText(reviewed == nil ? "Check the recipe title, servings and ingredient amounts." :
-                                "Could not confirm the shared recipe. Check your connection and retry."))
+                                "Could not confirm the shared recipe. Check your connection and retry.")).foregroundStyle(Theme.error)
             }
         }
         .sheet(item: $editingLabel) { lot in
@@ -154,6 +158,13 @@ struct HouseholdTonightRecipeEditor: View {
         .keyboardDoneAction(visible: focus != nil, title: pantryText("Done"), identifier: "householdTonight.keyboardDone") { focus = nil }
         .navigationTitle(tonightText("Household recipe"))
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ht("Cancel")) { dismiss() }.disabled(busy) } }
+    }
+
+    private func field(_ label: String, text: Binding<String>, key: String, id: String) -> some View {
+        WorkingField(label, onTitleTap: { focus = key }) {
+            TextField(label, text: text, prompt: Text("")).textFieldStyle(WorkingInputStyle())
+                .focused($focus, equals: key).accessibilityIdentifier(id)
+        }
     }
 
     private var selectedLots: [HouseholdPantryPage.Lot] {

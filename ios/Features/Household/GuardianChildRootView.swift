@@ -91,6 +91,8 @@ struct GuardianChildEntryButton: View {
 
 struct GuardianNativeAuthenticationView: View {
     @ObservedObject var model: GuardianNativeAuthenticationModel
+    private enum Input { case invitation, email, code }
+    @FocusState private var input: Input?
     @Environment(\.scenePhase) private var phase
     var body: some View {
         WorkingForm {
@@ -105,29 +107,38 @@ struct GuardianNativeAuthenticationView: View {
                     Button(GuardianCopy.text("Check child access again")) { Task { await model.load() } }
                 }
             } else if model.hasSavedAction {
-                Section(GuardianCopy.text("Saved child sign-in")) {
+                Section(header: HistoryHeading(GuardianCopy.text("Saved child sign-in"), symbol: "clock.arrow.circlepath")) {
                     Text(GuardianCopy.text("Resume the same saved sign-in. An uncertain request must not send a new email."))
                     Button(GuardianCopy.text("Resume the same saved sign-in")) { Task { await model.resumeSavedSignIn() } }
                         .disabled(model.availability?.available != true).accessibilityIdentifier("guardian.nativeAuthRetry")
                 }
             } else {
-                Section(GuardianCopy.text("Guardian-approved invitation")) {
-                    SecureField(GuardianCopy.text("Child invitation code"), text: $model.token)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
-                        .accessibilityIdentifier("guardian.nativeAuthToken")
-                    TextField(GuardianCopy.text("Exact email approved by your guardian"), text: $model.email)
-                        .textContentType(.emailAddress).keyboardType(.emailAddress).textInputAutocapitalization(.never)
-                        .autocorrectionDisabled().privacySensitive().accessibilityIdentifier("guardian.nativeAuthEmail")
+                Section(header: HistoryHeading(GuardianCopy.text("Guardian-approved invitation"), symbol: "envelope")) {
+                    WorkingField(GuardianCopy.text("Child invitation code"), onTitleTap: { input = .invitation }) {
+                        SecureField(GuardianCopy.text("Child invitation code"), text: $model.token, prompt: Text(verbatim: ""))
+                            .textFieldStyle(WorkingInputStyle()).focused($input, equals: .invitation)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
+                            .accessibilityIdentifier("guardian.nativeAuthToken")
+                    }
+                    WorkingField(GuardianCopy.text("Exact email approved by your guardian"), onTitleTap: { input = .email }) {
+                        TextField(GuardianCopy.text("Exact email approved by your guardian"), text: $model.email, prompt: Text(verbatim: ""))
+                            .textFieldStyle(WorkingInputStyle()).focused($input, equals: .email)
+                            .textContentType(.emailAddress).keyboardType(.emailAddress).textInputAutocapitalization(.never)
+                            .autocorrectionDisabled().privacySensitive().accessibilityIdentifier("guardian.nativeAuthEmail")
+                    }
                     Button(GuardianCopy.text("Request the child sign-in code")) { Task { await model.startSignIn() } }
                         .disabled(!model.canStart).accessibilityIdentifier("guardian.nativeAuthStart")
                 }
             }
             if model.challengeReady, model.availability?.available == true {
-                Section(GuardianCopy.text("Verify the child sign-in code")) {
+                Section(header: HistoryHeading(GuardianCopy.text("Verify the child sign-in code"), symbol: "lock")) {
                     Text(GuardianCopy.text("Check your approved email and enter its sign-in code on this phone."))
-                    SecureField(GuardianCopy.text("Email sign-in code"), text: $model.code)
-                        .textContentType(.oneTimeCode).keyboardType(.numberPad).privacySensitive()
-                        .accessibilityIdentifier("guardian.nativeAuthCode")
+                    WorkingField(GuardianCopy.text("Email sign-in code"), onTitleTap: { input = .code }) {
+                        SecureField(GuardianCopy.text("Email sign-in code"), text: $model.code, prompt: Text(verbatim: ""))
+                            .textFieldStyle(WorkingInputStyle()).focused($input, equals: .code)
+                            .textContentType(.oneTimeCode).keyboardType(.numberPad).privacySensitive()
+                            .accessibilityIdentifier("guardian.nativeAuthCode")
+                    }
                     Button(GuardianCopy.text("Verify child code and continue")) { Task { await model.verifyCode() } }
                         .buttonStyle(PrimaryAction()).disabled(!model.canVerify).accessibilityIdentifier("guardian.nativeAuthVerify")
                 }
@@ -138,6 +149,8 @@ struct GuardianNativeAuthenticationView: View {
             if model.busy { ProgressView(GuardianCopy.text("Checking child setup…")) }
             GuardianChildDeletionHelp()
         }.disabled(model.busy)
+        .scrollDismissesKeyboard(.interactively)
+        .keyboardDoneAction(visible: input != nil, title: tr("Done"), identifier: "guardian.nativeAuthDone") { input = nil }
         .navigationTitle(GuardianCopy.text("Child sign-in"))
         .task { await model.load() }
         .onChange(of: phase) { _, value in if value != .active { model.suspend() } else { Task { await model.load() } } }
@@ -210,7 +223,7 @@ struct GuardianChildRequestsView: View {
                     case .localDraft: Text(ht("Draft on this iPhone."))
                     }
                 }
-                Section(GuardianCopy.text("My requests")) {
+                Section(header: HistoryHeading(GuardianCopy.text("My requests"), symbol: "list.bullet")) {
                     Button(GuardianCopy.text("Refresh my requests")) { Task { await household.refresh() } }
                         .accessibilityIdentifier("guardian.childRequestsRefresh")
                     ForEach(household.requests) { request in

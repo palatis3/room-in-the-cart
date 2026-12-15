@@ -23,6 +23,7 @@ struct SharedRecoveryReview: View {
     @State private var invalid = false
     @State private var message: String?
     @State private var presentation = UUID()
+    @FocusState private var enteringPrice: String?
 
     init(model: HouseholdShopModel, household: HouseholdModel, page: SharedRecoveryPage,
          initial: SharedRecoveryPreview, originalIntent: SharedRecoveryIntent, fallback: SharedFallbackOptions.Option? = nil,
@@ -49,30 +50,40 @@ struct SharedRecoveryReview: View {
         intent.agreesToExtraTrip == tripAgreement && intent.acceptsUnresolved == unresolvedAgreement
     }
 
+    private var agreementChecks: [Bool] {
+        [preview.repeatRequired ? repeatAgreement : nil, intent.proposesExtraTrip ? tripAgreement : nil,
+         preview.feasible ? nil : unresolvedAgreement].compactMap { $0 }
+    }
+
     var body: some View {
         WorkingForm {
             if allowed {
                 Section {
-                    WorkingRecordHeading(intent.replacement.title,
+                    HistoryPanel(intent.replacement.title,
                         detail: sharedRecoveryText("Saving changes the meal plan. It won’t place an order or send new cooking instructions."),
-                        systemImage: "list.clipboard")
+                        pose: .book, tint: preview.feasible ? DinnerTint.lavender : DinnerTint.honey)
+                        .privacySensitive()
                     if let original = preview.before.meals.first(where: { $0.id == intent.occurrenceId }) {
                         LabeledContent(sharedRecoveryText("Before replacement"), value: original.title)
                     }
-                    LabeledContent(sharedRecoveryText("Food coverage"), value: preview.foodConfirmed ? sharedRecoveryText("Confirmed") : sharedRecoveryText("Still unresolved"))
-                    LabeledContent(sharedRecoveryText("Meal timing"), value: preview.timingConfirmed ? sharedRecoveryText("Confirmed") : sharedRecoveryText("Unresolved"))
+                    status(sharedRecoveryText("Food coverage"), confirmed: preview.foodConfirmed, unresolved: sharedRecoveryText("Still unresolved"))
+                    status(sharedRecoveryText("Meal timing"), confirmed: preview.timingConfirmed, unresolved: sharedRecoveryText("Unresolved"))
                     if let date = serviceDate(preview.asOf) { LabeledContent(ht("Checked at"), value: date.formatted()) }
                 }
                 if (intent.dinnerSwap == true || intent.undoesSwap != nil), let shop = model.shop {
                     if intent.proposesExtraTrip {
-                        Section(sharedRecoveryText("Optional top-up estimate")) {
-                            TextField(sharedRecoveryText("Price of all additional packs") + " (" + shop.quote.currency + ")", text: $extraPacks).keyboardType(.decimalPad)
-                            TextField(sharedRecoveryText("Additional checkout charges") + " (" + shop.quote.currency + ")", text: $extraCharges).keyboardType(.decimalPad)
+                        Section {
+                            priceField(sharedRecoveryText("Price of all additional packs"), currency: shop.quote.currency, text: $extraPacks)
+                            priceField(sharedRecoveryText("Additional checkout charges"), currency: shop.quote.currency, text: $extraCharges)
                             let packs = try? HouseholdInboxModel.priceMinor(extraPacks)
                             let charges = try? HouseholdInboxModel.priceMinor(extraCharges)
                             let extra = packs.flatMap { amount in charges.map { amount + $0 } }
                             LabeledContent(sharedRecoveryText("Additional checkout estimate"), value: householdMoney(extra, currency: shop.quote.currency))
+                                .font(.headline).monospacedDigit()
                             Text(sharedRecoveryText("These entered prices estimate a separate purchase. Saving the dinner records the meal change only."))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                        } header: {
+                            HistoryHeading(sharedRecoveryText("Optional top-up estimate"), symbol: "cart.badge.plus")
                         }
                     }
                     Section(OrderAmendmentCopy.text("Original checkout")) {
@@ -87,10 +98,14 @@ struct SharedRecoveryReview: View {
                             }.accessibilityIdentifier("recovery.before." + meal.id.uuidString)
                         }
                         mealFacts(meal, projection: preview.after)
-                    } header: { Text(verbatim: (sharedMealScheduleText(meal.day, locale: .current)) + " · " + meal.title) }
+                    } header: {
+                        HistoryHeading(sharedMealScheduleText(meal.day, locale: .current) + " · " + meal.title,
+                                       symbol: meal.id == intent.occurrenceId ? "arrow.triangle.2.circlepath" : "calendar")
+                    }
                     .accessibilityIdentifier("recovery.after." + meal.id.uuidString)
                 }
                 Section {
+                    SharedReviewProgress(checks: agreementChecks)
                     if let fallback { SharedFallbackOptionFacts(option: fallback, usualMinutes: usualMinutes) }
                     if preview.repeatRequired {
                         Toggle(isOn: $repeatAgreement) {
@@ -111,10 +126,12 @@ struct SharedRecoveryReview: View {
                     }
                     if agreementsReviewed {
                         Button(sharedRecoveryText(intent.undoesSwap == nil ? "Apply meal replacement" : "Restore this dinner")) { Task { await apply() } }
+                            .buttonStyle(PrimaryAction(journal: true))
                             .disabled(!agreed || checking || model.pending != nil || model.busy)
                             .accessibilityIdentifier("recovery.apply")
                     } else {
                         Button(sharedRecoveryText("Review these agreements")) { Task { await recheck() } }
+                            .buttonStyle(PrimaryAction(journal: true))
                             .disabled(!agreed || checking || model.pending != nil || model.busy)
                             .accessibilityIdentifier("recovery.reviewAgreements")
                     }
@@ -132,16 +149,31 @@ struct SharedRecoveryReview: View {
             } else {
                 Text(sharedRecoveryText("Refresh the current meal record."))
             }
-            if model.pendingMealRecovery { Text(sharedRecoveryText("Pending meal replacement")) }
+            if model.pendingMealRecovery { Text(sharedRecoveryText("Pending meal replacement")).foregroundStyle(Theme.warning) }
             if let message { Text(verbatim: message) }
             if let notice = model.notice { Text(verbatim: notice) }
         }
         .navigationTitle(sharedRecoveryText("Review meal replacement"))
+        .keyboardDoneAction(visible: enteringPrice != nil, title: ht("Done")) { enteringPrice = nil }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ht("Cancel")) { presentation = UUID(); dismiss() }.disabled(checking) } }
         .interactiveDismissDisabled(checking)
         .onChange(of: scene) { _, current in if current != .active { presentation = UUID(); invalid = true } }
         .onChange(of: allowed) { _, active in if !active { presentation = UUID() } }
+    }
+
+    private func priceField(_ title: String, currency: String, text: Binding<String>) -> some View {
+        let label = title + " (" + currency + ")"
+        return WorkingField(label) {
+            TextField(label, text: text, prompt: Text("")).keyboardType(.decimalPad)
+                .focused($enteringPrice, equals: title).textFieldStyle(WorkingInputStyle())
+        }
+    }
+
+    private func status(_ title: String, confirmed: Bool, unresolved: String) -> some View {
+        LabeledContent(title, value: confirmed ? sharedRecoveryText("Confirmed") : unresolved)
+            .fontWeight(.semibold)
+            .foregroundStyle(confirmed ? Theme.action : Theme.warning)
     }
 
     @ViewBuilder private func mealFacts(_ meal: SharedRecoveryMeal, projection: SharedRecoveryPreview.Projection) -> some View {
@@ -168,6 +200,7 @@ struct SharedRecoveryReview: View {
                     LabeledContent(ht("Ingredient quantity"), value: deliveryQuantityText(need.quantity))
                     LabeledContent(sharedRecoveryText("Allocated"), value: quantity(demand.allocated, unit: demand.unit))
                     LabeledContent(sharedRecoveryText("Still needed"), value: quantity(demand.shortfall, unit: demand.unit))
+                        .fontWeight(.semibold).monospacedDigit()
                     ForEach(demand.reservations, id: \.reservationId) { claim in
                         Text(verbatim: sourceName(claim.sourceId))
                         LabeledContent(ht("Amount set aside"), value: quantity(claim.requested, unit: demand.unit))

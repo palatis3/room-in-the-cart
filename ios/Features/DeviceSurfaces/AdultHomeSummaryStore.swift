@@ -246,11 +246,18 @@ struct AdultHomeSummaryPreference: View {
             if kind == .tonight, enabled.wrappedValue, let ledgerID,
                !home.includesPlannedDinners(scope: access.scope, ledgerID: ledgerID) {
                 Button(SurfaceCopy.text("Include my planned dinners")) { enabled.wrappedValue = true }
+                    .frame(minHeight: 44)
             }
-            if error { Text(SurfaceCopy.text("Could not update the Home Screen setting. Try again.")) }
+            if error {
+                Text(SurfaceCopy.text("Could not update the Home Screen setting. Try again."))
+                    .foregroundStyle(Theme.error).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
         } footer: {
             if kind == .tonight {
                 Text(SurfaceCopy.text("Shows today’s planned dinner title, or a count if several are planned. With no planned dinner, shows reviewed options."))
+            } else {
+                Text(SurfaceCopy.text("Shows how many batches are due for a check today or earlier."))
             }
             Text(SurfaceCopy.text("Anyone who can see your unlocked Home Screen may see this summary. iOS may briefly keep a previous widget image after you turn it off or change accounts."))
         }

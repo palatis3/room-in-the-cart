@@ -37,10 +37,11 @@ private struct GuardianChildDeletionView: View {
             if model.live && scenePhase == .active {
                 Section {
                     Text(GuardianCopy.text("Withdrawing permission ends access to this household. Deleting the child’s account permanently removes their sign-in and private account data across all households."))
+                        .fontWeight(.medium).listRowBackground(DinnerTint.honey)
                     Text(GuardianCopy.text("Only the child’s verified parent or legal guardian can confirm deletion. Access ends when the service accepts the request."))
                 }
                 ForEach(model.receipts) { receipt in receiptSection(receipt) }
-                Section(GuardianCopy.text("Choose a child’s account")) {
+                HouseholdSettingsSection(GuardianCopy.text("Choose a child’s account"), symbol: "person.2") {
                     Button(GuardianCopy.text("Refresh child accounts")) { clearSelection(); Task { await model.load() } }
                     if let children = model.children {
                         if children.isEmpty {
@@ -52,10 +53,8 @@ private struct GuardianChildDeletionView: View {
                                 childEmail = ""
                                 selectedChild = child
                             } label: {
-                                VStack(alignment: .leading) {
-                                    Text(verbatim: child.childAlias)
-                                    Text(verbatim: String(child.id.uuidString.lowercased().suffix(8))).font(.caption.monospaced())
-                                }
+                                HouseholdSelectionLabel(title: child.childAlias, isSelected: selectedChild?.id == child.id,
+                                                        reference: String(child.id.uuidString.lowercased().suffix(8)))
                             }.disabled(!model.canReview(child)).accessibilityIdentifier("guardian.reviewChildDeletion")
                         }
                     }
@@ -63,19 +62,26 @@ private struct GuardianChildDeletionView: View {
                 if let child = selectedChild, model.canReview(child) {
                     Section {
                         LabeledContent(GuardianCopy.text("Child’s account"), value: child.childAlias)
-                        TextField(GuardianCopy.text("Child’s approved sign-in email"), text: $childEmail)
-                            .textContentType(.emailAddress).keyboardType(.emailAddress).autocorrectionDisabled()
-                            .textInputAutocapitalization(.never).privacySensitive().accessibilityIdentifier("guardian.childDeletionEmail")
+                            .font(.headline).privacySensitive()
+                        WorkingField(GuardianCopy.text("Child’s approved sign-in email")) {
+                            TextField(GuardianCopy.text("Child’s approved sign-in email"), text: $childEmail, prompt: Text(""))
+                                .textFieldStyle(WorkingInputStyle())
+                                .textContentType(.emailAddress).keyboardType(.emailAddress).autocorrectionDisabled()
+                                .textInputAutocapitalization(.never).privacySensitive().accessibilityIdentifier("guardian.childDeletionEmail")
+                        }
                         Button(GuardianCopy.text("Verify email and review deletion")) {
                             let email = childEmail
                             clearSelection()
                             Task { await model.select(child, email: email) }
-                        }.disabled(!GuardianChildSignInEmail.isValid(childEmail)).accessibilityIdentifier("guardian.verifyDeletionEmail")
+                        }
+                        .buttonStyle(PrimaryAction())
+                        .disabled(!GuardianChildSignInEmail.isValid(childEmail)).accessibilityIdentifier("guardian.verifyDeletionEmail")
                     }
                 }
                 if let review = model.review {
-                    Section(GuardianCopy.text("Review permanent deletion")) {
+                    HouseholdSettingsSection(GuardianCopy.text("Review permanent deletion"), symbol: "trash") {
                         LabeledContent(GuardianCopy.text("Child’s account"), value: review.childAlias)
+                            .font(.headline).listRowBackground(DinnerTint.honey).privacySensitive()
                         LabeledContent(GuardianCopy.text("Setup ID"), value: String(review.enrollmentId.uuidString.lowercased().suffix(8)))
                         LabeledContent(GuardianCopy.text("Review expires"), value: GuardianCopy.date(review.expiresAt))
                         if review.verifiedBackupRetentionDays == 1 { Text(ht("Older backups may retain data for up to one day.")) }
@@ -97,7 +103,10 @@ private struct GuardianChildDeletionView: View {
                         }
                     }
                 }
-                if let message = model.message { Text(message).accessibilityIdentifier("guardian.childDeletionResult") }
+                if let message = model.message {
+                    Text(message).listRowBackground(DinnerTint.lavender)
+                        .accessibilityIdentifier("guardian.childDeletionResult")
+                }
                 if model.needsSignIn && household.emailOTPEnabled {
                     Button(ht("Sign out to verify again")) { Task { await household.signOut(); dismiss() } }
                 }
@@ -150,14 +159,17 @@ private struct GuardianChildDeletionView: View {
     }
 
     @ViewBuilder private func receiptSection(_ request: GuardianDeletionRequest) -> some View {
-        Section(GuardianCopy.text("Child account deletion receipt")) {
+        HouseholdSettingsSection(GuardianCopy.text("Child account deletion receipt"), symbol: "doc.text") {
             LabeledContent(GuardianCopy.text("Child’s account"), value: request.review.childAlias)
             Text(request.receipt.created.formatted(date: .abbreviated, time: .shortened))
+                .font(.headline).monospacedDigit()
             if let status = model.statuses[request.id] {
                 if status.status == .complete {
                     Text(GuardianCopy.text("Deletion complete. The service erased the child’s private account data and confirmed deletion of their sign-in."))
+                        .listRowBackground(DinnerTint.sage)
                 } else {
                     Text(ht("Access to this account has ended. Deletion is still pending. Check this receipt after the next daily run at 08:00 UTC. If it stays pending, open Support in Settings for help."))
+                        .listRowBackground(DinnerTint.lavender)
                     if status.appDataErased { Text(ht("Live application data has been erased.")) }
                 }
                 Text(String.localizedStringWithFormat(ht("Receipt available until %@."), GuardianCopy.date(status.receiptExpiresAt)))
@@ -188,7 +200,7 @@ struct GuardianDeletionSupportSection: View {
     @State private var emailUnavailable = false
 
     var body: some View {
-        Section(GuardianCopy.text("Help with child account deletion")) {
+        HouseholdSettingsSection(GuardianCopy.text("Help with child account deletion"), symbol: "lifepreserver") {
             Text(GuardianCopy.text("Contact support for help verifying your guardian authority. Leave the child’s personal information out of your first message."))
             if let address = configuration.supportEmailAddress, let url = Self.contactURL(address: address) {
                 Button(GuardianCopy.text("Draft an email about guardian verification")) {
@@ -236,10 +248,11 @@ private struct GuardianManualReviewView: View {
             if model.live && scenePhase == .active {
                 Section {
                     Text(GuardianCopy.text("Request a private review when the service needs more evidence of your authority to delete a child’s account. Opening a case lets the review team verify your request. Deletion requires a separate decision."))
+                        .listRowBackground(DinnerTint.lavender)
                     Button(GuardianCopy.text("Refresh my review cases")) { resetForm(); Task { await model.refresh() } }
                 }
                 ForEach(model.cases) { entry in
-                    Section(GuardianCopy.text("Private review case")) {
+                    HouseholdSettingsSection(GuardianCopy.text("Private review case"), symbol: "doc.text") {
                         LabeledContent(GuardianCopy.text("Case number"), value: entry.id.uuidString.lowercased()).textSelection(.enabled)
                         LabeledContent(GuardianCopy.text("Review status"), value: label(entry.status))
                         LabeledContent(GuardianCopy.text("Last updated"), value: GuardianCopy.date(entry.updatedAt))
@@ -253,7 +266,7 @@ private struct GuardianManualReviewView: View {
                     }
                 }
                 if model.available == true {
-                    Section(GuardianCopy.text("Choose a child setup for review")) {
+                    HouseholdSettingsSection(GuardianCopy.text("Choose a child setup for review"), symbol: "person.2") {
                         if model.children.isEmpty {
                             Text(GuardianCopy.text("No child setup is available for review here. In Guardian controls, check verification and consent for the intended email. Refresh after the child requests a sign-in code."))
                         }
@@ -262,25 +275,27 @@ private struct GuardianManualReviewView: View {
                                 chosen = child
                                 email = ""
                             } label: {
-                                VStack(alignment: .leading) {
-                                    Text(verbatim: child.childAlias)
-                                    Text(verbatim: String(child.id.uuidString.lowercased().suffix(8))).font(.caption.monospaced())
-                                    if child.identityState == .unmatched {
-                                        Text(GuardianCopy.text("Interrupted sign-in · account unconfirmed")).font(.caption)
-                                    }
-                                }
+                                HouseholdSelectionLabel(
+                                    title: child.childAlias, isSelected: chosen?.id == child.id,
+                                    detail: child.identityState == .unmatched
+                                        ? GuardianCopy.text("Interrupted sign-in · account unconfirmed") : nil,
+                                    reference: String(child.id.uuidString.lowercased().suffix(8)))
                             }.accessibilityIdentifier("guardian.manualReviewCandidate")
                         }
                     }
                     if let child = chosen {
                         Section {
                             LabeledContent(GuardianCopy.text("Child setup"), value: child.childAlias)
+                                .font(.headline).privacySensitive()
                             if child.identityState == .unmatched {
                                 Text(GuardianCopy.text("A sign-in code was requested, but the child’s account has not been confirmed. Ask the review team to investigate the interrupted setup."))
                             }
-                            TextField(GuardianCopy.text("Child’s approved sign-in email"), text: $email)
-                                .textContentType(.emailAddress).keyboardType(.emailAddress)
-                                .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
+                            WorkingField(GuardianCopy.text("Child’s approved sign-in email")) {
+                                TextField(GuardianCopy.text("Child’s approved sign-in email"), text: $email, prompt: Text(""))
+                                    .textFieldStyle(WorkingInputStyle())
+                                    .textContentType(.emailAddress).keyboardType(.emailAddress)
+                                    .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
+                            }
                             Button(GuardianCopy.text("Request private review…")) { confirming = true }
                                 .disabled(!GuardianChildSignInEmail.isValid(email))
                         }

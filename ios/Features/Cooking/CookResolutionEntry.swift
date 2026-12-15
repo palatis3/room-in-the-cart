@@ -11,6 +11,7 @@ struct CookResolutionEntry: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var lifetime = CookReviewLifetime()
     @StateObject private var model = CookResolutionEditorModel()
+    @FocusState private var focus: String?
     var body: some View {
         Group {
             if !authorize() {
@@ -50,30 +51,41 @@ struct CookResolutionEntry: View {
     private func resolutionForm(_ context: PantryCookResolution.Context) -> some View {
         WorkingForm {
             Section {
-                Text(context.record.draft.cookedTitle).font(.headline)
-                Text(cookCompletionText("The original cooking record stays unchanged. Review each unresolved use separately."))
                 if context.remainingEventIDs.isEmpty {
-                    Text(cookCompletionText("All ingredient-use reviews are saved.")).accessibilityIdentifier("cook.resolution.complete")
+                    DinnerBanner(context.record.draft.cookedTitle, pose: .checked)
+                        .listRowInsets(EdgeInsets())
+                    Text(cookCompletionText("All ingredient-use reviews are saved."))
+                        .font(.headline).accessibilityIdentifier("cook.resolution.complete")
+                } else {
+                    WorkingRecordHeading(context.record.draft.cookedTitle,
+                                         detail: cookCompletionText("The original cooking record stays unchanged. Review each unresolved use separately."),
+                                         systemImage: "list.clipboard")
                 }
             }
             if !context.remainingEventIDs.isEmpty {
                 ingredientSection(context)
                 correctionSection
+            }
+            CookResolutionNotice(model: model)
+            if !context.remainingEventIDs.isEmpty {
                 Section {
                     Button(cookCompletionText("Review this ingredient-use correction")) { Task { await model.prepare() } }
-                        .accessibilityIdentifier("cook.resolution.review")
+                        .buttonStyle(PrimaryAction()).accessibilityIdentifier("cook.resolution.review")
                     Button(cookCompletionText("Discard this draft and reload current counts")) { Task { await model.reload() } }
                 }
             }
-            CookResolutionNotice(model: model)
-        }.disabled(!model.canEdit)
+        }
+        .disabled(!model.canEdit)
+        .keyboardDoneAction(visible: focus != nil, title: dinnerText("Done"), identifier: "cook.resolution.done") { focus = nil }
     }
 
     private func ingredientSection(_ context: PantryCookResolution.Context) -> some View {
         Section(cookCompletionText("Ingredient use to review")) {
-            Picker(cookCompletionText("Ingredient use"), selection: Binding<UUID?>(get: { model.eventID }, set: { model.selectEvent($0) })) {
-                ForEach(context.remainingEventIDs, id: \.self) { id in Text(eventName(id, in: context)).tag(Optional(id)) }
-            }.pickerStyle(.menu)
+            DinnerOptionField(title: cookCompletionText("Ingredient use")) {
+                Picker(cookCompletionText("Ingredient use"), selection: Binding<UUID?>(get: { model.eventID }, set: { model.selectEvent($0) })) {
+                    ForEach(context.remainingEventIDs, id: \.self) { id in Text(eventName(id, in: context)).tag(Optional(id)) }
+                }.pickerStyle(.menu)
+            }
             if let part = model.selectedPart {
                 if let name = part.substitution { Text(cookCompletionText("Actual substitution") + ": " + name) }
                 switch part.use {
@@ -82,38 +94,46 @@ struct CookResolutionEntry: View {
                 case .notUsed: EmptyView()
                 }
             }
-            Picker(cookCompletionText("Batch to reconcile"), selection: Binding<UUID?>(get: { model.lotID }, set: { model.selectLot($0) })) {
-                Text(cookCompletionText("Choose a batch")).tag(UUID?.none)
-                ForEach(context.lots) { lot in
-                    Text(cookBatchLabel(lot)).tag(Optional(lot.id))
-                }
-            }.pickerStyle(.menu).disabled(model.batchIsFixed)
+            DinnerOptionField(title: cookCompletionText("Batch to reconcile")) {
+                Picker(cookCompletionText("Batch to reconcile"), selection: Binding<UUID?>(get: { model.lotID }, set: { model.selectLot($0) })) {
+                    Text(cookCompletionText("Choose a batch")).tag(UUID?.none)
+                    ForEach(context.lots) { lot in
+                        Text(cookBatchLabel(lot)).tag(Optional(lot.id))
+                    }
+                }.pickerStyle(.menu).disabled(model.batchIsFixed)
+            }
             if let lot = model.selectedLot {
-                LabeledContent(cookCompletionText("Current pantry count"), value: pantryCount(lot.count))
-                Text(lot.confirmedAt.formatted(date: .abbreviated, time: .shortened)).font(.caption)
+                CookBatchSummary(lot: lot)
+            } else if model.actions.contains(.outsidePantry) {
+                Text(cookCompletionText("If the food came from outside your pantry, skip the batch and choose that correction below."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
             }
         }
     }
 
     private var correctionSection: some View {
-        Section(cookCompletionText("What can you confirm?")) {
-            Picker(cookCompletionText("Choose a correction"), selection: $model.action) {
-                Text(cookCompletionText("Choose a correction")).tag(PantryCookResolution.Action?.none)
-                ForEach([PantryCookResolution.Action.outsidePantry, .alreadyIncluded, .deduct, .recount], id: \.self) { action in
-                    if model.actions.contains(action) { Text(cookResolutionAction(action)).tag(Optional(action)) }
-                }
-            }.pickerStyle(.menu).accessibilityIdentifier("cook.resolution.action")
+        Section {
+            WorkingField(cookCompletionText("What can you confirm?")) {
+                Picker(cookCompletionText("Choose a correction"), selection: $model.action) {
+                    Text(cookCompletionText("Choose a correction")).tag(PantryCookResolution.Action?.none)
+                    ForEach([PantryCookResolution.Action.outsidePantry, .alreadyIncluded, .deduct, .recount], id: \.self) { action in
+                        if model.actions.contains(action) { Text(cookResolutionAction(action)).tag(Optional(action)) }
+                    }
+                }.pickerStyle(.menu).labelsHidden().accessibilityIdentifier("cook.resolution.action")
+            }
             if let action = model.action {
-                Text(cookResolutionExplanation(action))
+                Text(cookResolutionExplanation(action)).font(.subheadline)
                 if action == .recount {
-                    Text(cookCompletionText("Remaining quantity checked now"))
-                    LedgerQuantityFields(amount: $model.remainingAmount, unit: $model.unit)
+                    LedgerQuantityFields(amount: $model.remainingAmount, unit: $model.unit, amountFocus: ($focus, "remaining"),
+                                         amountLabel: cookCompletionText("Remaining quantity checked now"))
+                        .textFieldStyle(WorkingInputStyle())
                 }
                 if action != .outsidePantry {
                     if action != .deduct { Toggle(cookCompletionText("I also know how much was used"), isOn: $model.usedKnown) }
                     if action == .deduct || model.usedKnown {
-                        Text(cookCompletionText("Actual amount used"))
-                        LedgerQuantityFields(amount: $model.usedAmount, unit: $model.unit)
+                        LedgerQuantityFields(amount: $model.usedAmount, unit: $model.unit, amountFocus: ($focus, "used"),
+                                             amountLabel: cookCompletionText("Actual amount used"))
+                            .textFieldStyle(WorkingInputStyle())
                     }
                 }
             }
@@ -123,8 +143,22 @@ struct CookResolutionEntry: View {
     private func resolutionReview(_ review: PantryCookResolution.Review) -> some View {
         JournalList {
             Section(cookCompletionText("Review ingredient-use correction")) {
-                Text(cookResolutionAction(review.decision.action)).font(.headline)
-                Text(cookResolutionExplanation(review.decision.action))
+                if let context = model.context {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(verbatim: eventName(review.eventID, in: context)).marketJournalTitle(.title2)
+                        if let name = context.record.draft.parts.first(where: { $0.id == review.eventID })?.substitution {
+                            LabeledContent(cookCompletionText("Actual substitution"), value: name)
+                        }
+                        if let lot = context.lots.first(where: { $0.id == review.decision.lotID }) {
+                            LabeledContent(cookCompletionText("Batch to reconcile"), value: cookBatchLabel(lot))
+                        }
+                    }
+                    .dinnerPaper().listRowInsets(EdgeInsets())
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(cookResolutionAction(review.decision.action)).font(.headline)
+                    Text(cookResolutionExplanation(review.decision.action)).font(.subheadline)
+                }
                 if let basis = review.reconstructionBasis {
                     LabeledContent(cookCompletionText("Original checked count before cooking"), value: pantryQuantity(basis))
                     if let reconstruction = review.reconstruction {
@@ -158,6 +192,7 @@ struct CookResolutionEntry: View {
             CookResolutionNotice(model: model)
             Section {
                 Button(cookCompletionText(model.attempted ? "Retry the same correction" : "Confirm ingredient-use correction")) { Task { await model.confirm() } }
+                    .buttonStyle(PrimaryAction())
                     .disabled(model.busy || !model.hasAccess).accessibilityIdentifier("cook.resolution.confirm")
                 if model.attempted {
                     Button(cookCompletionText("Reload saved ingredient use")) { Task { await model.reload() } }.disabled(model.busy)
@@ -171,13 +206,16 @@ private struct CookResolutionNotice: View {
     var body: some View {
         if model.busy { ProgressView(cookCompletionText("Working…")) }
         if let notice = model.notice {
-            switch notice {
-            case .unavailable: Text(cookCompletionText("Saved ingredient use could not be verified. Reload before making a correction."))
-            case .invalid: Text(cookCompletionText("Choose an available correction and enter the amounts you actually checked."))
-            case .changed: Text(cookCompletionText("The saved use, count or holds changed. Reload and review before confirming."))
-            case .uncertain: Text(cookCompletionText("This correction may have saved. Retry the same correction or reload the saved ingredient use."))
-            case .saved: Text(cookCompletionText("The ingredient-use correction was saved. The original cooking record is preserved."))
+            Group {
+                switch notice {
+                case .unavailable: Text(cookCompletionText("Saved ingredient use could not be verified. Reload before making a correction."))
+                case .invalid: Text(cookCompletionText("Choose an available correction and enter the amounts you actually checked."))
+                case .changed: Text(cookCompletionText("The saved use, count or holds changed. Reload and review before confirming."))
+                case .uncertain: Text(cookCompletionText("This correction may have saved. Retry the same correction or reload the saved ingredient use."))
+                case .saved: Text(cookCompletionText("The ingredient-use correction was saved. The original cooking record is preserved."))
+                }
             }
+            .foregroundStyle(notice == .saved ? Theme.ink : Theme.warning)
         }
     }
 }

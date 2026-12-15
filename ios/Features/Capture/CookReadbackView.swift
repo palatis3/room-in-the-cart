@@ -15,22 +15,23 @@ import AVFoundation
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             VStack(alignment: .leading, spacing: 12) {
                 if model.canRead {
-                    Text(captureText("Current dated cook instruction")).font(.headline)
+                    Text(captureText("Current dated cook instruction")).marketJournalTitle(.title3)
                     Text(model.instruction.createdAt.formatted(Date.FormatStyle(
                         date: .abbreviated, time: .shortened, locale: Locale(identifier: model.instruction.localeIdentifier)
-                    )))
+                    ))).font(.subheadline).foregroundStyle(Theme.secondary)
                     Text(model.instruction.text).textSelection(.enabled)
+                        .modifier(MarketJournalPaper(verticalInset: 10))
                     if model.voiceOverActive {
                         Text(captureText("VoiceOver can read this instruction. Separate playback is stopped."))
                     }
                     if model.state == .speaking {
-                        Button(captureText("Pause readback")) { model.pause() }
+                        playbackControl("Pause readback", symbol: "pause.fill") { model.pause() }
                     } else if model.state == .paused {
-                        Button(captureText("Resume readback")) { model.resume() }.disabled(!model.canResume)
+                        playbackControl("Resume readback", symbol: "play.fill") { model.resume() }.disabled(!model.canResume)
                     }
-                    Button(captureText("Read from beginning")) { model.playFromBeginning() }
+                    playbackControl("Read from beginning", symbol: "backward.end.fill") { model.playFromBeginning() }
                         .disabled(!model.canStart).accessibilityIdentifier("capture.readback.play")
-                    Button(captureText("Stop readback")) { model.stop() }.disabled(model.state == .stopped)
+                    playbackControl("Stop readback", symbol: "stop.fill") { model.stop() }.disabled(model.state == .stopped)
                     if model.state == .stopped && !model.voiceOverActive && !model.canStart {
                         Text(captureText("Prepare the instruction again to start a new readback."))
                     }
@@ -50,5 +51,14 @@ import AVFoundation
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in model.stop() }
         .onDisappear { model.stop() }
+    }
+
+    private func playbackControl(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(captureText(title), systemImage: symbol)
+                .font(.body.weight(.semibold)).multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+        }
+        .accessibilityLabel(captureText(title))
     }
 }

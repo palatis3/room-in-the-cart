@@ -2474,7 +2474,11 @@ import XCTest
         let edge = app.sliders["Left edge"]
         reveal(edge)
         edge.adjust(toNormalizedSliderPosition: 0.21)
-        tap(app.buttons["receipt.assistance.previewCrop"])
+        let previewCrop = app.buttons["receipt.assistance.previewCrop"]
+        XCTAssertTrue(previewCrop.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(app.frame.contains(previewCrop.frame))
+        capture("Checkout crop keeps local preview within reach")
+        tap(previewCrop)
         let localReading = app.buttons["Use this local text instead of sharing the crop"]
         reveal(localReading)
         XCTAssertFalse(app.buttons["assistance.useWording"].exists)
@@ -4565,6 +4569,7 @@ import XCTest
         let readbackDate = preparedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: recipientLocale))
         reveal(app.staticTexts["Current dated cook instruction"])
         XCTAssertTrue(app.staticTexts[readbackDate].waitForExistence(timeout: 5), "Expected Spanish readback date: \(readbackDate)")
+        capture("Cook readback follows the recipient language")
         tap(app.buttons["Review this saved copy"])
         reveal(reopenedInstruction, initiallyUpward: false)
         XCTAssertEqual(reopenedInstruction.value as? String, copy)

@@ -70,6 +70,7 @@ struct SharedMealFacts: View {
 }
 
 struct SharedMealEditor: View {
+    @Environment(\.locale) private var locale
     @ObservedObject var model: HouseholdShopModel
     let meals: [SharedMealOccurrence]
     let presentDay: (SharedMealDaySelection) -> Void
@@ -79,7 +80,7 @@ struct SharedMealEditor: View {
     }
 
     var body: some View {
-        Section(ht("Shared meal plan")) {
+        Section {
             if let edit = model.draft.mealEdit, let meal = edit.meal {
                 if edit.proposalID != nil || edit.changeProposalID != nil || edit.dinnerSwap == true || edit.attendanceReply != nil || edit.repeatPlanID != nil { SharedMealFacts(meal: meal) }
                 else { fields(for: edit.occurrenceID, meal: meal) }
@@ -87,11 +88,18 @@ struct SharedMealEditor: View {
                 ForEach(meals) { occurrence in
                     VStack(alignment: .leading) {
                         SharedMealFacts(meal: occurrence.meal)
-                        Button(ht("Edit this meal")) { start(occurrence.id, occurrence.meal) }
-                        Button(ht("Review removing this meal"), role: .destructive) { start(occurrence.id, nil) }
+                        let context = occurrence.meal.title + ", " + sharedMealScheduleText(occurrence.meal.day, locale: locale)
+                        Button { start(occurrence.id, occurrence.meal) } label: {
+                            Text(ht("Edit this meal")).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }.accessibilityValue(Text(verbatim: context))
+                        Button(role: .destructive) { start(occurrence.id, nil) } label: {
+                            Text(ht("Review removing this meal")).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }.accessibilityValue(Text(verbatim: context))
                     }.buttonStyle(.borderless)
                 }
-                Button(ht("Add a meal")) {
+                Button(ht("Add a meal"), systemImage: "plus") {
                     start(UUID(), SharedMeal(title: "", day: nil, kind: "dinner", portions: 1, protected: false))
                 }.disabled(meals.count >= 100)
                     .accessibilityIdentifier("sharedMeal.add")
@@ -100,8 +108,11 @@ struct SharedMealEditor: View {
             }
             if model.draft.mealEdit != nil {
                 Text(ht("Check the shared packs and quote below. Changing a meal does not calculate or remove packs automatically."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 Button(ht("Discard meal edit")) { model.draft.mealEdit = nil }
             }
+        } header: {
+            HistoryHeading(ht("Shared meal plan"), symbol: "fork.knife")
         }
     }
 
@@ -235,10 +246,17 @@ private struct SharedMealDayPicker: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text(verbatim: sharedMealScheduleText(sharedMealDay(selected), locale: locale))
-                    .marketJournalTitle(.title2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("sharedMeal.dayPreview")
+                HStack {
+                    Text(verbatim: sharedMealScheduleText(sharedMealDay(selected), locale: locale))
+                        .marketJournalTitle(.title2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("sharedMeal.dayPreview")
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        DinnerPear(.date, size: 52, acknowledgement: Int(selected.timeIntervalSinceReferenceDate))
+                    }
+                }
+                .dinnerPaper()
                 dateControl
                 Button(ht("Use this day")) { save(sharedMealDay(selected)) }
                     .buttonStyle(PrimaryAction())
@@ -333,22 +351,37 @@ struct SharedMealMovesView: View {
         return scope
     }
     private var bindingID: SharedMealChangeScope? { household.sharedMealChangeScope }
+    @ViewBuilder private var weekButtons: some View {
+        ForEach([-7, 7], id: \.self) { offset in
+            Button {
+                if let day = mealCalendar().date(byAdding: .day, value: offset, to: weekStart) { weekStart = day }
+            } label: {
+                Label(dinnerText(offset < 0 ? "Previous week" : "Next week"),
+                      systemImage: offset < 0 ? "chevron.backward" : "chevron.forward")
+                    .font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+        }
+    }
+
     var body: some View {
         WorkingForm {
             if let plan, let bindingID, reviewedScope == bindingID,
                plan.shopId == context?.shopId.flatMap(UUID.init(uuidString:)), plan.shopper == (context?.role == "shopper") {
-                Section(dinnerText("This week")) {
-                    WorkingRecordHeading(ht("Shared meal dates"),
+                Section {
+                    HistoryPanel(ht("Shared meal dates"),
                         detail: ht(plan.shopper ? "Open a dinner to check portions and decisions. Review proposed dates below."
                             : "Open a dinner to see its details and decisions. Only the shopper can change the list."),
-                        systemImage: "calendar")
+                        pose: .date, acknowledgement: Int(weekStart.timeIntervalSinceReferenceDate))
                     DatePicker(dinnerText("Week starting"), selection: $weekStart, displayedComponents: .date)
                         .environment(\.timeZone, mealCalendar().timeZone)
-                    HStack {
-                        Button(dinnerText("Previous week")) { if let day = mealCalendar().date(byAdding: .day, value: -7, to: weekStart) { weekStart = day } }
-                        Spacer()
-                        Button(dinnerText("Next week")) { if let day = mealCalendar().date(byAdding: .day, value: 7, to: weekStart) { weekStart = day } }
-                    }.buttonStyle(.borderless)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { weekButtons }
+                        VStack(alignment: .leading, spacing: 4) { weekButtons }
+                    }
+                    .buttonStyle(.borderless)
                     let meals = sharedWeekMeals(plan.meals, starting: weekStart)
                     if plan.phase == "placed" { Text(weekReviewText("Current menu after delivery")).font(.headline) }
                     if meals.isEmpty { Text(weekReviewText("No shared meals scheduled for these seven days.")) }
@@ -364,12 +397,13 @@ struct SharedMealMovesView: View {
                                 HouseholdCheckLink(household: household, dinner: row.id)
                             }
                         } label: {
-                            VStack(alignment: .leading) {
-                                Text(verbatim: row.meal.title).font(.headline)
-                                Text(verbatim: sharedMealScheduleText(row.meal.day, locale: locale))
-                            }
+                            HistoryRouteLabel(row.meal.title, detail: sharedMealScheduleText(row.meal.day, locale: locale),
+                                              symbol: "fork.knife", tint: DinnerTint.sage)
                         }
+                        .disclosureGroupStyle(LabeledFormDisclosureStyle(identifier: "sharedMeal.week." + row.id.uuidString))
                     }
+                } header: {
+                    HistoryHeading(dinnerText("This week"), symbol: "calendar")
                 }
                 if plan.phase == "draft" || plan.phase == "placed" {
                     weekTools(plan, scope: bindingID)
@@ -413,7 +447,7 @@ struct SharedMealMovesView: View {
                                 .disabled(review == nil)
                         }
                     } else {
-                        Section(ht("Propose a meal move")) {
+                        Section {
                             Picker(ht("Meal to move"), selection: $occurrenceID) {
                                 Text(ht("Choose a meal")).tag(nil as UUID?)
                                 ForEach(plan.meals) { Text(verbatim: "\($0.meal.title) · \(sharedMealScheduleText($0.meal.day))").tag(Optional($0.id)) }
@@ -427,11 +461,14 @@ struct SharedMealMovesView: View {
                                     Task { await run { service in
                                         try await service.proposeMealMove(id: proposalID, occurrenceID: occurrence.id, day: sharedMealDay(day), plan: plan)
                                     } }
-                                }.disabled(occurrence.meal.day == sharedMealDay(day))
+                                }.buttonStyle(PrimaryAction(journal: true))
+                                    .disabled(occurrence.meal.day == sharedMealDay(day))
                             }
+                        } header: {
+                            HistoryHeading(ht("Propose a meal move"), symbol: "calendar.badge.plus")
                         }
                     }
-                    Section(ht("Meal move proposals")) {
+                    Section {
                         if plan.proposals.isEmpty { Text(ht("No current meal moves to review.")) }
                         ForEach(plan.proposals) { move in
                             if let occurrence = plan.meals.first(where: { $0.id == move.occurrenceId }) {
@@ -445,6 +482,8 @@ struct SharedMealMovesView: View {
                                 }
                             }
                         }
+                    } header: {
+                        HistoryHeading(ht("Meal move proposals"), symbol: "calendar.badge.clock")
                     }
                 }
             }
@@ -629,7 +668,7 @@ private struct SharedWeekRepeatSection: View {
             }
             if current, loaded, let series {
                 let currentPlan = receiptMenu ?? plan
-                Section(weekReviewText("Shared repeat week")) {
+                Section {
                     LabeledContent(weekReviewText("For this week"), value: weekDates(start))
                     Text(weekReviewText("Each dinner has its own grocery review. Both planners can return to this list to see what was saved."))
                     if household.storeQuoteScope != nil {
@@ -679,9 +718,11 @@ private struct SharedWeekRepeatSection: View {
                         Button(weekReviewText("Start a fresh review")) { self.series = nil; selections = [:]; requestID = UUID() }
                     }
                     Button(ht("Refresh")) { Task { await load() } }
+                } header: {
+                    HistoryHeading(weekReviewText("Shared repeat week"), symbol: "repeat")
                 }
             } else if current, plan.phase == "draft", loaded, !candidates.isEmpty {
-                Section(weekReviewText("Shared repeat week")) {
+                Section {
                     DisclosureGroup(isExpanded: $openReview) {
                         if let previous = mealCalendar().date(byAdding: .day, value: -7, to: start) {
                             LabeledContent(weekReviewText("From last week"), value: weekDates(previous))
@@ -710,9 +751,12 @@ private struct SharedWeekRepeatSection: View {
                         }
                         Text(weekReviewText("Save the selected dinners for both planners to review. The shopper confirms grocery changes one dinner at a time."))
                         Button(weekReviewText("Save shared review")) { Task { await stage() } }
+                            .buttonStyle(PrimaryAction(journal: true))
                             .disabled(selections.isEmpty).accessibilityIdentifier("week.series.stage")
                     } label: { Text(dinnerText("Repeat last week")) }
                     .disclosureGroupStyle(LabeledFormDisclosureStyle(label: dinnerText("Repeat last week"), identifier: "week.series.open"))
+                } header: {
+                    HistoryHeading(weekReviewText("Shared repeat week"), symbol: "repeat")
                 }
             }
             if failed && current {

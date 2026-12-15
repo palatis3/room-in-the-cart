@@ -71,6 +71,16 @@ func captureText(_ key: String) -> String { String(localized: String.Localizatio
         ScrollViewReader { scroll in
             VStack(spacing: 0) {
                 captureForm(scroll)
+                // Live speech can insert several rows above the editor. Keep Stop in reach.
+                if model.listening {
+                    Button { model.stopSpeech() } label: {
+                        Label(captureText("Stop recording and review"), systemImage: "stop.circle.fill")
+                    }
+                    .buttonStyle(PrimaryAction())
+                    .accessibilityIdentifier("capture.stopSpeech")
+                    .padding(.horizontal).padding(.vertical, 8)
+                    .background(Theme.canvas)
+                }
                 if sourceTextFocused || structuredFieldFocus != nil {
                     keyboardDoneBar
                 }
@@ -124,7 +134,7 @@ func captureText(_ key: String) -> String { String(localized: String.Localizatio
                 }
                 StructuredCaptureReviewView(lines: $structuredLines, corrections: corrections, correctionScope: correctionScope,
                     fieldFocus: $structuredFieldFocus, naturalBatch: $naturalBatch, currentPickupID: currentPickup?.id,
-                    availablePickups: availablePickups, authorizePickup: authorizePickup, destination: destination,
+                    availablePickups: availablePickups, authorizePickup: authorizePickup, scroll: scroll, destination: destination,
                     source: model.acceptedEvidence?.source ?? .typed, context: requestMode ? .request : .list, originalText: model.acceptedEvidence?.text ?? model.text,
                     imageData: model.acceptedEvidence?.previewImageData ?? model.acceptedEvidence?.sourceImageData,
                     authorize: authorize, onBack: { reviewingFields = false }) { lines in
@@ -132,38 +142,36 @@ func captureText(_ key: String) -> String { String(localized: String.Localizatio
                         onReviewed(capture); if dismissOnReview { dismiss() }
                     }
             } else {
-            Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(captureText("Actual destination") + ": " + destination)
-                        .marketJournalTitle(.title3)
-                    Text(captureText(requestMode ? "Capture is optional. You can always type your request." : "Capture is optional. You can always type your list."))
-                    Text(captureText(requestMode ? "Speech and photo text recognition run on this iPhone. Review the request before sending." :
-                        "Speech and photo text recognition run on this iPhone. Nothing is added until you review the list."))
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
-                }
-                .padding(.vertical, 4)
-            }
+            HistoryPanel(captureText("Actual destination") + ": " + destination,
+                detail: captureText(requestMode ? "Capture is optional. You can always type your request." : "Capture is optional. You can always type your list."),
+                pose: model.candidate == nil ? .book : .search,
+                tint: model.candidate == nil ? DinnerTint.lavender : DinnerTint.honey)
             if let candidate = model.candidate {
-                Section(captureText("Captured wording — check before using")) {
+                Section {
                     evidence(candidate)
                     if !model.busy {
                         Button(captureText("Use captured text")) { model.acceptCandidate(); reviewFocused = true }
+                            .buttonStyle(PrimaryAction(journal: true))
                             .accessibilityIdentifier("capture.useText")
                             .id("capture.useText").accessibilityFocused($capturedTextFocused)
                         Button(captureText("Keep my typed draft")) { model.discardCandidate() }
                     }
+                } header: {
+                    HistoryHeading(captureText("Captured wording — check before using"), symbol: "text.magnifyingglass")
                 }
             }
             if !model.wordRepairs.isEmpty && model.candidate == nil && !model.busy {
-                Section(captureText("Words to check")) {
+                Section {
                     ForEach(model.wordRepairs) { repair in
                         SpeechRepairEditor(repair: repair, text: model.text) { replacement in
                             if authorize() { model.resolveWord(repair, as: replacement) }
                         }
                     }
+                } header: {
+                    HistoryHeading(captureText("Words to check"), symbol: "character.magnify")
                 }
             }
-            Section(captureText(requestMode ? "Your editable request" : "Your editable list")) {
+            Section {
                 if !requestMode {
                     Toggle(captureText("Split a spoken or typed list into items"), isOn: $model.naturalListMode)
                         .disabled(model.busy || loadingPhoto || model.closed)
@@ -171,24 +179,43 @@ func captureText(_ key: String) -> String { String(localized: String.Localizatio
                 }
                 if requestMode || !model.naturalListMode {
                     Text(captureText(requestMode ? "Review one request at a time. Check the item, amount, packs, purpose and exclusions; skip any other captured lines." : "One item per line. Check item names, amounts, units and any exclusions."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 TextEditor(text: $model.text)
                     .captureDraftEditor(focused: sourceTextFocused)
                     .frame(minHeight: 180)
+                    .overlay(alignment: .topLeading) {
+                        if model.text.isEmpty && !sourceTextFocused {
+                            Text(captureText("2 pears for lunch"))
+                                .foregroundStyle(Theme.secondary)
+                                .padding(.horizontal, 10).padding(.vertical, 12)
+                                .allowsHitTesting(false).accessibilityHidden(true)
+                        }
+                    }
                     .focused($sourceTextFocused)
                     .accessibilityLabel(captureText(requestMode ? "Request text to review" : "List text to review"))
                     .id("capture.editor")
                     .accessibilityIdentifier("capture.editor")
                     .accessibilityFocused($reviewFocused)
                     .disabled(model.busy || loadingPhoto || model.closed)
+                if (try? CaptureLimits.validate(model.text)) == nil {
+                    Text(captureText("Use up to 200 lines and 20,000 characters."))
+                        .font(.subheadline).foregroundStyle(Theme.error)
+                }
                 if let evidence = model.acceptedEvidence {
                     DisclosureGroup(captureText("Compare with the original")) { self.evidence(evidence) }
                 }
                 if model.containsExclusion {
                     Label(captureText("This wording may exclude an item. Check the exclusion before continuing."), systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(Theme.warning)
                 }
+            } header: {
+                HistoryHeading(captureText(requestMode ? "Your editable request" : "Your editable list"), symbol: "square.and.pencil")
             }
-            Section(captureText("Optional capture")) {
+            Section {
+                Text(captureText(requestMode ? "Speech and photo text recognition run on this iPhone. Review the request before sending." :
+                    "Speech and photo text recognition run on this iPhone. Nothing is added until you review the list."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 PasteButton(payloadType: String.self) { values in
                     Task { @MainActor in
                         if authorize() && !loadingPhoto { model.stagePaste(values) }
@@ -197,27 +224,28 @@ func captureText(_ key: String) -> String { String(localized: String.Localizatio
                     .accessibilityLabel(captureText("Paste selected text for review"))
                     .disabled(model.busy || loadingPhoto || model.closed)
                 PhotosPicker(selection: $photo, matching: .images, preferredItemEncoding: .current) {
-                    Label(captureText("Read text from a selected photo"), systemImage: "photo")
+                    WorkingRouteLabel(captureText("Read text from a selected photo"), systemImage: "photo")
                 }.disabled(model.busy || loadingPhoto || model.closed)
-                if model.listening {
-                    Button(captureText("Stop recording and review")) { model.stopSpeech() }
-                        .accessibilityIdentifier("capture.stopSpeech")
-                } else if model.busy {
+                if model.busy && !model.listening {
                     Button(captureText("Cancel capture")) { model.stopSpeech() }
-                } else {
+                } else if !model.busy {
                     Button { model.startSpeech() } label: {
-                        Label(captureText("Dictate on this iPhone"), systemImage: "mic")
+                        WorkingRouteLabel(captureText("Dictate on this iPhone"), systemImage: "mic")
                     }.disabled(loadingPhoto || model.closed).accessibilityIdentifier("capture.startSpeech")
-                }
-                if !requestMode, !model.busy {
-                    Button(captureText("Optional online transcription")) { voiceSelection = .init(original: model.text) }
-                        .disabled(loadingPhoto || model.closed).accessibilityIdentifier("capture.onlineVoice")
                 }
                 if model.busy || loadingPhoto {
                     ProgressView(captureText(model.listening ? "Listening — tap Stop when finished" : "Preparing text for review…"))
                 }
                 Text(captureText("Recording stops after 45 seconds. Raw audio is not saved. Unsupported speech languages keep the typed path available."))
-                    .font(.footnote)
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+            } header: {
+                HistoryHeading(captureText("Optional capture"), symbol: "text.viewfinder")
+            }
+            if !requestMode, !model.busy {
+                Button { voiceSelection = .init(original: model.text) } label: {
+                    WorkingRouteLabel(captureText("Optional online transcription"), systemImage: "cloud")
+                }
+                .disabled(loadingPhoto || model.closed).accessibilityIdentifier("capture.onlineVoice")
             }
             if let failure = model.failure {
                 Section {
@@ -237,7 +265,7 @@ func captureText(_ key: String) -> String { String(localized: String.Localizatio
                         .disabled(model.busy || loadingPhoto || model.candidate != nil || model.closed)
                 }
                 Button(captureText("Review captured fields")) { stageFields() }
-                    .buttonStyle(PrimaryAction())
+                    .buttonStyle(PrimaryAction(journal: true))
                     .disabled(!canStageFields || loadingPhoto || !authorize()).accessibilityIdentifier("capture.reviewFields")
                 if stagingIssue == .guest {
                     Text(captureText("This may be a guest change. Open Guests and protected portions to choose the meal, group and new total before previewing."))

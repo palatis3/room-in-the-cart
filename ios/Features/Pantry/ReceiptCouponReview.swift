@@ -102,15 +102,18 @@ struct ReceiptCouponReviewLink: View {
             Button {
                 reviewing = true
             } label: {
-                VStack(alignment: .leading, spacing: 5) {
-                    Label(shelfText(readOnly ? "Pinned coupon terms" : "Review pinned coupons"), systemImage: "tag")
+                VStack(alignment: .leading, spacing: 3) {
+                    PantryRouteLabel(shelfText(readOnly ? "Pinned coupon terms" : "Review pinned coupons"), systemImage: "tag")
                     if readOnly, let first = ledger.workspace.shops.lazy.compactMap({ couponLines(in: $0, pickupID: pickupID).first }).first,
                        let pin = first.pinnedCoupon {
                         Text(verbatim: first.name).font(.headline)
                         Text(couponTermsLabel(pin.terms) + " · " + shelfFormat("Valid through %@", ledgerMealDay(pin.terms.validThrough)))
                             .font(.subheadline).foregroundStyle(Theme.secondary)
                     }
-                }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .contentShape(Rectangle())
             }
             .accessibilityIdentifier(readOnly ? "receipt.couponTerms" : "receipt.reviewCoupons")
             .sheet(isPresented: $reviewing) {
@@ -139,19 +142,30 @@ private struct ReceiptCouponList: View {
             if authorized() {
                 switch source {
                 case .draftTerms:
-                    Text(shelfText("Select the purchased item and include its printed coupon line. Save the receipt, then review the discount."))
+                    HistoryPanel(shelfText("Before you save the receipt"),
+                                 detail: shelfText("Select the purchased item and include its printed coupon line. Save the receipt, then review the discount."),
+                                 pose: .search, tint: DinnerTint.honey)
                 case .purchase(_, let header):
                     ReviewedReceiptHeading(header: header)
-                    if failed { Button(putawayText("Could not load receipt decisions.") + " " + pantryText("Retry")) { Task { await load() } } }
-                    else if saved == nil { ProgressView() }
-                    else if saved?.products.isEmpty == true {
-                        Text(shelfText("This purchase has no saved item line to check against a coupon."))
-                    }
+                    if failed {
+                        Button { Task { await load() } } label: {
+                            ShopActionLabel(putawayText("Could not load receipt decisions.") + " " + pantryText("Retry"),
+                                            systemImage: "arrow.clockwise")
+                        }
+                    } else if let saved {
+                        if saved.products.isEmpty {
+                            Text(shelfText("This purchase has no saved item line to check against a coupon."))
+                                .font(.callout).foregroundStyle(Theme.secondary)
+                        } else if !model.workspace.shops.contains(where: { saved.permits(shop: $0) && !couponLines(in: $0, pickupID: pickupID).isEmpty }) {
+                            Text(shelfText("No pinned coupons match this purchase’s shopping list and currency."))
+                                .font(.callout).foregroundStyle(Theme.secondary)
+                        }
+                    } else { ProgressView() }
                 }
                 ForEach(model.workspace.shops) { shop in
                     let lines = couponLines(in: shop, pickupID: pickupID)
                     if !lines.isEmpty, saved?.permits(shop: shop) != false {
-                        Section([shop.title, shop.currentStop.name].filter { !$0.isEmpty }.joined(separator: " · ")) {
+                        Section {
                             ForEach(lines) { line in
                                 if let pin = line.pinnedCoupon {
                                     if case .purchase(let pantry, _) = source, let saved,
@@ -164,24 +178,39 @@ private struct ReceiptCouponList: View {
                                     } else { terms(line, pin) }
                                 }
                             }
+                        } header: {
+                            HistoryHeading([shop.title, shop.currentStop.name].filter { !$0.isEmpty }.joined(separator: " · "),
+                                           symbol: "basket")
                         }
                     }
                 }
             }
         }
         .navigationTitle(shelfText("Pinned coupon terms"))
+        .navigationBarTitleDisplayMode(.inline)
+        .privacySensitive()
         .task { await load() }
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button(ledgerText("Done")) { dismiss() } } }
     }
 
     private func terms(_ line: ShoppingLine, _ pin: PinnedShopCoupon) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(line.name).font(.headline)
+        VStack(alignment: .leading, spacing: 6) {
+            ShopValuePair {
+                Text(verbatim: line.name).font(.headline)
+                Text(pin.clipped ? shelfText("Clipped") : shelfText("To clip"))
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+            }
             Text(couponTermsLabel(pin.terms))
             Text(shelfFormat("Valid through %@", ledgerMealDay(pin.terms.validThrough)))
-            Text(pin.clipped ? shelfText("Clipped") : shelfText("To clip"))
-            if pin.receipt != nil { CouponReceiptResult(coupon: pin) }
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+            if pin.receipt != nil {
+                ReceiptPerforation()
+                CouponReceiptResult(coupon: pin)
+            }
         }
+        .monospacedDigit()
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 5)
     }
 
     private func load() async {
@@ -261,7 +290,11 @@ private struct ReceiptCouponEditor: View {
     var body: some View {
         WorkingForm {
             if authorize() {
-                Section(line.name) { CouponTermsSummary(coupon: coupon) }
+                Section {
+                    CouponTermsSummary(coupon: coupon)
+                } header: {
+                    HistoryHeading(line.name, symbol: "tag")
+                }
                 Section { ReviewedReceiptHeading(header: saved.header) }
                 if let previous = coupon.receipt, previous.receiptID != saved.header.id {
                     Text(shelfText("This coupon is linked to another purchase. Clear its receipt link to review this purchase."))
@@ -274,11 +307,16 @@ private struct ReceiptCouponEditor: View {
                         Toggle(pantryText("I checked the purchase date."), isOn: Binding(
                             get: { legacyPurchaseDate != nil },
                             set: { legacyPurchaseDate = $0 ? (legacyPurchaseDate ?? saved.header.date) : nil }))
+                            .toggleStyle(LabeledRowToggleStyle())
                     }
                     itemSection
-                    if sourceChanged { Text(shelfText("The saved receipt changed. Reopen the purchase to review its lines.")) }
+                    discountSection
+                    if sourceChanged {
+                        Text(shelfText("The saved receipt changed. Reopen the purchase to review its lines."))
+                            .foregroundStyle(Theme.warning)
+                    }
                     Button(shelfText("Save receipt coupon review")) { Task { await save() } }
-                        .buttonStyle(PrimaryAction())
+                        .buttonStyle(PrimaryAction(journal: true))
                         .disabled(evidence(from: saved) == nil || checking || model.saving || model.hasPendingSave)
                         .accessibilityIdentifier("receipt.couponSave")
                 }
@@ -288,45 +326,71 @@ private struct ReceiptCouponEditor: View {
                 }
                 if model.error != nil || model.hasPendingSave { LedgerSaveStatus(model: model, showsLastSave: false) }
             }
-        }.navigationTitle(shelfText("Receipt coupon"))
+        }
+        .navigationTitle(shelfText("Receipt coupon"))
+        .navigationBarTitleDisplayMode(.inline)
+        .privacySensitive()
         .keyboardDoneAction(visible: field, title: pantryText("Done"), identifier: "receipt.couponKeyboardDone") { field = false }
     }
 
     private var itemSection: some View {
-        Section(shelfText("Check against the receipt")) {
-            Picker(shelfText("Purchased item line"), selection: $productRow) {
-                Text(shelfText("Choose a receipt line")).tag(nil as UUID?)
-                ForEach(saved.products) { row in Text(verbatim: row.original).tag(Optional(row.id)) }
-            }.accessibilityIdentifier("receipt.couponProduct")
+        Section {
+            // These decisions preserve the printed evidence. Later price corrections live in purchase history.
+            lineMenu(shelfText("Purchased item line"), rows: saved.products, selection: $productRow, id: "receipt.couponProduct")
             CouponCheckFields(termsSize: coupon.terms.qualifyingSize, count: $count, size: $size).focused($field)
             if let day {
                 Text(couponStatusLabel(coupon.terms.qualification(on: day,
                     check: productRow == nil ? nil : CouponCheckFields.check(count: count, size: size))))
+                    .font(.body.weight(.semibold))
             }
+        } header: {
+            HistoryHeading(shelfText("Check against the receipt"), symbol: "basket")
+        }
+    }
+
+    private var discountSection: some View {
+        Section {
+            let discounts = saved.discounts
             Picker(shelfText("Discount on receipt"), selection: $discount) {
                 Text(shelfText("Unverified")).tag(DiscountEntry.unknown)
-                Text(shelfText("I checked the receipt and found no discount")).tag(DiscountEntry.absent)
-                if !saved.discounts.isEmpty {
-                    Text(shelfText("I found the printed discount")).tag(DiscountEntry.printed)
+                Text(shelfText("I checked the receipt and found no discount")).fixedSize(horizontal: false, vertical: true)
+                    .tag(DiscountEntry.absent)
+                if !discounts.isEmpty {
+                    Text(shelfText("I found the printed discount")).fixedSize(horizontal: false, vertical: true)
+                        .tag(DiscountEntry.printed)
                 }
-            }.accessibilityIdentifier("receipt.couponOutcome")
-            if saved.discounts.isEmpty {
+            }
+            .pickerStyle(.inline)
+            .accessibilityIdentifier("receipt.couponOutcome")
+            if discounts.isEmpty {
                 Text(shelfText("To add a printed coupon line, review the receipt again and include that line in this purchase."))
-                    .font(.footnote)
+                    .font(.footnote).foregroundStyle(Theme.secondary)
             }
             if discount == .printed {
-                Picker(shelfText("Printed discount line"), selection: $discountRow) {
-                    Text(shelfText("Choose a receipt line")).tag(nil as UUID?)
-                    ForEach(saved.discounts) { row in Text(verbatim: row.original).tag(Optional(row.id)) }
-                }.accessibilityIdentifier("receipt.couponDiscountLine")
+                lineMenu(shelfText("Printed discount line"), rows: discounts, selection: $discountRow, id: "receipt.couponDiscountLine")
                 WorkingField(shelfFormat("Discount amount shown (%@)", shop.basis.currency.rawValue)) {
                     workingTextField(shelfFormat("Discount amount shown (%@)", shop.basis.currency.rawValue), text: $amount).keyboardType(.decimalPad)
                         .focused($field).accessibilityIdentifier("receipt.couponAmount")
                 }
                 if !amount.isEmpty && evidence(from: saved) == nil {
-                    Text(shelfText("Check the amount against the selected printed line.")).font(.footnote)
+                    Text(shelfText("Check the amount against the selected printed line.")).font(.footnote).foregroundStyle(Theme.warning)
                 }
             }
+        } header: {
+            HistoryHeading(shelfText("Discount on receipt"), symbol: "tag")
+        } footer: {
+            Text(shelfText("Reviewing a coupon leaves your paid receipt total unchanged."))
+        }
+    }
+
+    private func lineMenu(_ title: String, rows: [ReviewedReceiptDecision], selection: Binding<UUID?>, id: String) -> some View {
+        let placeholder = shelfText("Choose a receipt line")
+        let wording = rows.first { $0.id == selection.wrappedValue }?.original
+        return journalStackedMenu(title, value: wording ?? placeholder, id: id) {
+            Picker(title, selection: selection) {
+                Text(placeholder).tag(nil as UUID?)
+                ForEach(rows) { row in Text(verbatim: row.original).tag(Optional(row.id)) }
+            }.pickerStyle(.inline)
         }
     }
 

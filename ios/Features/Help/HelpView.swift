@@ -18,73 +18,68 @@ struct PrivateListSharingGuide: View {
 
 /// Place directly in the Settings Form. All articles remain available offline.
 struct HelpSettingsSection: View {
+    var showHelp = true
+    var showPrivacy = true
+    var showSupport = true
+
     var body: some View {
-        Section(helpText("Help and privacy")) {
-            NavigationLink { HelpCenterView() } label: {
-                WorkingRouteLabel(helpText("Search offline help"), systemImage: "magnifyingglass")
-            }.accessibilityIdentifier("settings.help")
-            NavigationLink { HelpPrivacyView() } label: {
-                WorkingRouteLabel(helpText("Privacy and data"), systemImage: "lock")
-            }.accessibilityIdentifier("settings.privacy")
-            NavigationLink { HelpSupportView() } label: {
-                WorkingRouteLabel(helpText("Contact support"), systemImage: "lifepreserver")
-            }.accessibilityIdentifier("settings.support")
+        Section {
+            if showHelp {
+                NavigationLink { HelpCenterView() } label: {
+                    HistoryRouteLabel(helpText("Search offline help"), symbol: "magnifyingglass")
+                }.accessibilityIdentifier("settings.help")
+            }
+            if showPrivacy {
+                NavigationLink { HelpPrivacyView() } label: {
+                    HistoryRouteLabel(helpText("Privacy and data"), symbol: "lock", tint: DinnerTint.sage)
+                }.accessibilityIdentifier("settings.privacy")
+            }
+            if showSupport {
+                NavigationLink { HelpSupportView() } label: {
+                    HistoryRouteLabel(helpText("Contact support"), symbol: "lifepreserver", tint: DinnerTint.honey)
+                }.accessibilityIdentifier("settings.support")
+            }
+        } header: {
+            HistoryHeading(helpText("Help and privacy"), symbol: "questionmark.circle")
         }
     }
 }
 
 struct HelpCenterView: View {
     private let configuration = HelpConfiguration.fromBundle()
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var query = ""
     @FocusState private var editingSearch: Bool
     @AccessibilityFocusState private var searchFieldFocused: Bool
 
     var body: some View {
         WorkingForm {
-            Section {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(Theme.secondary).accessibilityHidden(true)
-                    TextField(helpText("Search help"), text: $query)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .focused($editingSearch)
-                        .submitLabel(.search)
-                        .onSubmit { editingSearch = false }
-                        .accessibilityLabel(helpText("Search help"))
-                        .accessibilityFocused($searchFieldFocused)
-                        .accessibilityIdentifier("help.search")
-                    if !query.isEmpty {
-                        Button { clearSearch(dismissKeyboard: false) } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .frame(minWidth: 44, minHeight: 44)
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel(helpText("Clear search"))
-                        .accessibilityIdentifier("help.search.clear")
-                    }
-                }
-                .padding(.horizontal, 12)
-                .frame(minHeight: 44)
-                .modifier(WorkingInputBorder(isFocused: editingSearch))
-            }
+            Section { searchBox }
             if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Section {
                     ForEach(OfflineHelpEntry.shopping, id: \.self) { entryLink($0) }
                 } header: {
-                    Text(helpText("Shopping and cooking")).marketJournalTitle(.title2).textCase(nil)
+                    HistoryHeading(helpText("Shopping and cooking"), symbol: "basket")
                 } footer: {
                     Text(helpText("You can use these tools without an account."))
                 }
-                Section(helpText("Household and membership")) {
+                Section {
                     ForEach(OfflineHelpEntry.household, id: \.self) { entryLink($0) }
+                } header: {
+                    HistoryHeading(helpText("Household and membership"), symbol: "person.2")
                 }
-                Section(helpText("Your iPhone and records")) {
+                Section {
                     ForEach(OfflineHelpEntry.device, id: \.self) { entryLink($0) }
+                } header: {
+                    HistoryHeading(helpText("Your iPhone and records"), symbol: "iphone")
                 }
-                Section(helpText("More help")) {
+                Section {
                     ForEach(OfflineHelpEntry.more, id: \.self) { entryLink($0) }
-                    if let url = configuration.helpURL { Link(helpText("Online help"), destination: url) }
+                    if let url = configuration.helpURL {
+                        Link(destination: url) { WorkingRouteLabel(helpText("Online help"), systemImage: "arrow.up.forward.app") }
+                    }
+                } header: {
+                    HistoryHeading(helpText("More help"), symbol: "questionmark.circle")
                 }
             } else {
                 let matches = OfflineHelpEntry.matches(query)
@@ -93,18 +88,63 @@ struct HelpCenterView: View {
                         Text(helpText("No matching help topics")).font(.headline).accessibilityAddTraits(.isHeader)
                             .accessibilityIdentifier("help.search.empty")
                         Button(helpText("Show all topics")) { clearSearch(dismissKeyboard: true) }
+                            .frame(minHeight: 44)
                             .accessibilityIdentifier("help.search.showAll")
                     }
                 } else {
-                    Section(helpText("Matching topics")) {
+                    Section {
                         ForEach(matches, id: \.self) { entryLink($0) }
+                    } header: {
+                        HistoryHeading(helpText("Matching topics"), symbol: "text.magnifyingglass")
                     }
                 }
             }
         }
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle(helpText("Help"))
+        .navigationBarTitleDisplayMode(.inline)
         .onDisappear { editingSearch = false }
+    }
+
+    private var searchBox: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !typeSize.isAccessibilitySize {
+                HStack {
+                    Text(helpText("Search offline help")).marketJournalTitle(.title2)
+                    Spacer(minLength: 4)
+                    DinnerPear(.search, size: 52)
+                }
+            }
+            HStack(spacing: 8) {
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                }
+                TextField(helpText("Search help"), text: $query)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .focused($editingSearch)
+                    .submitLabel(.search)
+                    .onSubmit { editingSearch = false }
+                    .accessibilityLabel(helpText("Search help"))
+                    .accessibilityFocused($searchFieldFocused)
+                    .accessibilityIdentifier("help.search")
+                if !query.isEmpty {
+                    Button { clearSearch(dismissKeyboard: false) } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(helpText("Clear search"))
+                    .accessibilityIdentifier("help.search.clear")
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .modifier(WorkingInputBorder(isFocused: editingSearch))
+        }
+        .dinnerPaper()
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
     }
 
     private func clearSearch(dismissKeyboard: Bool) {
@@ -117,18 +157,27 @@ struct HelpCenterView: View {
         switch entry {
         case .article(let topic):
             NavigationLink { HelpArticleView(topic: topic) } label: {
-                Text(entry.title).fixedSize(horizontal: false, vertical: true)
+                Text(entry.title).font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
             .accessibilityIdentifier("help.topic." + topic.rawValue)
         case .storage:
-            NavigationLink(entry.title) { FoodKeeperLookupView() }.accessibilityIdentifier("help.foodKeeper")
+            NavigationLink { FoodKeeperLookupView() } label: {
+                HistoryRouteLabel(entry.title, symbol: "calendar", tint: DinnerTint.sage)
+            }.accessibilityIdentifier("help.foodKeeper")
         case .permissions: FamilyPermissionGuideLink()
         case .privacy:
-            NavigationLink(entry.title) { HelpPrivacyView() }.accessibilityIdentifier("help.privacy")
+            NavigationLink { HelpPrivacyView() } label: {
+                WorkingRouteLabel(entry.title, systemImage: "lock")
+            }.accessibilityIdentifier("help.privacy")
         case .support:
-            NavigationLink(entry.title) { HelpSupportView() }.accessibilityIdentifier("help.support")
+            NavigationLink { HelpSupportView() } label: {
+                WorkingRouteLabel(entry.title, systemImage: "lifepreserver")
+            }.accessibilityIdentifier("help.support")
         case .about:
-            NavigationLink(entry.title) { AboutRoomInTheCartView() }.accessibilityIdentifier("help.about")
+            NavigationLink { AboutRoomInTheCartView() } label: {
+                WorkingRouteLabel(entry.title, systemImage: "info.circle")
+            }.accessibilityIdentifier("help.about")
         }
     }
 }
@@ -138,7 +187,7 @@ enum OfflineHelpEntry: Hashable {
 
     static let shopping: [Self] = [.article(.list), .article(.pantry), .article(.receiptDraft), .storage, .article(.dinners), .article(.comparison), .article(.handoff)]
     static let household: [Self] = [.article(.household), .article(.invitations), .article(.lostDevice), .permissions, .article(.membership)]
-    static let device: [Self] = [.article(.appearanceAndLanguage), .article(.shortcuts), .article(.records), .privacy]
+    static let device: [Self] = [.article(.appearanceAndLanguage), .article(.shortcuts), .article(.spellings), .article(.records), .privacy]
     static let more: [Self] = [.support, .about]
 
     var title: String {
@@ -169,6 +218,7 @@ enum OfflineHelpEntry: Hashable {
         case .article(.membership): "membership subscription free annual purchase restore cancel assign planning seats planners membresía suscripción gratis anual compra restaurar cancelar asignar plaza plazas puesto puestos lugar lugares acceso planificación planear"
         case .article(.appearanceAndLanguage): "change settings appearance display language light dark system English Spanish cambiar ajustes configuración apariencia pantalla idioma claro oscuro sistema inglés español"
         case .article(.shortcuts): "capture photo camera reminders voice barcode widgets notifications permission shortcuts captura fotos cámara recordatorios voz código barras notificaciones permisos atajos"
+        case .article(.spellings): "spelling spellings corrections saved remember remembered forget words product names memory ortografía escritura correcciones guardadas recordar olvidar palabras productos memoria"
         case .article(.records): "export recover backups delete restore files data history exportar recuperar respaldos copias seguridad datos borrar eliminar archivos historial registros"
         case .privacy: "privacy private data policy Apple account age regional check delete erase privacidad datos política cuenta Apple edad región verificación regional borrar eliminar"
         case .support: "support contact email problems errors ayuda soporte contacto correo problemas errores"
@@ -198,7 +248,7 @@ enum OfflineHelpEntry: Hashable {
 }
 
 enum HelpTopic: String, CaseIterable, Identifiable {
-    case list, pantry, receiptDraft, dinners, records, comparison, handoff, household, invitations, lostDevice, shortcuts, membership, appearanceAndLanguage
+    case list, pantry, receiptDraft, dinners, records, comparison, handoff, household, invitations, lostDevice, shortcuts, spellings, membership, appearanceAndLanguage
     var id: String { rawValue }
     var navigationTitle: String {
         switch self {
@@ -223,6 +273,7 @@ enum HelpTopic: String, CaseIterable, Identifiable {
         case .records: return helpText("Export, recover and delete records")
         case .appearanceAndLanguage: return helpText("Change appearance or language")
         case .shortcuts: return helpText("Capture, reminders and device shortcuts")
+        case .spellings: return captureText("Spelling corrections")
         case .membership: return helpText("Free tools and Household membership")
         }
     }
@@ -230,8 +281,10 @@ enum HelpTopic: String, CaseIterable, Identifiable {
 
 struct ReceiptDraftHelpLink: View {
     var body: some View {
-        NavigationLink(HelpTopic.receiptDraft.title) { HelpArticleView(topic: .receiptDraft) }
-            .accessibilityIdentifier("help.receiptDraft.context")
+        NavigationLink { HelpArticleView(topic: .receiptDraft) } label: {
+            WorkingRouteLabel(HelpTopic.receiptDraft.title, systemImage: "doc.text")
+        }
+        .accessibilityIdentifier("help.receiptDraft.context")
     }
 }
 
@@ -243,44 +296,72 @@ private struct HelpArticleView: View {
         WorkingForm {
             switch topic {
             case .comparison:
-                paragraph(helpText("Open Compare pack prices in Shop. Enter the amount you need, the usable amount in each pack and the price. If the package uses a different kind of unit, enter two equivalent amounts from its label or your own measurement, such as 120 grams of this flour for 1 cup. Without that information, leave the conversion blank."))
-                paragraph(helpText("Choose US dollars (USD) or Mexican pesos (MXN) before entering prices. Use the same currency for both packs. A saved comparison keeps its original currency."))
-                paragraph(helpText("Review the whole packs needed, the usable food and the cost. An unknown usable amount or missing price stays unresolved. Save the comparison to reopen it in History."))
-                paragraph(helpText("A pack comparison covers that item only. To judge the whole pickup, review the shopping list and its checkout costs."))
+                guideSection(helpText("Amounts and prices"), symbol: "scalemass") {
+                    paragraph(helpText("Open Compare pack prices in Shop. Enter the amount you need, the usable amount in each pack and the price. If the package uses a different kind of unit, enter two equivalent amounts from its label or your own measurement, such as 120 grams of this flour for 1 cup. Without that information, leave the conversion blank."))
+                    paragraph(helpText("Choose US dollars (USD) or Mexican pesos (MXN) before entering prices. Use the same currency for both packs. A saved comparison keeps its original currency."))
+                }
+                guideSection(helpText("Read the comparison"), symbol: "chart.bar") {
+                    paragraph(helpText("Review the whole packs needed, the usable food and the cost. An unknown usable amount or missing price stays unresolved. Save the comparison to reopen it in History."))
+                    paragraph(helpText("A pack comparison covers that item only. To judge the whole pickup, review the shopping list and its checkout costs."))
+                }
             case .pantry:
-                paragraph(helpText("Open Pantry to see the food you have and where you keep it. Add food by hand or review the lines from a receipt. Check each amount before saving."))
-                paragraph(helpText("When you review a receipt, check its currency before recording the amount you paid. If you cannot tell which currency the store used, you can still save the groceries and leave the price blank."))
-                paragraph(helpText("Choose a date to check food quality or look up a food in the offline storage guide. A reminder can ask you to open My Pantry."))
-                ReceiptDraftHelpLink()
-                NavigationLink(helpText("Food storage guide")) { FoodKeeperLookupView() }
+                guideSection(helpText("Add food and prices"), symbol: "basket") {
+                    paragraph(helpText("Open Pantry to see the food you have and where you keep it. Add food by hand or review the lines from a receipt. Check each amount before saving."))
+                    paragraph(helpText("When you review a receipt, check its currency before recording the amount you paid. If you cannot tell which currency the store used, you can still save the groceries and leave the price blank."))
+                }
+                guideSection(helpText("Food quality checks"), symbol: "calendar") {
+                    paragraph(helpText("Choose a date to check food quality or look up a food in the offline storage guide. A reminder can ask you to open My Pantry."))
+                }
+                guideSection(helpText("More help"), symbol: "book") {
+                    ReceiptDraftHelpLink()
+                    NavigationLink { FoodKeeperLookupView() } label: {
+                        WorkingRouteLabel(helpText("Food storage guide"), systemImage: "calendar")
+                    }
+                }
             case .receiptDraft:
-                Section(helpText("Before your iPhone locks")) {
+                guideSection(helpText("Before your iPhone locks"), symbol: "lock") {
                     paragraph(helpText("Choose Save draft on this iPhone while reviewing the receipt. After editing a saved draft, choose Update saved draft to keep your latest changes."))
                 }
-                Section(helpText("When you return")) {
+                guideSection(helpText("When you return"), symbol: "arrow.uturn.backward") {
                     paragraph(helpText("In History, open Receipts and drafts. Open the saved draft and check your lines before confirming what goes into Pantry."))
                     paragraph(helpText("The draft keeps your saved text and choices. If you left without saving a draft, start a receipt and choose the screenshot from Photos again."))
                 }
             case .list:
-                paragraph(helpText("In Shop, choose Add a grocery. Enter the item and any amount you know. You can also review pasted text and check possible duplicates before adding them."))
-                paragraph(helpText("Set a spending cap and review the expected checkout with known fees, taxes and discounts. Missing prices remain visible. A payment hold and a posted charge are separate amounts."))
-                paragraph(helpText("To compare stores, enter two quotes for the same needs. Include fees, extra travel cost and time, and check when each quote was observed. This is a manual comparison, not live retailer pricing."))
+                guideSection(helpText("Build your list"), symbol: "checklist") {
+                    paragraph(helpText("In Shop, choose Add a grocery. Enter the item and any amount you know. You can also review pasted text and check possible duplicates before adding them."))
+                }
+                guideSection(helpText("Checkout and store quotes"), symbol: "cart") {
+                    paragraph(helpText("Set a spending cap and review the expected checkout with known fees, taxes and discounts. Missing prices remain visible. A payment hold and a posted charge are separate amounts."))
+                    paragraph(helpText("To compare stores, enter two quotes for the same needs. Include fees, extra travel cost and time, and check when each quote was observed. This is a manual comparison, not live retailer pricing."))
+                }
+                NavigationLink { HelpArticleView(topic: .comparison) } label: {
+                    WorkingRouteLabel(HelpTopic.comparison.title, systemImage: "scalemass")
+                }
+                .accessibilityIdentifier("help.list.compare")
             case .dinners:
-                paragraph(helpText("In Dinners, save a familiar meal with its portions, ingredients, source, exclusions and any known prep lead time. Review an idea before choosing it for this shop. Choosing an idea and assigning a night are separate steps."))
-                paragraph(helpText("You can type or paste a recipe in Dinners. When a pasted line needs your help, choose whether it is an ingredient, a cooking step or a note. Review the recipe before saving it. When planning a shop, choose the ingredients you still need."))
-                paragraph(helpText("To find a saved recipe, open Dinners. If a shopping list is selected, open Dinner library. With no list selected, your saved recipes appear in Dinners."))
-                paragraph(helpText("Open a planned dinner to change its day or servings. Review the ingredient amounts before saving. Your original recipe keeps its servings. Use the meal week for guests, nights away and lunches to set aside."))
-                paragraph(helpText("Count pantry or freezer food only after confirming its usable quantity and matching it to the need. If food falls short, protect lunch reservations and review each affected dinner. Leave an unresolved need open until you choose a repair."))
+                guideSection(helpText("Save and find recipes"), symbol: "book") {
+                    paragraph(helpText("In Dinners, save a familiar meal with its portions, ingredients, source, exclusions and any known prep lead time. Review an idea before choosing it for this shop. Choosing an idea and assigning a night are separate steps."))
+                    paragraph(helpText("You can type or paste a recipe in Dinners. When a pasted line needs your help, choose whether it is an ingredient, a cooking step or a note. Review the recipe before saving it. When planning a shop, choose the ingredients you still need."))
+                    paragraph(helpText("To find a saved recipe, open Dinners. If a shopping list is selected, open Dinner library. With no list selected, your saved recipes appear in Dinners."))
+                }
+                guideSection(helpText("Plan portions and lunches"), symbol: "fork.knife") {
+                    paragraph(helpText("Open a planned dinner to change its day or servings. Review the ingredient amounts before saving. Your original recipe keeps its servings. Use the meal week for guests, nights away and lunches to set aside."))
+                    paragraph(helpText("Count pantry or freezer food only after confirming its usable quantity and matching it to the need. If food falls short, protect lunch reservations and review each affected dinner. Leave an unresolved need open until you choose a repair."))
+                }
             case .handoff:
-                paragraph(helpText("Review the basket and prepare a dated retailer handoff in Shop. Copy or share that reviewed list, then place the order with your retailer. Copying or sharing does not place an order."))
-                paragraph(helpText("Report placement separately. Record substitutions and the usable quantities that actually came home, then review meal shortages. Keep a pending credit pending until it posts; do not record a refund twice."))
-                paragraph(helpText("Prepare a dated cook instruction showing portions, what to set aside and what remains unresolved. Choose the recipient language and review any private wording. Marking a copy sent and reporting acknowledgment are separate actions."))
+                guideSection(helpText("From the cart to pickup"), symbol: "cart") {
+                    paragraph(helpText("Review the basket and prepare a dated retailer handoff in Shop. Copy or share that reviewed list, then place the order with your retailer. Copying or sharing does not place an order."))
+                    paragraph(helpText("Report placement separately. Record substitutions and the usable quantities that actually came home, then review meal shortages. Keep a pending credit pending until it posts; do not record a refund twice."))
+                }
+                guideSection(helpText("Instructions for the cook"), symbol: "fork.knife") {
+                    paragraph(helpText("Prepare a dated cook instruction showing portions, what to set aside and what remains unresolved. Choose the recipient language and review any private wording. Marking a copy sent and reporting acknowledgment are separate actions."))
+                }
             case .household:
                 Section {
                     paragraph(helpText("You can shop on this iPhone without joining a household. Your lists, dinners and pantry stay private when you join. You choose which groceries to share."))
                     PrivateListSharingGuide()
                 }
-                Section(helpText("Join a household")) {
+                guideSection(helpText("Join a household"), symbol: "person.2") {
                     if household.configured {
                         paragraph(helpText("Open Household requests in Settings to see which requests you can send or review."))
                     } else {
@@ -324,35 +405,53 @@ private struct HelpArticleView: View {
                 paragraph(helpText("For a child, a guardian starts setup from Guardian controls when enrollment is available."))
                 FamilyPermissionGuideLink()
             case .records:
-                Section(helpText("On your old iPhone")) {
+                guideSection(helpText("On your old iPhone"), symbol: "square.and.arrow.up") {
                     paragraph(helpText("In History, open Export or recover records. Choose your records and save the encrypted file. Keep the key separately."))
                 }
-                Section(helpText("On your new iPhone")) {
-                    paragraph(helpText("Open recovery in History. Choose the file, enter the key and review the dates before importing. Your records open as separate copies."))
+                guideSection(helpText("On your new iPhone"), symbol: "square.and.arrow.down") {
+                    paragraph(helpText("In History, open Export or recover records. In File tools, choose Restore from a file. Enter the key for your backup, choose the file and review the dates before importing. Your records open as separate copies."))
                 }
-                Section(helpText("Sharing or deleting copies")) {
+                guideSection(helpText("Sharing or deleting copies"), symbol: "doc.on.doc") {
                     paragraph(helpText("For a readable copy, preview the records and any private details before you choose who gets it."))
                     paragraph(helpText("Before deleting, check which records are selected. Copies you already shared stay with their recipients. Account deletion is a separate choice in household settings."))
                 }
             case .appearanceAndLanguage:
-                paragraph(helpText("Open Settings from a shopping tab. Under On this iPhone, choose Appearance to use the iPhone setting, Light or Dark."))
-                paragraph(helpText("To switch between English and Spanish, choose App language. Your iPhone opens its settings for Room in the Cart. Saved prices keep their original currency."))
+                guideSection(tr("Appearance"), symbol: "circle.lefthalf.filled") {
+                    paragraph(helpText("Open Settings from a shopping tab. Under On this iPhone, choose Appearance to use the iPhone setting, Light or Dark."))
+                }
+                guideSection(helpText("App language"), symbol: "globe") {
+                    paragraph(helpText("To switch between English and Spanish, choose App language. Your iPhone opens its settings for Room in the Cart. Saved prices keep their original currency."))
+                }
+            case .spellings:
+                guideSection(captureText("Saved spellings"), symbol: "textformat.abc") {
+                    paragraph(helpText("In Settings, open Spelling corrections to see which product names you asked this iPhone to remember. Choose a language to review its spellings or forget one."))
+                    paragraph(captureText("These spellings belong to this private workspace and the selected language. They stay on this iPhone."))
+                }
+                guideSection(captureText("Optional spelling memory"), symbol: "lock") {
+                    paragraph(captureText("Choose which spellings to remember when reviewing an item. Turning this off deletes the saved spellings for this language. Your earlier records keep their original wording."))
+                }
             case .shortcuts:
-                paragraph(helpText("Typed entry is always available. Camera, photo, barcode and speech capture create an editable preview. Review names, units, matches and amounts before saving; recognition is not a confirmed fact."))
-                paragraph(helpText("Review incoming shared text in Device shortcuts before adding it. Each Home Screen widget has its own setting. Use soon shows a count of foods due for a check. Tonight can show a planned dinner title or a count. Anyone who sees your unlocked Home Screen can read the summary."))
-                WidgetHelpLinks()
-                paragraph(helpText("Choose a specific reminder before allowing notifications. Check local time, quiet hours and expiry. Local reminders do not guarantee live household status while this iPhone is offline."))
+                guideSection(helpText("Review a capture"), symbol: "text.viewfinder") {
+                    paragraph(helpText("Typed entry is always available. Camera, photo, barcode and speech capture create an editable preview. Review names, units, matches and amounts before saving; recognition is not a confirmed fact."))
+                }
+                guideSection(helpText("Home Screen widgets"), symbol: "square.grid.2x2") {
+                    paragraph(helpText("Review incoming shared text in Device shortcuts before adding it. Each Home Screen widget has its own setting. Use soon shows a count of foods due for a check. Tonight can show a planned dinner title or a count. Anyone who sees your unlocked Home Screen can read the summary."))
+                    WidgetHelpLinks()
+                }
+                guideSection(helpText("Reminders"), symbol: "bell") {
+                    paragraph(helpText("Choose a specific reminder before allowing notifications. Check local time, quiet hours and expiry. Local reminders do not guarantee live household status while this iPhone is offline."))
+                }
             case .membership:
-                Section(mtr("Included with Free")) {
+                guideSection(mtr("Included with Free"), symbol: "checkmark.circle") {
                     paragraph(helpText("Use your private shopping list, plan dinners by hand, save one dinner to use again and export your records. You buy groceries from the retailer."))
                 }
-                Section(mtr("What Household adds")) {
+                guideSection(mtr("What Household adds"), symbol: "person.2") {
                     paragraph(mtr("Save dinner rotations and compare what two plans put on your shopping list. Household includes up to two named adult planners."))
                     paragraph(helpText("The adult who bought Household can open Household membership to assign planning seats to eligible adults in that household."))
                     MembershipHelpAccess()
                 }
                 if household.canOpenMembership, child?.presented != true {
-                    Section(mtr("I have an adult invitation")) {
+                    guideSection(mtr("I have an adult invitation"), symbol: "envelope") {
                         paragraph(mtr("Joining is free. To plan a shared dinner, the payer assigns you a planning seat and the shopper grants access to that shop."))
                         NavigationLink(HelpTopic.invitations.title) { HelpArticleView(topic: .invitations) }
                     }
@@ -360,7 +459,15 @@ private struct HelpArticleView: View {
             }
         }.navigationTitle(topic.navigationTitle).navigationBarTitleDisplayMode(.inline)
     }
-    private func paragraph(_ value: String) -> some View { Text(value).fixedSize(horizontal: false, vertical: true) }
+
+    private func guideSection<Content: View>(_ title: String, symbol: String,
+                                             @ViewBuilder content: () -> Content) -> some View {
+        Section { content() } header: { HistoryHeading(title, symbol: symbol) }
+    }
+
+    private func paragraph(_ value: String) -> some View {
+        Text(value).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+    }
 }
 
 private struct LostDeviceHelpDestination: View {
@@ -388,7 +495,7 @@ private struct LostDeviceHelpDestination: View {
     }
 }
 
-private struct WidgetHelpLinks: View {
+struct WidgetHelpLinks: View {
     @Environment(\.pantryDigestAccess) private var current
     @Environment(\.scenePhase) private var phase
     @EnvironmentObject private var ledger: LedgerModel
@@ -401,6 +508,20 @@ private struct WidgetHelpLinks: View {
         } else {
             Text(helpText("Open your private pantry to change the Use soon widget. Open Tonight to change the dinner widget. In each, choose Show on my Home Screen."))
         }
+        DisclosureGroup {
+            if #available(iOS 18, *) {
+                Text(helpText("Touch and hold an empty spot on your Home Screen. Tap Edit, then Add Widget."))
+            } else {
+                Text(helpText("Touch and hold an empty spot on your Home Screen, then tap the plus button."))
+            }
+            Text(helpText("Search for Room in the Cart. Choose a widget and size, then tap Add Widget."))
+            Text(helpText("Anyone who can see your unlocked Home Screen can read the widget."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+        } label: {
+            Text(helpText("Add a widget to your Home Screen"))
+                .fixedSize(horizontal: false, vertical: true).frame(minHeight: 44)
+        }
+        .accessibilityIdentifier("help.widget.instructions")
     }
 
     private func destination(_ kind: AdultFoodSummaryKind, access: PantryDigestAccess, ledgerID: UUID? = nil, title: String) -> some View {
@@ -460,66 +581,135 @@ private struct MembershipHelpControls: View {
 struct HelpPrivacyView: View {
     @EnvironmentObject private var household: HouseholdModel
     private let configuration = HelpConfiguration.fromBundle()
+    @AccessibilityFocusState private var focusedTopic: Topic?
+
+    private enum Topic: String, CaseIterable {
+        case workspace, policy, household, requests, receipts, recipes, feedback, permission
+        case subscription, photos, online, deletion
+
+        var heading: (title: String, symbol: String) {
+            switch self {
+            case .workspace: (helpText("Your private workspace"), "lock")
+            case .policy: (helpText("Policy and terms"), "doc.text")
+            case .household: (helpText("When you connect or share"), "person.2")
+            case .requests: (helpText("Requests and reports"), "bubble.left.and.bubble.right")
+            case .receipts: (helpText("Receipts and drafts"), "doc.text.magnifyingglass")
+            case .recipes: (helpText("Recipes and meal feedback"), "fork.knife")
+            case .feedback: (helpText("Reminders and feedback"), "bell")
+            case .permission: (helpText("Age checks and guardian permission"), "checkmark.shield")
+            case .subscription: (helpText("Subscriptions and payments"), "creditcard")
+            case .photos: (helpText("Photos and speech"), "camera")
+            case .online: (helpText("Online assistance and barcodes"), "globe")
+            case .deletion: (helpText("Export and deletion"), "archivebox")
+            }
+        }
+    }
+
     var body: some View {
-        WorkingForm {
-            Section {
-                Text(helpText("This iPhone stores your private lists, pantry inventory, dinners, comparisons, capture reviews and pickup records. Joining a household keeps them private. If you use iCloud Backup for this app, your backup may include records such as saved lists and comparisons."))
-                Text(helpText("An export can include private notes and the names of people you shared with. Preview it before choosing a recipient."))
-            } header: {
-                Text(helpText("Your private workspace")).marketJournalTitle(.title2).textCase(nil)
-            }
-            Section(helpText("Policy and terms")) {
-                if let name = configuration.operatorName {
-                    LabeledContent(helpText("Operator"), value: name).accessibilityIdentifier("help.policy.operator")
+        ScrollViewReader { reader in
+            WorkingForm {
+                ForEach(Topic.allCases, id: \.self) { topic in
+                    Section {
+                        information(for: topic)
+                    } header: {
+                        HistoryHeading(topic.heading.title, symbol: topic.heading.symbol)
+                            .id(topic.rawValue)
+                            .accessibilityFocused($focusedTopic, equals: topic)
+                            .accessibilityIdentifier("help.privacy." + topic.rawValue)
+                    }
                 }
-                Text(helpText("When Resend delivers a sign-in code, it processes the recipient’s email address and the message containing the code. If you email support, Cloudflare Email Routing forwards your address, message and any attachments to the operator’s Gmail inbox so the operator can respond."))
-                Text(helpText("This guide describes the app’s data controls. The operator’s privacy policy and terms are separate pages."))
-                if let url = configuration.privacyURL { Link(helpText("Privacy policy"), destination: url) }
-                if let url = configuration.termsURL { Link(helpText("Terms of use"), destination: url) }
             }
-            Section(helpText("When you connect or share")) {
-                PrivateListSharingGuide()
-                Text(helpText("Account sign-in sends account information to the identity provider. Explicit household actions send the account, request, shop, budget or instruction fields needed for that action. The service checks the household, role and shop permissions."))
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        ForEach(Topic.allCases, id: \.self) { topic in
+                            Button {
+                                focusedTopic = nil
+                                reader.scrollTo(topic.rawValue, anchor: .top)
+                                Task { @MainActor in
+                                    await Task.yield()
+                                    focusedTopic = topic
+                                }
+                            } label: {
+                                Label(topic.heading.title, systemImage: topic.heading.symbol)
+                            }
+                        }
+                    } label: {
+                        Label(helpText("Find a privacy topic"), systemImage: "list.bullet")
+                    }
+                    .accessibilityIdentifier("help.privacy.topics")
+                }
             }
-            Section(helpText("Reminders and feedback")) {
-                Text(helpText("You can search the USDA FoodKeeper guide offline. In My Pantry, you can save a date to check food quality and choose a daily reminder. The reminder can appear on your Lock Screen. It asks you to open My Pantry and omits food names."))
-                Text(helpText("Optional pickup feedback stays in your local pickup record. It is not sent to an analytics service. You can turn the prompt off in Settings and remove a saved response from its pickup."))
-                Text(helpText("Optional household measurement is separate. With explicit consent, the service stores the response codes you review, the shop identity, eligible week and notice version, and can match membership status to study retention. Existing local feedback, grocery text, prices and member names are not sent. Manage or withdraw that consent in Settings."))
+        }
+        .navigationTitle(helpText("Privacy and data"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // All topics remain readable in order without opening a disclosure or a web page.
+    @ViewBuilder private func information(for topic: Topic) -> some View {
+        switch topic {
+        case .workspace:
+            Text(helpText("This iPhone stores your private lists, pantry inventory, dinners, comparisons, capture reviews and pickup records. Joining a household keeps them private. If you use iCloud Backup for this app, your backup may include records such as saved lists and comparisons."))
+            Text(helpText("An export can include private notes and the names of people you shared with. Preview it before choosing a recipient."))
+        case .policy:
+            if let name = configuration.operatorName {
+                LabeledContent(helpText("Operator"), value: name).accessibilityIdentifier("help.policy.operator")
             }
-            Section(helpText("Regional age checks")) {
-                Text(helpText("If Apple requires an age range and the regional check is enabled, the app asks whether you’ll share it. The app uses the response on this iPhone to decide whether to open your workspace. It keeps the check result in memory and sends no age range to your household."))
+            Text(helpText("When Resend delivers a sign-in code, it processes the recipient’s email address and the message containing the code. If you email support, Cloudflare Email Routing forwards your address, message and any attachments to the operator’s Gmail inbox so the operator can respond."))
+            Text(helpText("This guide describes the app’s data controls. The operator’s privacy policy and terms are separate pages."))
+            if let url = configuration.privacyURL {
+                Link(destination: url) { WorkingRouteLabel(helpText("Privacy policy"), systemImage: "arrow.up.forward.app") }
+            } else {
+                Text(helpText("The privacy policy link is unavailable.")).foregroundStyle(Theme.secondary)
             }
-            Section(helpText("Sharing specific information")) {
-                Text(helpText("If you report household content, the service records your reason, which item and version you reported, your member ID and the sender’s ID when known. You can submit the report without sharing the wording, or choose up to 1,000 characters for the review team to read. Reports expire after the period the operator sets for review. Blocking a sender in your household sends no message text."))
-                Text(helpText("If last calls are available, the shopper can set a cutoff that eligible adults see in the app. The service records your response and whether you mute the invitation. Requests after the cutoff go to the next trip."))
-                Text(helpText("If you request a private review of your authority to delete a child’s account, the service uses the details you provide to verify your request. It keeps a case number, account or enrollment references, status and dates. You can check the case and its expiry in Guardian controls. A separate deletion receipt confirms when the account has been erased."))
-                Text(helpText("The household service saves a shopper’s question with the contributor’s request. When you save shared instructions for a cook, it stores the wording and your member ID. If you mark the instructions as sent, it also saves the recipient you entered and the time."))
-                Text(helpText("When you confirm a receipt for the household pantry, adults with pantry access can see the store, purchase date, any reference you enter, and each selected line’s original wording, food, quantities, storage location and price if entered. The original file stays on this iPhone."))
-                Text(helpText("When you choose Read recipe for a web link, this iPhone requests the page directly from the recipe website. The site sees the page address you requested, including any query parameters, your IP address and an identifier for the app’s recipe reader. A site the link redirects you to receives the same kinds of information."))
-                Text(helpText("When you save a recipe in Household Tonight, you send its ingredients, portions, selected pantry batches and any reviewed restrictions or package details to the household service. Adults with pantry access can see the recipe title and ingredients when the meal appears as a suggestion."))
-                Text(helpText("When you share a reaction to a meal you shopped for, the household service saves it with your member ID. For up to 90 days, Household Tonight can use your latest reaction to that version of the recipe to break ties between dinner suggestions for you. To withdraw your reactions, open Household pantry and choose Review my shared meal feedback."))
-                Text(helpText("If the household receipt save is unconfirmed, this iPhone keeps a protected copy of the reviewed details. Check the household pantry before retrying the same change. Clearing the retry leaves any receipt the household already saved in place."))
-                Text(helpText("A cook link exposes only its granted fields. A static message or exported file is a separate copy under the recipient’s control. Review the destination and private fields before sharing."))
-                Text(helpText("If Apple tells Room in the Cart that a guardian withdrew permission for an App Store download, the service saves a receipt to recognize repeated notices. The receipt contains the notice ID, the time Apple signed it and whether it came from the live or test App Store. It contains no age range, download ID or household account."))
-                Text(helpText("For annual subscriptions in Mexico, the purchasing adult can enable renewal emails in Household membership. Our email provider, Resend, processes that adult’s verified sign-in address and the renewal message to deliver the notice. Other household members cannot see the address or manage these emails. Manage or cancel the subscription with Apple."))
-                Text(helpText("Apple handles subscription payment credentials. The app and household service use transaction evidence to deliver and restore membership; they do not receive your payment card or bank account number."))
+            if let url = configuration.termsURL {
+                Link(destination: url) { WorkingRouteLabel(helpText("Terms of use"), systemImage: "arrow.up.forward.app") }
+            } else {
+                Text(helpText("The terms link is unavailable.")).foregroundStyle(Theme.secondary)
             }
-            Section(helpText("Photos and speech")) {
-                Text(helpText("Saving a draft during line review keeps all recognized receipt text, including unselected lines, in protected storage on this iPhone. Saving a put-away draft keeps every line in that review, including lines you skip, along with the amounts and storage choices you entered. Finish or discard the draft to remove it. To view the original photo or PDF again, select it from its source."))
-                Text(helpText("Ordinary dictation and photo text recognition run on this iPhone. Your private evidence photos are saved in protected local storage. Apple may retrieve a selected iCloud photo. You can include reviewed photos in an encrypted recovery file."))
-                Text(helpText("If product references are available, an adult can choose to share a description, brand, size or barcode with the named shopper. When photo sharing is enabled separately, the service receives only the crop you review, without location metadata. An authorized moderator reviews it before the shopper can see it. You can remove a shared reference. Access expires within seven days."))
-                Text(helpText("When online assistance is available, an authorized adult can review and send a selected excerpt, a cropped image or a separate voice recording to OpenAI through Room in the Cart. Listen to the recording or inspect the crop before sending. You can keep using the local editor."))
-                Text(helpText("The household service counts online assistance requests for your account to enforce the daily limit. It also keeps a code for each request to prevent processing it twice. The service can remove these records once they are more than 24 hours old."))
-                Text(helpText("Looking up a barcode in Open Food Facts sends the barcode, app version and the app’s support email to that service. It also sees your IP address. Its privacy policy says it keeps visitor IP addresses and logs for three years for security, technical analysis and measuring popularity. You can enter the product name and package size yourself."))
-                Text(helpText("For optional online language help, review what will go to OpenAI through Room in the Cart. Depending on the task, this can include your wording, possible matches, or selected meal titles and reasons. For a FoodKeeper match, you share the label wording and the names and IDs of the guide entries shown. You choose whether to use a suggestion."))
+        case .household:
+            PrivateListSharingGuide()
+            Text(helpText("Account sign-in sends account information to the identity provider. Explicit household actions send the account, request, shop, budget or instruction fields needed for that action. The service checks the household, role and shop permissions."))
+            Text(helpText("A cook link exposes only its granted fields. A static message or exported file is a separate copy under the recipient’s control. Review the destination and private fields before sharing."))
+        case .requests:
+            Text(helpText("If last calls are available, the shopper can set a cutoff that eligible adults see in the app. The service records your response and whether you mute the invitation. Requests after the cutoff go to the next trip."))
+            Text(helpText("The household service saves a shopper’s question with the contributor’s request. When you save shared instructions for a cook, it stores the wording and your member ID. If you mark the instructions as sent, it also saves the recipient you entered and the time."))
+            Text(helpText("If you report household content, the service records your reason, which item and version you reported, your member ID and the sender’s ID when known. You can submit the report without sharing the wording, or choose up to 1,000 characters for the review team to read. Reports expire after the period the operator sets for review. Blocking a sender in your household sends no message text."))
+        case .receipts:
+            Text(helpText("Saving a draft during line review keeps all recognized receipt text, including unselected lines, in protected storage on this iPhone. Saving a put-away draft keeps every line in that review, including lines you skip, along with the amounts and storage choices you entered. Finish or discard the draft to remove it. To view the original photo or PDF again, select it from its source."))
+            Text(helpText("When you confirm a receipt for the household pantry, adults with pantry access can see the store, purchase date, any reference you enter, and each selected line’s original wording, food, quantities, storage location and price if entered. The original file stays on this iPhone."))
+            Text(helpText("If the household receipt save is unconfirmed, this iPhone keeps a protected copy of the reviewed details. Check the household pantry before retrying the same change. Clearing the retry leaves any receipt the household already saved in place."))
+        case .recipes:
+            Text(helpText("When you choose Read recipe for a web link, this iPhone requests the page directly from the recipe website. The site sees the page address you requested, including any query parameters, your IP address and an identifier for the app’s recipe reader. A site the link redirects you to receives the same kinds of information."))
+            Text(helpText("When you save a recipe in Household Tonight, you send its ingredients, portions, selected pantry batches and any reviewed restrictions or package details to the household service. Adults with pantry access can see the recipe title and ingredients when the meal appears as a suggestion."))
+            Text(helpText("When you share a reaction to a meal you shopped for, the household service saves it with your member ID. For up to 90 days, Household Tonight can use your latest reaction to that version of the recipe to break ties between dinner suggestions for you. To withdraw your reactions, open Household pantry and choose Review my shared meal feedback."))
+        case .feedback:
+            Text(helpText("You can search the USDA FoodKeeper guide offline. In My Pantry, you can save a date to check food quality and choose a daily reminder. The reminder can appear on your Lock Screen. It asks you to open My Pantry and omits food names."))
+            Text(helpText("Optional pickup feedback stays in your local pickup record. It is not sent to an analytics service. You can turn the prompt off in Settings and remove a saved response from its pickup."))
+            Text(helpText("Optional household measurement is separate. With explicit consent, the service stores the response codes you review, the shop identity, eligible week and notice version, and can match membership status to study retention. Existing local feedback, grocery text, prices and member names are not sent. Manage or withdraw that consent in Settings."))
+        case .permission:
+            Text(helpText("If Apple requires an age range and the regional check is enabled, the app asks whether you’ll share it. The app uses the response on this iPhone to decide whether to open your workspace. It keeps the check result in memory and sends no age range to your household."))
+            Text(helpText("If you request a private review of your authority to delete a child’s account, the service uses the details you provide to verify your request. It keeps a case number, account or enrollment references, status and dates. You can check the case and its expiry in Guardian controls. A separate deletion receipt confirms when the account has been erased."))
+            Text(helpText("If Apple tells Room in the Cart that a guardian withdrew permission for an App Store download, the service saves a receipt to recognize repeated notices. The receipt contains the notice ID, the time Apple signed it and whether it came from the live or test App Store. It contains no age range, download ID or household account."))
+        case .subscription:
+            Text(helpText("Apple handles subscription payment credentials. The app and household service use transaction evidence to deliver and restore membership; they do not receive your payment card or bank account number."))
+            Text(helpText("For annual subscriptions in Mexico, the purchasing adult can enable renewal emails in Household membership. Our email provider, Resend, processes that adult’s verified sign-in address and the renewal message to deliver the notice. Other household members cannot see the address or manage these emails. Manage or cancel the subscription with Apple."))
+        case .photos:
+            Text(helpText("Ordinary dictation and photo text recognition run on this iPhone. Your private evidence photos are saved in protected local storage. Apple may retrieve a selected iCloud photo. You can include reviewed photos in an encrypted recovery file."))
+            Text(helpText("If product references are available, an adult can choose to share a description, brand, size or barcode with the named shopper. When photo sharing is enabled separately, the service receives only the crop you review, without location metadata. An authorized moderator reviews it before the shopper can see it. You can remove a shared reference. Access expires within seven days."))
+        case .online:
+            Text(helpText("When online assistance is available, an authorized adult can review and send a selected excerpt, a cropped image or a separate voice recording to OpenAI through Room in the Cart. Listen to the recording or inspect the crop before sending. You can keep using the local editor."))
+            Text(helpText("The household service counts online assistance requests for your account to enforce the daily limit. It also keeps a code for each request to prevent processing it twice. The service can remove these records once they are more than 24 hours old."))
+            Text(helpText("For optional online language help, review what will go to OpenAI through Room in the Cart. Depending on the task, this can include your wording, possible matches, or selected meal titles and reasons. For a FoodKeeper match, you share the label wording and the names and IDs of the guide entries shown. You choose whether to use a suggestion."))
+            Text(helpText("Looking up a barcode in Open Food Facts sends the barcode, app version and the app’s support email to that service. It also sees your IP address. Its privacy policy says it keeps visitor IP addresses and logs for three years for security, technical analysis and measuring popularity. You can enter the product name and package size yourself."))
+        case .deletion:
+            Text(helpText("Open History, then Export or recover records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent."))
+            Text(helpText("Household account deletion has its own scope and status. Review it in household controls. Signing out or leaving a household is separate from deleting an account, and deleting an account does not cancel an Apple subscription. Manage that subscription through Apple."))
+            Text(helpText("Deleting your account erases the household receipt lines you submitted. To prevent the same lines from being imported again, the service keeps receipt identification codes and the positions of the erased lines. These records omit the printed wording."))
+            NavigationLink { HouseholdSettingsView(model: household) } label: {
+                HistoryRouteLabel(helpText("Open household and account controls"), symbol: "person.2")
             }
-            Section(helpText("Export and deletion")) {
-                Text(helpText("Open History, then Export or recover records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent."))
-                Text(helpText("Household account deletion has its own scope and status. Review it in household controls. Signing out or leaving a household is separate from deleting an account, and deleting an account does not cancel an Apple subscription. Manage that subscription through Apple."))
-                Text(helpText("Deleting your account erases the household receipt lines you submitted. To prevent the same lines from being imported again, the service keeps receipt identification codes and the positions of the erased lines. These records omit the printed wording."))
-                NavigationLink(helpText("Open household and account controls")) { HouseholdSettingsView(model: household) }
-            }
-        }.navigationTitle(helpText("Privacy and data"))
+        }
     }
 }
 
@@ -533,7 +723,7 @@ struct HelpSupportView: View {
         language: Bundle.main.preferredLocalizations.first ?? "unknown")
     var body: some View {
         WorkingForm {
-            Section(helpText("Get help")) {
+            Section {
                 Text(helpText("Describe the steps, what you expected and what happened. Leave out grocery details, budgets, names, receipts, sign-in codes and invitation links."))
                 if let url = configuration.supportEmailURL, let address = configuration.supportEmailAddress {
                     Button {
@@ -542,14 +732,14 @@ struct HelpSupportView: View {
                             copiedAddress = false
                         }
                     } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(helpText("Email support"))
-                            Text(address).font(.subheadline).foregroundStyle(Theme.secondary)
-                        }.frame(minHeight: 44)
-                    }.accessibilityIdentifier("help.support.email")
+                        HistoryRouteLabel(helpText("Email support"), detail: address, symbol: "envelope")
+                    }
+                    .buttonStyle(DinnerPress())
+                    .accessibilityIdentifier("help.support.email")
                     if emailUnavailable {
                         Label(helpText("Couldn’t open an email app. Copy the address to use in another app."),
                               systemImage: "envelope.badge")
+                            .foregroundStyle(Theme.warning)
                             .accessibilityFocused($emailRecoveryFocused)
                             .onAppear { emailRecoveryFocused = true }
                         Button {
@@ -562,22 +752,44 @@ struct HelpSupportView: View {
                         }.accessibilityIdentifier("help.support.copyEmail")
                     } else {
                         Text(helpText("Choose your email app and review the message before sending. No message is sent automatically."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
                     }
                 }
-                if let url = configuration.supportURL { Link(helpText("Open support"), destination: url).accessibilityIdentifier("help.support.open") }
-                else if configuration.supportEmailURL == nil { Text(helpText("Online support is unavailable. You can read the help articles here or share your support summary.")) }
-                NavigationLink(helpText("Read offline help")) { HelpCenterView() }
-                FamilyPermissionGuideLink(title: GuardianCopy.text("Child permissions"))
+                if let url = configuration.supportURL {
+                    Link(destination: url) { WorkingRouteLabel(helpText("Open support"), systemImage: "arrow.up.forward.app") }
+                        .accessibilityIdentifier("help.support.open")
+                } else if configuration.supportEmailURL == nil {
+                    Text(helpText("Online support is unavailable. You can read the help articles here or share your support summary."))
+                }
+            } header: {
+                HistoryHeading(helpText("Get help"), symbol: "lifepreserver")
             }
-            Section(helpText("Review support summary")) {
+            Section {
                 Text(helpText("This summary contains only the app version, build, iOS version, interface language, build environment and whether service and membership configuration are present. It contains no groceries, money, account or device identifiers, credentials, logs or photos."))
-                Text(diagnostics.text).font(.caption.monospaced()).textSelection(.enabled)
+                    .font(.subheadline)
+                Text(diagnostics.text).font(.footnote.monospaced()).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("help.support.summary")
-                ShareLink(item: diagnostics.text) { Label(helpText("Share support summary"), systemImage: "square.and.arrow.up") }
-                    .accessibilityIdentifier("help.support.share")
                 Text(helpText("Nothing is sent automatically. Review the summary and choose its destination in the share sheet. A personal recovery file is a separate private export; support does not need it by default."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                ShareLink(item: diagnostics.text) {
+                    JournalActionLabel(helpText("Share support summary"), systemImage: "square.and.arrow.up")
+                }
+                .accessibilityIdentifier("help.support.share")
+            } header: {
+                HistoryHeading(helpText("Review support summary"), symbol: "doc.text.magnifyingglass")
             }
-        }.navigationTitle(helpText("Support"))
+            Section {
+                NavigationLink { HelpCenterView() } label: {
+                    WorkingRouteLabel(helpText("Read offline help"), systemImage: "book")
+                }
+                FamilyPermissionGuideLink(title: GuardianCopy.text("Child permissions"))
+            } header: {
+                HistoryHeading(helpText("More help"), symbol: "questionmark.circle")
+            }
+        }
+        .navigationTitle(helpText("Support"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -591,15 +803,18 @@ private struct AboutRoomInTheCartView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                BrandCartMotion(cue: replay, kind: .aboutReplay)
-                    .frame(width: 144, height: 144)
-                    .accessibilityHidden(true)
-                Text(verbatim: "Room in the Cart")
-                    .marketJournalTitle(.largeTitle)
-                if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-                    Text(helpText("Version") + " " + version)
-                        .foregroundStyle(Theme.secondary)
+                VStack(alignment: .leading, spacing: 10) {
+                    BrandCartMotion(cue: replay, kind: .aboutReplay)
+                        .frame(width: 144, height: 144)
+                        .accessibilityHidden(true)
+                    Text(verbatim: "Room in the Cart")
+                        .marketJournalTitle(.largeTitle)
+                    if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                        Text(helpText("Version") + " " + version)
+                            .foregroundStyle(Theme.secondary)
+                    }
                 }
+                .dinnerPaper()
                 if reduceMotion {
                     DisclosureGroup(helpText("View cart illustration"), isExpanded: $showingCaption) {
                         Text(helpText("A pale pear rests behind the rim of a plum cart with two wheels."))

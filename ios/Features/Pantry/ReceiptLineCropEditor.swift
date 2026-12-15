@@ -53,42 +53,102 @@ struct ReceiptLineCropEditor: View {
     @State private var left = 0.02
     @State private var right = 0.98
     @State private var failed = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @AccessibilityFocusState private var errorFocused: Bool
 
     private var area: CGRect { CGRect(x: left, y: top, width: right-left, height: bottom-top) }
 
     var body: some View {
         NavigationStack {
-            WorkingForm {
-                Section {
-                    Image(decorative: image, scale: 1).resizable().scaledToFit().overlay {
-                        GeometryReader { geometry in
-                            Rectangle().strokeBorder(.orange, lineWidth: 3)
-                                .frame(width: area.width * geometry.size.width, height: area.height * geometry.size.height)
-                                .position(x: area.midX * geometry.size.width, y: area.midY * geometry.size.height)
+            GeometryReader { bounds in
+                // Leave a usable scrolling region for the controls even when a
+                // large label or the error would otherwise fill the entire sheet.
+                let compact = bounds.size.height < 500 || typeSize.isAccessibilitySize
+                VStack(spacing: 0) {
+                    source
+                        .frame(maxWidth: .infinity, maxHeight: min(260, bounds.size.height * 0.30))
+                        .padding(.horizontal, 16)
+                    WorkingForm {
+                        Section {
+                            Text(pantryText("Frame only the printed line. Leave out personal details and nearby lines."))
+                                .font(.callout).fixedSize(horizontal: false, vertical: true)
+                            edge("Top edge", $top, 0...max(0, bottom-0.04))
+                            edge("Bottom edge", $bottom, min(1, top+0.04)...1)
+                            edge("Left edge", $left, 0...max(0, right-0.04))
+                            edge("Right edge", $right, min(1, left+0.04)...1)
                         }
-                    }.accessibilityLabel(pantryText("Source image with selected rectangle"))
-                    Text(pantryText("Frame only the printed line. Leave out personal details and nearby lines."))
-                    edge("Top edge", $top, 0...max(0, bottom-0.04))
-                    edge("Bottom edge", $bottom, min(1, top+0.04)...1)
-                    edge("Left edge", $left, 0...max(0, right-0.04))
-                    edge("Right edge", $right, min(1, left+0.04)...1)
+                        if compact {
+                            Section { previewControls }
+                        }
+                    }
+                    if !compact {
+                        previewControls
+                            .padding(.horizontal, 16).padding(.vertical, 8)
+                            .background(Theme.surface)
+                    }
                 }
-                Button(pantryText("Preview this crop")) {
-                    do { let crop = try ReceiptLineCrop.selected(from: image, rectangle: area); select(crop, crop.sourceDigest(in: image, rectangle: area)); dismiss() }
-                    catch { failed = true }
-                }.accessibilityIdentifier("receipt.assistance.previewCrop")
-                if failed { Text(pantryText("Choose a smaller box around a legible line.")) }
             }
+            .background(Theme.canvas)
             .navigationTitle(pantryText("Choose the printed line"))
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(pantryText("Cancel")) { dismiss() } } }
         }.privacySensitive()
     }
+
+    private var previewControls: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if failed {
+                Text(pantryText("Choose a smaller box around a legible line."))
+                    .foregroundStyle(Theme.warning)
+                    .accessibilityFocused($errorFocused)
+            }
+            Button(pantryText("Preview this crop")) {
+                do {
+                    let crop = try ReceiptLineCrop.selected(from: image, rectangle: area)
+                    select(crop, crop.sourceDigest(in: image, rectangle: area))
+                    dismiss()
+                } catch {
+                    failed = true
+                    errorFocused = true
+                }
+            }
+            .buttonStyle(PrimaryAction(journal: true))
+            .accessibilityIdentifier("receipt.assistance.previewCrop")
+            Text(pantryText("Previewing the crop won’t send it to OpenAI."))
+                .font(.footnote).foregroundStyle(Theme.secondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    // Keep the source in view while the edge controls scroll, including at large text sizes.
+    private var source: some View {
+        Image(image, scale: 1, label: Text(pantryText("Source image with selected rectangle")))
+            .resizable().scaledToFit()
+            .overlay {
+                Canvas { context, size in
+                    let box = area.applying(CGAffineTransform(scaleX: size.width, y: size.height))
+                    var dimming = Path(CGRect(origin: .zero, size: size))
+                    dimming.addRect(box)
+                    context.fill(dimming, with: .color(.black.opacity(0.58)), style: FillStyle(eoFill: true))
+                    context.stroke(Path(box), with: .color(.black), lineWidth: 3)
+                    context.stroke(Path(box), with: .color(.white), lineWidth: 1.5)
+                }
+                .allowsHitTesting(false).accessibilityHidden(true)
+            }
+    }
+
     private func edge(_ title: String, _ value: Binding<Double>, _ bounds: ClosedRange<Double>) -> some View {
-        VStack(alignment: .leading) {
-            LabeledContent(pantryText(title), value: value.wrappedValue.formatted(.percent.precision(.fractionLength(0))))
+        VStack(alignment: .leading, spacing: 2) {
+            ShopValuePair {
+                Text(pantryText(title)).font(.body.weight(.medium))
+                Text(value.wrappedValue.formatted(.percent.precision(.fractionLength(0))))
+                    .monospacedDigit().foregroundStyle(Theme.secondary)
+            }.accessibilityHidden(true)
             Slider(value: Binding(get: { value.wrappedValue }, set: {
                 value.wrappedValue = min(bounds.upperBound, max(bounds.lowerBound, $0))
-            }), in: 0...1).accessibilityLabel(pantryText(title))
+            }), in: 0...1)
+            .frame(minHeight: 44)
+            .accessibilityLabel(pantryText(title))
         }
     }
 }

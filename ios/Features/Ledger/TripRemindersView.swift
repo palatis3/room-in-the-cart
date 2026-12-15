@@ -57,14 +57,13 @@ private struct TripReminderEditor: View {
             if authorize(), let shop = model.shop, shop.id == shopID,
                let line = shop.lines.first(where: { $0.id == lineID && !$0.isTrashed && !$0.isHandled }) {
                 let marked = shop.mainTripReasonID == line.id
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: line.name).marketJournalTitle(.title2)
-                    Text(verbatim: shop.title).font(.subheadline).foregroundStyle(Theme.secondary)
+                Section {
+                    HistoryPanel(line.name, detail: shop.title, pose: .book, tint: DinnerTint.sage)
+                } footer: {
                     Text(shopText("These reminders appear in Shop. No alerts are scheduled."))
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 if marked || !line.isChecked {
-                    Section(tripReminderText("Main reason for this trip")) {
+                    Section {
                         if let other = shop.lines.first(where: { $0.id == shop.mainTripReasonID && $0.id != lineID && !$0.isTrashed }) {
                             Text(tripReminderFormat("Current main reason: %@", other.name))
                         }
@@ -82,9 +81,11 @@ private struct TripReminderEditor: View {
                             ShopActionLabel(title, systemImage: marked ? "flag.slash" : "flag")
                         }.accessibilityLabel(title).accessibilityIdentifier("tripReminders.mainReason")
                         .disabled(model.saving || model.hasPendingSave)
+                    } header: {
+                        HistoryHeading(tripReminderText("Main reason for this trip"), symbol: marked ? "flag.fill" : "flag")
                     }
                 }
-                Section(tripReminderText("Before leaving home")) {
+                Section {
                     let title = line.emptyJug == nil ? tripReminderText("Remind me to bring the empty jug") : tripReminderText("Remove empty jug reminder")
                     Button {
                         Task {
@@ -97,7 +98,14 @@ private struct TripReminderEditor: View {
                         ShopActionLabel(title, systemImage: line.emptyJug == nil ? "plus.circle" : "minus.circle")
                     }.accessibilityLabel(title).accessibilityIdentifier("tripReminders.emptyJug")
                     .disabled(model.saving || model.hasPendingSave)
+                } header: {
+                    HistoryHeading(tripReminderText("Before leaving home"), symbol: "door.left.hand.open")
+                } footer: {
+                    Text(shopText("Packing a jug leaves the grocery on your list."))
                 }
+            } else {
+                Text(shopText("The list changed. Return to Shop to review it again."))
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if model.hasPendingSave || model.error != nil { LedgerSaveStatus(model: model) }
         }
@@ -115,7 +123,7 @@ struct TripDepartureSection: View {
     var body: some View {
         let lines = shop.departureReminderLines
         if !lines.isEmpty {
-            Section(tripReminderText("Before leaving home")) {
+            Section {
                 ForEach(lines) { line in
                     let packed = line.emptyJug == .packed
                     let title = tripReminderFormat("Empty jug for %@", line.name)
@@ -135,6 +143,8 @@ struct TripDepartureSection: View {
                     .accessibilityLabel([title, action].joined(separator: ", "))
                     .accessibilityIdentifier("tripReminders.pack-\(line.id)")
                 }
+            } header: {
+                HistoryHeading(tripReminderText("Before leaving home"), symbol: "door.left.hand.open")
             }
         }
     }
@@ -160,12 +170,18 @@ struct TripDepartureLink: View {
                 PrivateShoppingSheet(model: model) {
                     WorkingForm {
                         if let current = model.shop, current.id == shop.id {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(verbatim: current.title).marketJournalTitle(.title2)
+                            let reminders = current.departureReminderLines
+                            let packed = reminders.filter { $0.emptyJug == .packed }.count
+                            Section {
+                                HistoryPanel(current.title,
+                                             detail: shopFormat("Packed · %lld of %lld", Int64(packed), Int64(reminders.count)),
+                                             pose: .basket, tint: DinnerTint.sage)
+                            } footer: {
                                 Text(shopText("Packing a jug leaves the grocery on your list."))
-                                    .font(.subheadline).foregroundStyle(Theme.secondary)
                             }
                             TripDepartureSection(model: model, shop: current)
+                        } else {
+                            Text(shopText("The list changed. Return to Shop to review it again."))
                         }
                         if model.hasPendingSave || model.error != nil { LedgerSaveStatus(model: model) }
                     }
@@ -264,13 +280,15 @@ struct TripFinishButton: View {
                                 }
                             }
                             if let reason = status(shop).mainReasonBeforeLeaving(in: shop) {
-                                Section(tripReminderText("Main reason for this trip")) { reviewButton(reason, shop: shop) }
+                                Section { reviewButton(reason, shop: shop) } header: {
+                                    HistoryHeading(tripReminderText("Main reason for this trip"), symbol: "flag.fill")
+                                }
                             }
                             ForEach(status(shop).dinnerRowsBeforeLeaving(in: shop), id: \.dinner.id) { entry in
                                 Section {
                                     ForEach(entry.rows) { reviewButton($0, shop: shop) }
                                 } header: {
-                                    Text(verbatim: entry.dinner.title).textCase(nil)
+                                    HistoryHeading(entry.dinner.title, symbol: "fork.knife")
                                 }
                             }
                             if mayClearReason(shop) {

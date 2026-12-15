@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Only meals with a required ingredient can be replaced.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only meals with a required ingredient can be replaced."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se pueden reemplazar las comidas que tengan un ingrediente obligatorio."
+          }
+        }
+      }
+    },
     "This scheduled meal is no longer available.": {
       "extractionState": "manual",
       "localizations": {

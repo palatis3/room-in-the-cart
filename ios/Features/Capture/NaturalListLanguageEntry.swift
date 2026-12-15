@@ -42,8 +42,10 @@ extension CaptureLineDraft {
 
     var body: some View {
         if let identity, let scope, let generation = household.decisionAccess, let service = household.service {
-            Button(captureText("Get online help with item wording")) {
+            Button {
                 session = .init(identity: identity, generation: generation, scope: scope, lines: lines)
+            } label: {
+                WorkingRouteLabel(captureText("Get online help with item wording"), systemImage: "cloud")
             }.disabled(lines.allSatisfy(\.skip)).accessibilityIdentifier("capture.language.open")
             .sheet(item: $session) { snapshot in
                 NavigationStack {
@@ -100,10 +102,13 @@ extension CaptureLineDraft {
     var body: some View {
         WorkingForm {
             if scene == .active, isCurrent() {
-                if available == nil { ProgressView() }
-                else if available == false { Text(captureText("Online help is unavailable. You can review every item on this device.")) }
+                if available == nil { ProgressView(captureText("Checking availability…")) }
+                else if available == false {
+                    Text(captureText("Online help is unavailable. You can review every item on this device."))
+                        .modifier(MarketJournalPaper())
+                }
                 else if let result {
-                    Section(captureText("Review proposed wording")) {
+                    Section {
                         if result.reply.suggestions.isEmpty { Text(captureText("No item wording was suggested.")) }
                         ForEach(result.reply.suggestions, id: \.sourceLineID) { suggestion in
                             if let source = lines.first(where: { $0.id == suggestion.sourceLineID }),
@@ -112,6 +117,7 @@ extension CaptureLineDraft {
                                     Text(captureText("Wording shared with OpenAI"))
                                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
                                     Text(verbatim: excerpt.text).textSelection(.enabled)
+                                    Divider()
                                     Toggle(suggestion.itemName, isOn: membership(suggestion.sourceLineID, in: $applying))
                                     if source.purpose.isEmpty, let purpose = suggestion.purpose { LabeledContent(captureText("Purpose"), value: purpose) }
                                     if source.exclusions.isEmpty, let exclusion = suggestion.exclusion { LabeledContent(captureText("Exclusions"), value: exclusion) }
@@ -122,12 +128,15 @@ extension CaptureLineDraft {
                             guard isCurrent(), scene == .active else { return }
                             use(result.reply.suggestions.filter { applying.contains($0.sourceLineID) })
                         }
-                        .buttonStyle(PrimaryAction())
+                        .buttonStyle(PrimaryAction(journal: true))
                         .disabled(applying.isEmpty).accessibilityIdentifier("capture.language.use")
+                    } header: {
+                        HistoryHeading(captureText("Review proposed wording"), symbol: "text.magnifyingglass")
                     }
                 } else {
-                    Section(captureText("Choose wording to share with OpenAI")) {
+                    Section {
                         Text(captureText("Select up to eight items. Edit each excerpt to remove personal details. Sending shares just those excerpts, their reference IDs and the selected language."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
                         ForEach(lines.filter { !$0.skip }) { line in
                             Toggle(line.originalText, isOn: membership(line.id, in: $selected))
                                 .disabled(sending || (!selected.contains(line.id) && selected.count >= 8))
@@ -141,18 +150,25 @@ extension CaptureLineDraft {
                                 }
                             }
                         }
-                        Button(captureText("Send selected wording for suggestions")) { send() }
-                            .disabled(request == nil || sending).accessibilityIdentifier("capture.language.send")
+                        Text(String(format: captureText("Selected for sharing · %@ of 8"), selected.count.formatted()))
+                            .font(.subheadline.weight(.semibold)).monospacedDigit()
+                        Button { send() } label: {
+                            Label(captureText("Send selected wording for suggestions"), systemImage: "icloud.and.arrow.up")
+                        }
+                        .disabled(request == nil || sending).accessibilityIdentifier("capture.language.send")
                         if sending { ProgressView() }
                         if failed {
                             Text(captureText("The suggestion could not be read. Keep editing your local items or try again."))
                                 .foregroundStyle(Theme.error)
                         }
+                    } header: {
+                        HistoryHeading(captureText("Choose wording to share with OpenAI"), symbol: "checklist")
                     }
                 }
             }
         }
         .navigationTitle(captureText("Item wording suggestions"))
+        .scrollDismissesKeyboard(.interactively)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(captureText("Cancel")) { cancel(); dismiss() } } }
         .task {
             let value = (try? await service.languageAssistanceAvailable(purpose: "natural-list", scope: scope)) ?? false

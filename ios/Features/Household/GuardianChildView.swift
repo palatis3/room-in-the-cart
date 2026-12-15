@@ -15,7 +15,7 @@ struct GuardianChildView: View {
                                      instruction: GuardianCopy.text("Your guardian will confirm this phone before you can send a request."))
             }
             if let code = model.pairingCode, model.status == .awaitingGuardian {
-                Section(GuardianCopy.text("Show this code to your guardian")) {
+                Section(header: HistoryHeading(GuardianCopy.text("Show this code to your guardian"), symbol: "number")) {
                     Text(code).font(.title.monospaced().weight(.semibold))
                         .foregroundStyle(Theme.onSelection).padding(10)
                         .background(Theme.selection, in: RoundedRectangle(cornerRadius: 8))
@@ -26,14 +26,14 @@ struct GuardianChildView: View {
                 }
             }
             if model.hasPending {
-                Section(GuardianCopy.text("Saved child setup")) {
+                Section(header: HistoryHeading(GuardianCopy.text("Saved child setup"), symbol: "person.crop.circle")) {
                     Button(GuardianCopy.text("Resume the same saved setup")) { Task { await model.retry() } }
                         .accessibilityIdentifier("guardian.childRetry")
                     Button(GuardianCopy.text("Check guardian confirmation")) { Task { await model.refreshStatus() } }
                         .accessibilityIdentifier("guardian.childRefresh")
                 }
             } else if !model.completed && !(model.coveredAuthentication && model.status == .ended) {
-                Section(GuardianCopy.text("Invitation from your guardian")) {
+                Section(header: HistoryHeading(GuardianCopy.text("Invitation from your guardian"), symbol: "envelope")) {
                     if model.coveredAuthentication {
                         Text(GuardianCopy.text("Your guardian's invitation is approved for this sign-in. Continue to show the pairing code on this device."))
                     } else {

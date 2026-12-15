@@ -15,6 +15,7 @@ import CoreDomain
     private enum Field { case wording, total }
     @FocusState private var focusedField: Field?
     @State private var usedSuggestion = false
+    @State private var suggestionUses = 0
     @State private var confirmed = false
     @State private var delivered = false
     @Environment(\.dismiss) private var dismiss
@@ -35,7 +36,7 @@ import CoreDomain
     }
     var body: some View {
         WorkingForm {
-            Section(captureText("Guest wording to review")) {
+            Section {
                 TextEditor(text: $capture.text)
                     .captureDraftEditor(focused: focusedField == .wording)
                     .frame(minHeight: 120)
@@ -48,14 +49,19 @@ import CoreDomain
                     }
                 }.disabled(capture.busy)
                 if capture.busy {
-                    Button(captureText("Stop recording and review")) { capture.stopSpeech() }
+                    Button { capture.stopSpeech() } label: {
+                        Label(captureText("Stop recording and review"), systemImage: "stop.circle.fill")
+                    }
+                    .buttonStyle(PrimaryAction())
                 } else {
-                    Button(captureText("Dictate on this iPhone")) { capture.startSpeech() }.disabled(!authorize())
+                    Button { capture.startSpeech() } label: {
+                        WorkingRouteLabel(captureText("Dictate on this iPhone"), systemImage: "mic")
+                    }.disabled(!authorize())
                 }
                 if let candidate = capture.candidate {
                     Text(captureText("Captured wording — check before using"))
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
-                    Text(verbatim: candidate.text).textSelection(.enabled)
+                    Text(verbatim: candidate.text).textSelection(.enabled).modifier(MarketJournalPaper(verticalInset: 10))
                     Button(captureText("Use captured text")) { capture.acceptCandidate() }.disabled(capture.busy)
                     Button(captureText("Keep my typed draft")) { capture.discardCandidate() }.disabled(capture.busy)
                 }
@@ -64,8 +70,11 @@ import CoreDomain
                         .foregroundStyle(Theme.warning)
                 }
                 Text(captureText("Capture alone changes no servings. Choose a meal and group, then review a new total."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            } header: {
+                HistoryHeading(captureText("Guest wording to review"), symbol: "person.2")
             }
-            Section(captureText("Meal, group and new total")) {
+            Section {
                 Picker(captureText("Choose the meal"), selection: $mealID) {
                     Text(captureText("Choose explicitly")).tag(nil as UUID?)
                     ForEach(meals) { Text($0.title).tag(Optional($0.id)) }
@@ -76,12 +85,19 @@ import CoreDomain
                 }
                 if let group { LabeledContent(captureText("Current servings"), value: group.currentServings.description).monospacedDigit() }
                 if let proposedTotal {
-                    LabeledContent(captureText("Possible new total to review"), value: proposedTotal.description).monospacedDigit()
-                    Button(captureText("Use this proposed total")) {
+                    Button {
                         total = proposedTotal.description
                         usedSuggestion = true
+                        suggestionUses += 1
                         confirmed = false
+                    } label: {
+                        HistoryPanel(captureText("Use this proposed total"),
+                            detail: captureText("Possible new total to review") + " · " + proposedTotal.description,
+                            pose: .math, tint: DinnerTint.honey, acknowledgement: suggestionUses, accessory: "arrow.down")
                     }
+                    .buttonStyle(DinnerPress()).listRowInsets(EdgeInsets())
+                    .accessibilityLabel(captureText("Use this proposed total"))
+                    .accessibilityValue(proposedTotal.description)
                 }
                 let totalLabel = captureText("Reviewed new total servings")
                 WorkingField(totalLabel) {
@@ -94,7 +110,10 @@ import CoreDomain
                     .focused($focusedField, equals: .total)
                 }
                 Text(captureText("Protected groups stay unchanged. Ambiguous wording needs a typed total. The dinner planner will show pack, lunch and checkout effects before any Apply."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 Toggle(captureText("I checked the original wording, chosen meal, group and new total."), isOn: $confirmed)
+            } header: {
+                HistoryHeading(captureText("Meal, group and new total"), symbol: "fork.knife")
             }
             Section {
                 Button(captureText("Preview guest changes")) {
@@ -106,7 +125,7 @@ import CoreDomain
                         groupID: group.id, baselineServings: group.currentServings, total: total))
                     if dismissAfterPreview { dismiss() }
                 }
-                .buttonStyle(PrimaryAction())
+                .buttonStyle(PrimaryAction(journal: true))
                 .disabled(!authorize() || delivered || !confirmed || capture.busy || capture.candidate != nil || capture.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || group == nil || reviewedTotal == nil)
                 .accessibilityIdentifier("capture.guests.preview")
             }

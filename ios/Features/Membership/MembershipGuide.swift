@@ -41,14 +41,16 @@ struct MembershipNotice<Content: View>: View {
 struct MembershipRoute: View {
     let title: String
     var detail: String? = nil
+    let symbol: String
+    var tint: Color = DinnerTint.lavender
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 8) {
-            WorkingRouteLabel(title, detail: detail)
+            HistoryRouteLabel(title, detail: detail, symbol: symbol, tint: tint)
             if !typeSize.isAccessibilitySize {
-                Image(systemName: "chevron.right").font(.body.weight(.semibold)).flipsForRightToLeftLayoutDirection(true)
-                    .foregroundStyle(Theme.action).accessibilityHidden(true)
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.secondary).accessibilityHidden(true)
             }
         }
         .contentShape(Rectangle())
@@ -80,9 +82,8 @@ struct MembershipIntro: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            MembershipHeading(title: title, symbol: "person.2")
-            Text(detail).foregroundStyle(Theme.secondary)
+        VStack(alignment: .leading, spacing: 12) {
+            HistoryPanel(title, detail: detail, pose: origin.isDinnerPlanning ? .cook : .book)
             Text(mtr("Annual plan for up to two named adult planners"))
                 .font(.headline)
                 .accessibilityIdentifier("membership.annualSeats")
@@ -119,14 +120,16 @@ struct MembershipAccessGuide<Setup: View>: View {
         MembershipPage {
             if household.canOpenMembership, child?.presented != true {
                 if task == .invitation {
-                    MembershipHeading(title: mtr("Use an adult invitation"), symbol: "person.badge.plus")
-                    Text(mtr("Open your own adult account. In Household, enter the full invitation code. Check the household name and your role before joining."))
+                    HistoryPanel(mtr("Use an adult invitation"),
+                                 detail: mtr("Open your own adult account. In Household, enter the full invitation code. Check the household name and your role before joining."),
+                                 pose: .book)
                     Text(mtr("Joining is free. To plan a shared dinner, the payer assigns you a planning seat and the shopper grants access to that shop."))
-                    Text(mtr("If the code expired, ask the organizer for a new invitation. Keep the code private."))
-                        .foregroundStyle(Theme.secondary)
+                    Label(mtr("If the code expired, ask the organizer for a new invitation. Keep the code private."), systemImage: "lock")
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                 } else {
-                    MembershipHeading(title: mtr("Restore a purchase"), symbol: "arrow.clockwise")
-                    Text(mtr("Open the adult account and household you used to buy the plan. Choose Restore Purchases in Membership with the same Apple Account."))
+                    HistoryPanel(mtr("Restore a purchase"),
+                                 detail: mtr("Open the adult account and household you used to buy the plan. Choose Restore Purchases in Membership with the same Apple Account."),
+                                 pose: .search)
                     Text(mtr("If someone else paid, ask them to check your planning seat. Refresh your access in Membership. You don’t need to buy again."))
                 }
                 switch household.membershipEntryRoute {
@@ -143,7 +146,7 @@ struct MembershipAccessGuide<Setup: View>: View {
                     Text(mtr("This view is unavailable."))
                 }
                 NavigationLink { HelpSupportView() } label: {
-                    MembershipRoute(title: mtr("Get membership help"))
+                    MembershipRoute(title: mtr("Get membership help"), symbol: "lifepreserver", tint: DinnerTint.honey)
                 }
                 .buttonStyle(.plain).accessibilityIdentifier("membership.guide.help")
             } else {

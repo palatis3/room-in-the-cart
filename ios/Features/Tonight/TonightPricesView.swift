@@ -6,22 +6,30 @@ struct TonightPricesView: View {
     var followsFirstMeal = false
     var hasHandCheckedIngredients = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 8) {
             if let estimate, let subtotal = estimate.subtotal {
                 LabeledContent(tonightText(estimate.complete ? "Estimated additional groceries" : "Priced groceries so far"),
                                value: dinnerMoney(subtotal))
+                    .font(.headline).monospacedDigit()
                 ForEach(estimate.packages) { line in
-                    Text(verbatim: "\(line.package) × \(line.count.formatted()) · \(dinnerMoney(line.cost))")
-                    Text(verbatim: "\(line.source) · \(line.observedAt.formatted(date: .abbreviated, time: .omitted))")
-                        .font(.caption)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: "\(line.package) × \(line.count.formatted()) · \(dinnerMoney(line.cost))")
+                            .monospacedDigit()
+                        Text(verbatim: "\(line.source) · \(line.observedAt.formatted(date: .abbreviated, time: .omitted))")
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
                 }
-                if hasHandCheckedIngredients {
-                    Text(tonightText("This estimate includes measured ingredients only."))
-                } else if estimate.complete && estimate.packages.isEmpty {
-                    Text(tonightText(followsFirstMeal ? "No extra packages are needed for the second meal." : "Confirmed pantry food covers these recipe amounts."))
-                } else {
-                    Text(tonightText("Based on observed package prices. Check current prices, fees and taxes at checkout."))
+                Group {
+                    if hasHandCheckedIngredients {
+                        Text(tonightText("This estimate includes measured ingredients only."))
+                    } else if estimate.complete && estimate.packages.isEmpty {
+                        Text(tonightText(followsFirstMeal ? "No extra packages are needed for the second meal." : "Confirmed pantry food covers these recipe amounts."))
+                    } else {
+                        Text(tonightText("Based on observed package prices. Check current prices, fees and taxes at checkout."))
+                    }
                 }
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             }
             if estimate?.subtotal == nil {
                 Text(tonightText("No cost estimate yet")).font(.headline)
@@ -29,11 +37,14 @@ struct TonightPricesView: View {
             if let omissions = estimate?.omissions, !omissions.isEmpty {
                 ForEach(omissions) { omission in
                     Text(verbatim: String(format: tonightText(omission.reason.displayKey), omission.ingredient))
+                        .foregroundStyle(Theme.warning)
                 }
             } else if estimate?.complete != true {
                 Text(tonightText("Some amounts or package prices still need review."))
+                    .foregroundStyle(Theme.warning)
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityIdentifier("tonight.purchaseEstimate")
     }
 }
@@ -72,12 +83,14 @@ struct SecondMealPricesView: View {
     var body: some View {
         let estimate = estimate
         TonightPricesView(estimate: estimate, followsFirstMeal: true, hasHandCheckedIngredients: first.hasHandCheckedIngredients || second.hasHandCheckedIngredients)
-        if let estimate { SecondMealCashReview(estimate: estimate).id(pairingRevision) }
+        if let estimate { SecondMealCashReview(estimate: estimate, recipeTitle: second.recipe.title).id(pairingRevision) }
     }
 }
 
 private struct SecondMealCashReview: View {
     let estimate: TonightPurchaseEstimate
+    let recipeTitle: String
+    @FocusState private var editingFee: Bool
     @State private var entered = ""
     @State private var allReviewed = false
     @State private var draft = ""
@@ -87,7 +100,7 @@ private struct SecondMealCashReview: View {
     private var hasPurchase: Bool { !estimate.complete || !estimate.packages.isEmpty }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 8) {
             let charge = try? DinnerEntry.money(entered, currency: estimate.currency)
             if let charge {
                 LabeledContent(tonightText("Added fees, tax and deposits"), value: dinnerMoney(charge))
@@ -95,14 +108,20 @@ private struct SecondMealCashReview: View {
             if let total = try? estimate.additionalCash(addedCharges: charge, chargesComplete: allReviewed), let known = total.known {
                 LabeledContent(tonightText(total.complete ? "Estimated additional cash" : "Known additional cash so far"),
                                value: dinnerMoney(known))
+                    .font(.headline).monospacedDigit()
                     .accessibilityIdentifier("tonight.second.cash")
             }
             if hasPurchase {
-                if !allReviewed { Text(tonightText("Additional charges still need review.")) }
-                Button(tonightText("Review additional charges")) {
+                if !allReviewed {
+                    Text(tonightText("Additional charges still need review."))
+                        .font(.subheadline).foregroundStyle(Theme.warning)
+                }
+                Button {
                     draft = entered
                     draftReviewed = allReviewed
                     editing = true
+                } label: {
+                    JournalActionLabel(tonightText("Review additional charges"), systemImage: "plusminus.circle")
                 }
                 .buttonStyle(.borderless)
                 .accessibilityIdentifier("tonight.second.fees")
@@ -115,15 +134,37 @@ private struct SecondMealCashReview: View {
         }
         .sheet(isPresented: $editing) {
             NavigationStack {
+                let preview = draftEstimate
                 WorkingForm {
-                    Text(tonightText("Enter only fees, tax and deposits added by buying groceries for this second meal. Exclude charges already due for your shop."))
-                    TextField(String(format: tonightText("Known added charges in %@"), estimate.currency.rawValue), text: $draft)
-                        .keyboardType(.decimalPad)
-                        .accessibilityIdentifier("tonight.second.feeAmount")
-                    Text(tonightText("Enter 0 for no added charges. Leave blank if unknown."))
-                    Toggle(tonightText("All additional charges reviewed"), isOn: $draftReviewed)
-                        .disabled(draft.isEmpty)
+                    WorkingRecordHeading(recipeTitle,
+                                         detail: tonightText("Enter only fees, tax and deposits added by buying groceries for this second meal. Exclude charges already due for your shop."),
+                                         systemImage: "basket")
+                    Section {
+                        let label = String(format: tonightText("Known added charges in %@"), estimate.currency.rawValue)
+                        WorkingField(label, onTitleTap: { editingFee = true }) {
+                            TextField("", text: $draft)
+                                .textFieldStyle(WorkingInputStyle())
+                                .keyboardType(.decimalPad)
+                                .focused($editingFee)
+                                .accessibilityIdentifier("tonight.second.feeAmount")
+                        }
+                        if preview == nil {
+                            Text(tonightText("Check the added charges. Enter zero or a positive amount with up to two decimal places."))
+                                .font(.subheadline).foregroundStyle(Theme.warning)
+                        }
+                        Toggle(tonightText("All additional charges reviewed"), isOn: $draftReviewed)
+                            .disabled(draft.isEmpty)
+                    } footer: {
+                        Text(tonightText("Enter 0 for no added charges. Leave blank if unknown."))
+                    }
+                    if let preview, let known = preview.known {
+                        LabeledContent(tonightText(preview.complete ? "Estimated additional cash" : "Known additional cash so far"),
+                                       value: dinnerMoney(known))
+                            .font(.headline).monospacedDigit()
+                            .accessibilityIdentifier("tonight.second.draftCash")
+                    }
                 }
+                .keyboardDoneAction(visible: editingFee, title: dinnerText("Done"), identifier: "tonight.second.done") { editingFee = false }
                 .navigationTitle(tonightText("Review additional charges"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -136,19 +177,19 @@ private struct SecondMealCashReview: View {
                             allReviewed = !draft.isEmpty && draftReviewed
                             editing = false
                         }
-                        .disabled(!validDraft)
+                        .disabled(preview == nil)
                     }
                 }
             }
         }
     }
 
-    private var validDraft: Bool {
+    // An empty draft is valid and can leave cash unknown. Only a failed calculation blocks confirmation.
+    private var draftEstimate: (known: Money?, complete: Bool)? {
         do {
             let charge = try DinnerEntry.money(draft, currency: estimate.currency)
-            guard charge != nil || draft.isEmpty else { return false }
-            _ = try estimate.additionalCash(addedCharges: charge, chargesComplete: draftReviewed)
-            return true
-        } catch { return false }
+            guard charge != nil || draft.isEmpty else { return nil }
+            return try estimate.additionalCash(addedCharges: charge, chargesComplete: draftReviewed)
+        } catch { return nil }
     }
 }

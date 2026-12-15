@@ -4654,6 +4654,91 @@
           }
         }
       }
+    },
+    "Tortillas still needed for dinner": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tortillas still needed for dinner"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tortillas que faltan para la cena"
+          }
+        }
+      }
+    },
+    "More examples": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More examples"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más ejemplos"
+          }
+        }
+      }
+    },
+    "See how many rice packs you need for fewer dinners.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See how many rice packs you need for fewer dinners."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mira cuántos paquetes de arroz necesitas si preparas menos cenas."
+          }
+        }
+      }
+    },
+    "Check how oil at home changes the subtotal.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check how oil at home changes the subtotal."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa cómo cambia el subtotal si tienes aceite en casa."
+          }
+        }
+      }
+    },
+    "See if the savings cover the extra trip.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See if the savings cover the extra trip."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mira si el ahorro cubre el traslado extra."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

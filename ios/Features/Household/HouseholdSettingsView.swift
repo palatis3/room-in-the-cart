@@ -2,6 +2,65 @@ import SwiftUI
 import UIKit
 import HouseholdClient
 
+/// Keep each control in its own native form row, with the same wrapping heading as History.
+struct HouseholdSettingsSection<Content: View>: View {
+    private let title: String
+    private let symbol: String
+    private let content: Content
+
+    init(_ title: String, symbol: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.symbol = symbol
+        self.content = content()
+    }
+
+    var body: some View {
+        Section { content } header: { HistoryHeading(title, symbol: symbol) }
+    }
+}
+
+/// Keep the original action name for Voice Control while exposing its scope separately.
+struct HouseholdSettingsRoute: View {
+    let title: String
+    let detail: String
+    let symbol: String
+    var tint = DinnerTint.lavender
+
+    var body: some View {
+        HistoryRouteLabel(title, detail: detail, symbol: symbol, tint: tint)
+            .accessibilityLabel(title)
+            .accessibilityValue(detail)
+    }
+}
+
+/// A setup or a household can be selected for review before any access changes.
+struct HouseholdSelectionLabel: View {
+    let title: String
+    let isSelected: Bool
+    var detail: String?
+    var reference: String?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(isSelected ? Theme.action : Theme.secondary)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: title).font(.headline)
+                if let detail { Text(verbatim: detail).font(.subheadline).foregroundStyle(Theme.secondary) }
+                if let reference { Text(verbatim: reference).font(.caption.monospaced()).foregroundStyle(Theme.secondary) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+        .privacySensitive()
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
 struct HouseholdSettingsView: View {
     @ObservedObject var model: HouseholdModel
     var continuesAfterWorkspaceLock = false
@@ -32,8 +91,10 @@ struct HouseholdSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var workspace: WorkspaceAccess
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     private enum SignInField { case email, code }
     @FocusState private var signInField: SignInField?
+    @AccessibilityFocusState private var signInNoticeFocused: Bool
     @State private var signInKeyboardVisible = false
     @State private var pendingVerification: VerificationOrigin?
     private struct VerificationOrigin: Equatable {
@@ -144,22 +205,33 @@ struct HouseholdSettingsView: View {
     private var showsAdultSignIn: Bool { model.configured && !model.locked && model.identity == nil }
 
     private var householdForm: some View {
+        ScrollViewReader { reader in
+            householdContent
+                .onChange(of: model.notice) { _, notice in
+                    guard showsAdultSignIn, notice != nil else { return }
+                    reader.scrollTo("household.notice", anchor: model.codeSent ? .bottom : .center)
+                    signInNoticeFocused = true
+                }
+        }
+    }
+
+    private var householdContent: some View {
         WorkingForm {
             if let scope = model.projection, !scope.enrolled {
                 Section { Text(ht("Access has ended. Choose an available workspace.")) }
             } else if model.projection == nil, model.configured, !model.locked {
                 Section {
                     if restoringMembership {
-                        WorkingRecordHeading(ht("Return to your household"),
+                        HistoryPanel(ht("Return to your household"),
                             detail: ht("Choose the household with your plan. If you’re still a member, you don’t need an invitation."),
-                            systemImage: "arrow.clockwise")
+                            pose: .search)
                             .accessibilityElement(children: .combine)
                             .accessibilityAddTraits(.isHeader)
                             .accessibilityIdentifier("household.restoreHeading")
                     } else {
-                        WorkingRecordHeading(ht("Join or create a household"),
+                        HistoryPanel(ht("Join or create a household"),
                             detail: ht("Your lists and meal plans stay on this iPhone when you join."),
-                            systemImage: "person.2")
+                            pose: .book, tint: DinnerTint.sage)
                     }
                 }
             }
@@ -173,13 +245,13 @@ struct HouseholdSettingsView: View {
                         .marketJournalTitle(.title2).textCase(nil)
                 }
             } else if model.locked {
-                Section(ht("Protected account")) {
+                HouseholdSettingsSection(ht("Protected account"), symbol: "lock.shield") {
                     Button(ht("Unlock household access")) { Task { await model.unlock() } }
                         .buttonStyle(PrimaryAction())
                     Button(ht("Sign out")) { Task { await model.signOut() } }
                 }
             } else if model.identity == nil {
-                Section(ht("Adult sign-in")) {
+                HouseholdSettingsSection(ht("Adult sign-in"), symbol: "person.crop.circle") {
                     if restoringMembership {
                         Text(ht(model.emailOTPEnabled
                             ? "Sign in with the adult account you used for this plan. Creating a new account won’t restore it."
@@ -193,24 +265,29 @@ struct HouseholdSettingsView: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("household.adultJoinGuide")
                     }
-                    Button(ht("Resume saved account")) {
+                    Button {
                         let entry = visibleEntry
                         Task {
                             await model.unlock {
                                 restoringMembership && continuesAfterWorkspaceLock && entry != nil && entry == visibleEntry
                             }
                         }
+                    } label: {
+                        JournalActionLabel(ht("Resume saved account"), systemImage: "person.crop.circle")
                     }
+                    .buttonStyle(.plain)
                     .accessibilityIdentifier("household.resumeAccount")
                     if model.emailOTPEnabled {
                         if !restoringMembership {
-                            Picker(ht("Account access"), selection: $model.creatingAdultAccount) {
+                            let mode = Picker(ht("Account access"), selection: $model.creatingAdultAccount) {
                                 Text(ht("Sign in")).tag(false)
                                 Text(ht("Create an account")).tag(true)
-                            }.pickerStyle(.segmented)
+                            }
+                            if typeSize.isAccessibilitySize { mode.pickerStyle(.inline) }
+                            else { mode.pickerStyle(.segmented) }
                         }
-                        WorkingField(ht("Email")) {
-                            TextField(ht("Email"), text: $model.email)
+                        WorkingField(ht("Email"), onTitleTap: { signInField = .email }) {
+                            TextField(ht("Email"), text: $model.email, prompt: Text(""))
                                 .focused($signInField, equals: .email)
                                 .textFieldStyle(WorkingInputStyle())
                                 .textContentType(.emailAddress).keyboardType(.emailAddress)
@@ -221,19 +298,24 @@ struct HouseholdSettingsView: View {
                                 .disabled(model.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                                 .accessibilityIdentifier("household.adultEmailDeclaration")
                         }
-                        Button(ht("Email me a code")) { Task { await model.sendCode(existingAccountOnly: restoringMembership) } }
-                            .disabled(!model.canRequestAdultCode || model.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        let send = Button(ht("Email me a code")) {
+                            Task { await model.sendCode(existingAccountOnly: restoringMembership) }
+                        }
+                        .disabled(!model.canRequestAdultCode || model.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        if model.codeSent { send.frame(minHeight: 44) }
+                        else { send.buttonStyle(PrimaryAction()) }
                         if model.codeSent && (!restoringMembership || !model.creatingAdultAccount) {
-                            WorkingField(ht("Email sign-in code")) {
+                            WorkingField(ht("Email sign-in code"), onTitleTap: { signInField = .code }) {
                                 SecureField(ht("Email sign-in code"), text: Binding(get: { model.code }, set: { value in
                                     if model.code != value { pendingVerification = nil }
                                     model.code = value
-                                }))
+                                }), prompt: Text(""))
                                     .focused($signInField, equals: .code)
                                     .textFieldStyle(WorkingInputStyle())
                                     .textContentType(.oneTimeCode).keyboardType(.numberPad).privacySensitive()
                             }
                             Button(ht("Verify code"), action: requestVerification)
+                                .buttonStyle(PrimaryAction())
                                 .disabled(model.code.isEmpty || pendingVerification != nil)
                         }
                     } else {
@@ -242,11 +324,18 @@ struct HouseholdSettingsView: View {
                             .font(.subheadline).foregroundStyle(Theme.secondary)
                             .accessibilityIdentifier("household.noSavedAccount")
                     }
-                    if let notice = model.notice { Text(notice).accessibilityIdentifier("household.notice") }
+                    if let notice = model.notice {
+                        Text(verbatim: notice)
+                            .font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                            .listRowBackground(DinnerTint.honey)
+                            .accessibilityIdentifier("household.notice")
+                            .accessibilityFocused($signInNoticeFocused)
+                            .id("household.notice")
+                    }
                 }
             } else {
                 if model.workspaceListState == .unavailable {
-                    Section(ht("Choose household")) {
+                    HouseholdSettingsSection(ht("Choose household"), symbol: "person.2") {
                         Text(ht("Your household list could not be loaded. Check your connection and try again."))
                         Button(ht("Retry loading households")) { Task { await model.retryWorkspaceList() } }
                             .accessibilityIdentifier("household.workspaces.retry")
@@ -254,7 +343,7 @@ struct HouseholdSettingsView: View {
                 }
                 if let projection = model.projection, projection.enrolled {
                     Section {
-                        HouseholdScopeHeading(scope: projection)
+                        HouseholdScopeHeading(scope: projection).listRowBackground(DinnerTint.sage)
                     }
                     Section {
                         SharedPickingLink(household: model)
@@ -365,7 +454,7 @@ struct HouseholdSettingsView: View {
                         }
                     }
                     if let lifecycle = model.lifecycle { HouseholdInvitedDinnerEntry(household: model, model: lifecycle, scope: projection) }
-                    Section(ht("Connected household")) {
+                    HouseholdSettingsSection(ht("Connected household"), symbol: "house") {
                         if #available(iOS 18, *) {
                             HouseholdPantryLink(household: model)
                         } else if let scope = model.householdPantryScope, model.service != nil {
@@ -414,36 +503,17 @@ struct HouseholdSettingsView: View {
                             }.accessibilityIdentifier("household.sharedMealPlan")
                         }
                     }
-                    if let lifecycle = model.lifecycle {
-                        Section(ht("Household access")) {
-                            if lifecycle.canAdminister { NavigationLink(ht("People and invitations")) { HouseholdPeopleView(model: lifecycle) } }
-                            if lifecycle.canShare || lifecycle.canAdminister { NavigationLink(ht("Manage shared views")) { HouseholdManagedViewsView(model: lifecycle) } }
-                            if !lifecycle.isHelper {
-                                if #available(iOS 18, *) {
-                                    NavigationLink(ht("Guardian controls")) { GuardianControlsEntry(household: model, lifecycle: lifecycle) }
-                                } else {
-                                    // iOS 17 can stall when pushing this form from the protected household stack.
-                                    Button(ht("Guardian controls")) {
-                                        guardianSheet = GuardianSheet(scope: model.guardianRuntimeScope, lifecycle: lifecycle)
-                                    }
-                                }
-                            }
-                            if lifecycle.canReviewDevices {
-                                NavigationLink(DeviceManagementCopy.text("Household devices")) {
-                                    if let devices = lifecycle.makeDevicesModel() { HouseholdDevicesView(model: devices) }
-                                }.accessibilityIdentifier("household.devices.settingsEntry")
-                            }
-                        }
-                    }
+                    if let lifecycle = model.lifecycle { householdAccess(lifecycle) }
                 } else {
                     if let email = model.identity?.email {
-                        Section(ht("Signed in as")) {
-                            Text(verbatim: email).privacySensitive()
+                        HouseholdSettingsSection(ht("Signed in as"), symbol: "person.crop.circle") {
+                            Text(verbatim: email).font(.headline).privacySensitive()
+                                .fixedSize(horizontal: false, vertical: true)
                             Button(ht("Use another account")) { Task { await model.signOut() } }
                         }
                     }
                     if !model.workspaces.isEmpty {
-                        Section(ht("Choose household")) {
+                        HouseholdSettingsSection(ht("Choose household"), symbol: "person.2") {
                             Toggle(ht("Keep my existing work private on this phone"), isOn: $model.keepLocalPrivate)
                             if !model.keepLocalPrivate {
                                 Text(ht("Turn on the privacy switch above, then tap your household name."))
@@ -451,14 +521,19 @@ struct HouseholdSettingsView: View {
                                     .accessibilityIdentifier("household.chooseInstructions")
                             }
                             ForEach(model.workspaces) { workspace in
-                                Button(workspace.label) {
+                                Button {
                                     let entry = visibleEntry
                                     Task {
                                         await model.join(workspace, restoringMembership: restoringMembership) {
                                             continuesAfterWorkspaceLock && entry != nil && entry == visibleEntry
                                         }
                                     }
+                                } label: {
+                                    JournalActionLabel(workspace.label, systemImage: "person.2")
+                                        .privacySensitive()
                                 }
+                                .buttonStyle(.plain)
+                                .opacity(model.keepLocalPrivate ? 1 : 0.6)
                                 .disabled(!model.keepLocalPrivate)
                             }
                         }
@@ -472,7 +547,7 @@ struct HouseholdSettingsView: View {
                 }
             }
             if !adultSetupOnly, model.projection?.grantId == nil {
-                Section(GuardianCopy.text("Child sign-in")) {
+                HouseholdSettingsSection(GuardianCopy.text("Child sign-in"), symbol: "person.crop.circle") {
                     GuardianChildEntryButton(household: model)
                 }
             }
@@ -532,6 +607,44 @@ struct HouseholdSettingsView: View {
         }
     }
 
+    private func householdAccess(_ lifecycle: HouseholdLifecycleModel) -> some View {
+        HouseholdSettingsSection(ht("Household access"), symbol: "key") {
+            if lifecycle.canAdminister {
+                NavigationLink { HouseholdPeopleView(model: lifecycle) } label: {
+                    HouseholdSettingsRoute(title: ht("People and invitations"), detail: ht("See roles and invite an adult."),
+                                           symbol: "person.2", tint: DinnerTint.sage)
+                }
+            }
+            if lifecycle.canShare || lifecycle.canAdminister {
+                NavigationLink { HouseholdManagedViewsView(model: lifecycle) } label: {
+                    HouseholdSettingsRoute(title: ht("Manage shared views"),
+                                           detail: ht("Check who can see cooking instructions and when access ends."),
+                                           symbol: "doc.on.doc")
+                }
+            }
+            if !lifecycle.isHelper {
+                let label = HouseholdSettingsRoute(title: ht("Guardian controls"), detail: ht("Review child setup and permission for grocery requests."),
+                                                   symbol: "hand.raised", tint: DinnerTint.honey)
+                if #available(iOS 18, *) {
+                    NavigationLink { GuardianControlsEntry(household: model, lifecycle: lifecycle) } label: { label }
+                } else {
+                    // iOS 17 can stall when pushing this form from the protected household stack.
+                    Button {
+                        guardianSheet = GuardianSheet(scope: model.guardianRuntimeScope, lifecycle: lifecycle)
+                    } label: { label }
+                }
+            }
+            if lifecycle.canReviewDevices {
+                NavigationLink {
+                    if let devices = lifecycle.makeDevicesModel() { HouseholdDevicesView(model: devices) }
+                } label: {
+                    HouseholdSettingsRoute(title: DeviceManagementCopy.text("Household devices"),
+                                           detail: ht("Check individual phone and browser access."), symbol: "iphone")
+                }.accessibilityIdentifier("household.devices.settingsEntry")
+            }
+        }
+    }
+
     private var verificationOrigin: VerificationOrigin? {
         guard let visibleEntry, scenePhase == .active, showsAdultSignIn, model.emailOTPEnabled,
               !model.busy, model.codeSent, !model.code.isEmpty,
@@ -564,7 +677,7 @@ struct HouseholdSettingsView: View {
 
     @ViewBuilder private var accountControls: some View {
         if !model.locked, model.identity != nil {
-            Section(ht("Account")) {
+            HouseholdSettingsSection(ht("Account"), symbol: "person.crop.circle") {
                 if let scope = model.projection, scope.enrolled, scope.grantId == nil, ["shopper", "organizer"].contains(scope.role) {
                     Button(ht("Return to private shopping")) {
                         workspace.protect()
@@ -578,9 +691,12 @@ struct HouseholdSettingsView: View {
         }
         Section {
             if let exit = model.householdExit, model.identity != nil, !model.locked, model.projection?.grantId == nil {
-                NavigationLink(ht("Leave a household")) { HouseholdExitView(account: model, exit: exit) }
+                NavigationLink { HouseholdExitView(account: model, exit: exit) } label: {
+                    HouseholdSettingsRoute(title: ht("Leave a household"), detail: ht("End one membership and keep your account."),
+                                           symbol: "rectangle.portrait.and.arrow.right")
+                }
             }
-            NavigationLink(ht("Account deletion")) {
+            NavigationLink {
                 if let deletion = model.accountDeletion {
                     AccountDeletionView(account: model, deletion: deletion)
                 } else {
@@ -590,6 +706,9 @@ struct HouseholdSettingsView: View {
                         GuardianDeletionSupportSection()
                     }.navigationTitle(ht("Account deletion"))
                 }
+            } label: {
+                HouseholdSettingsRoute(title: ht("Account deletion"), detail: ht("Review permanent deletion across all households."),
+                                       symbol: "person.crop.circle.badge.minus", tint: DinnerTint.honey)
             }.accessibilityIdentifier("household.accountDeletion")
         }
     }
@@ -746,10 +865,14 @@ struct PrivatePlanningAccountOptions: View {
     var body: some View {
         Section {
             Text(ht("Household accounts are for adults. You can keep using your private shopping list, pantry and dinners on this iPhone."))
+                .fixedSize(horizontal: false, vertical: true)
+                .listRowBackground(DinnerTint.sage)
                 .accessibilityIdentifier("household.privatePlanning")
         }
         Section {
-            Link(ht("Manage App Store subscriptions"), destination: URL(string: "https://apps.apple.com/account/subscriptions/")!)
+            Link(destination: URL(string: "https://apps.apple.com/account/subscriptions/")!) {
+                JournalActionLabel(ht("Manage App Store subscriptions"), systemImage: "arrow.up.forward.app")
+            }
             NavigationLink(ht("Account deletion")) {
                 ExistingAccountDeletionEntry()
             }.accessibilityIdentifier("household.accountDeletion")
@@ -763,17 +886,24 @@ private struct ExistingAccountDeletionEntry: View {
     var body: some View {
         WorkingForm {
             if account.emailOTPEnabled, account.identity == nil || account.locked {
-                Section(ht("Account deletion")) {
+                HouseholdSettingsSection(ht("Account deletion"), symbol: "person.crop.circle.badge.minus") {
                     Text(ht("Use the email of your existing account to review deletion. This will not create an account."))
-                    TextField(ht("Email"), text: $account.email)
-                        .textContentType(.emailAddress).keyboardType(.emailAddress)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
+                    WorkingField(ht("Email")) {
+                        TextField(ht("Email"), text: $account.email, prompt: Text(""))
+                            .textFieldStyle(WorkingInputStyle())
+                            .textContentType(.emailAddress).keyboardType(.emailAddress)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
+                    }
                     Button(ht("Email me a code")) { Task { await account.sendCode() } }
                         .disabled(account.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if account.codeSent {
-                        SecureField(ht("Email sign-in code"), text: $account.code).textContentType(.oneTimeCode).privacySensitive()
+                        WorkingField(ht("Email sign-in code")) {
+                            SecureField(ht("Email sign-in code"), text: $account.code, prompt: Text(""))
+                                .textFieldStyle(WorkingInputStyle())
+                                .textContentType(.oneTimeCode).privacySensitive()
+                        }
                         Button(ht("Verify code")) { Task { await account.verifyCode() } }
-                            .disabled(account.code.isEmpty)
+                            .buttonStyle(PrimaryAction()).disabled(account.code.isEmpty)
                     }
                 }
             }

@@ -139,7 +139,7 @@ import CoreDomain
         WorkingForm {
             if reviewingIngredients {
                 StructuredCaptureReviewView(lines: $ingredients, corrections: corrections, correctionScope: correctionScope,
-                    fieldFocus: $structuredFieldFocus,
+                    fieldFocus: $structuredFieldFocus, scroll: scroll,
                     destination: captureText("This recipe"), source: model.source, context: .recipe, originalText: model.originalText,
                     imageData: model.accepted?.originalImageData, authorize: authorize,
                     onBack: { reviewingIngredients = false }, onContinue: finishRecipe)

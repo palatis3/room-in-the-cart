@@ -55,23 +55,33 @@ struct DinnerCalendarCopyView: View {
 
     var body: some View {
         WorkingForm {
-            Section {
-                Text(applePlanningText("Dinner"))
-                Text(dinnerDay(day))
-                Toggle(applePlanningText("Set a prep time"), isOn: $usePrepTime)
-                if usePrepTime {
-                    DatePicker(applePlanningText("Start prep"), selection: $prepTime, displayedComponents: .hourAndMinute)
-                        .environment(\.timeZone, TimeZone(identifier: day.timeZoneIdentifier) ?? .current)
-                    Text(verbatim: day.timeZoneIdentifier)
+            if saved {
+                HistoryPanel(applePlanningText("Copy saved to Calendar."),
+                             detail: applePlanningText("This is a one-time copy. Edit or remove the event in Calendar. Moving dinner in the meal plan will not move the calendar event."),
+                             pose: .checked, tint: DinnerTint.sage)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.updatesFrequently)
+            } else {
+                HistoryPanel(applePlanningText("Dinner"), detail: dinnerDay(day), pose: .date)
+                    .privacySensitive()
+                Section {
+                    Toggle(applePlanningText("Set a prep time"), isOn: $usePrepTime)
+                        .toggleStyle(LabeledRowToggleStyle())
+                    if usePrepTime {
+                        DatePicker(applePlanningText("Start prep"), selection: $prepTime, displayedComponents: .hourAndMinute)
+                            .environment(\.timeZone, TimeZone(identifier: day.timeZoneIdentifier) ?? .current)
+                        Text(verbatim: day.timeZoneIdentifier).font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                } header: {
+                    HistoryHeading(applePlanningText(usePrepTime ? "30-minute event" : "All-day event"), symbol: "calendar")
                 }
-            }
-            Section {
-                Text(applePlanningText("In the Calendar editor, review the title, time and destination calendar. People sharing that calendar may see the event."))
-                Text(applePlanningText("This is a one-time copy. Edit or remove the event in Calendar. Moving dinner in the meal plan will not move the calendar event."))
-                if saved {
-                    Text(applePlanningText("Copy saved to Calendar."))
-                } else {
+                Section {
+                    Text(applePlanningText("In the Calendar editor, review the title, time and destination calendar. People sharing that calendar may see the event."))
+                        .fixedSize(horizontal: false, vertical: true)
                     Button(applePlanningText("Open Calendar editor")) { if authorize() { editing = true } else { dismiss() } }
+                        .buttonStyle(PrimaryAction())
+                } footer: {
+                    Text(applePlanningText("This is a one-time copy. Edit or remove the event in Calendar. Moving dinner in the meal plan will not move the calendar event."))
                 }
             }
         }.navigationTitle(applePlanningText("Add dinner to Calendar"))

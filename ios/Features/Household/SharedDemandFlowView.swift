@@ -57,6 +57,7 @@ private struct SharedDemandFlowContent: View {
                         editor(page)
                         Section {
                             Button(sd("Review food changes")) { Task { await model.preview() } }
+                                .buttonStyle(PrimaryAction(journal: true))
                                 .accessibilityIdentifier("sharedFood.preview")
                         }
                     }
@@ -85,10 +86,12 @@ private struct SharedDemandFlowContent: View {
     private func sd(_ key: String) -> String { SharedDemandCopy.text(key) }
     @ViewBuilder private func current(_ page: SharedDemandPage) -> some View {
         if let graph = page.graph {
-            Section(sd("Current food sources")) {
+            Section {
                 totals(page.totals, graph: graph)
                 ForEach(graph.contributions.filter { $0.removedAt == nil }, id: \.id) { source in sourceFacts(source, lines: graph.lines) }
                 ForEach(graph.edges, id: \.id) { edge in edgeFacts(edge, sources: graph.contributions) }
+            } header: {
+                HistoryHeading(sd("Current food sources"), symbol: "link")
             }
         }
     }
@@ -279,13 +282,16 @@ private struct SharedDemandFlowContent: View {
     }
     @ViewBuilder private func mealDecision() -> some View {
         if let edit = model.mealContext?.mealEdit {
-            Section(sd("Reviewed meal change")) {
+            Section {
                 if let old = model.shop?.meals?.first(where: { $0.id == edit.occurrenceId.uuid }) {
                     Text(sd("Before")).font(.headline); SharedMealFacts(meal: old.meal)
                 }
                 if let meal = edit.meal { Text(sd("After")).font(.headline); SharedMealFacts(meal: meal) }
                 else { Text(sd("Remove this meal from this shop")) }
                 Text(sd("Other meals, requests and protected food stay separate. Review every affected source and whole pack."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            } header: {
+                Text(sd("Reviewed meal change")).marketJournalTitle(.title3)
             }
         }
     }
@@ -320,11 +326,17 @@ private struct SharedDemandFlowContent: View {
     @ViewBuilder private func reviewed(_ review: SharedDemandReview, shop: ShopperShop) -> some View {
         if model.mealContext != nil { mealDecision() }
         if let request = model.requestContext { requestDecision(request) }
-        Section(sd("Before")) { totals(review.preview.beforeTotals, graph: review.preview.before) }
-        Section(sd("After")) {
+        Section {
+            totals(review.preview.beforeTotals, graph: review.preview.before)
+        } header: {
+            HistoryHeading(sd("Before"), symbol: "clock")
+        }
+        Section {
             totals(review.preview.afterTotals, graph: review.preview.after)
             ForEach(review.preview.after.contributions.filter { $0.removedAt == nil }, id: \.id) { source in sourceFacts(source, lines: review.preview.after.lines) }
             ForEach(review.preview.after.edges, id: \.id) { edge in edgeFacts(edge, sources: review.preview.after.contributions) }
+        } header: {
+            HistoryHeading(sd("After"), symbol: "arrow.forward")
         }
         let removed = review.preview.receipt.contributions.compactMap { delta -> SharedDemandContribution? in
             guard let before = delta.before, before.removedAt == nil, delta.after?.removedAt != nil else { return nil }
@@ -338,21 +350,29 @@ private struct SharedDemandFlowContent: View {
         let basket: [ShopperBasketLine] = model.requestContext?.basket ?? (patchLines(review.request.action) ?? [])
         let quote = model.requestContext?.reviewed.shop.quote ?? (patchQuote(review.request.action) ?? shop.quote)
         if model.requestContext != nil || patchQuote(review.request.action) != nil {
-            Section(sd("Whole packs and quote")) { SharedShopFields(quote: quote, lines: basket) }
-            Section(sd("Reviewed pack coverage")) {
+            Section {
+                SharedShopFields(quote: quote, lines: basket)
+            } header: {
+                HistoryHeading(sd("Whole packs and quote"), symbol: "basket")
+            }
+            Section {
                 ForEach(review.preview.packs, id: \.lineId) { pack in
                     Text(basket.first { $0.lineId == pack.lineId.string }?.originalItem ?? sd("Food")).font(.headline)
                     LabeledContent(sd("Usable food in one pack"), value: SharedDemandCopy.quantity(pack.usablePerPack))
-                    if pack.acceptUnresolved { Text(sd("Unresolved quantities or restrictions accepted for this item")) }
+                    if pack.acceptUnresolved { Text(sd("Unresolved quantities or restrictions accepted for this item")).foregroundStyle(Theme.warning) }
                     if let quantity = pack.usablePerPack { conversionFacts(quantity) }
                 }
+            } header: {
+                HistoryHeading(sd("Reviewed pack coverage"), symbol: "shippingbox")
             }
         }
         Section {
             LabeledContent(sd("Review expires"), value: householdTime(review.preview.expiresAt))
             Text(sd("Review the food and packs before applying. Cancel leaves the shop unchanged. Retry keeps the same reviewed change."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             Toggle(sd("I reviewed these sources, relationships, unknowns and whole packs"), isOn: $model.acknowledged).accessibilityIdentifier("sharedFood.acknowledged")
             Button(sd("Apply food changes")) { Task { await model.apply() } }.disabled(!model.acknowledged)
+                .buttonStyle(PrimaryAction(journal: true))
                 .accessibilityIdentifier("sharedFood.apply")
             Button(sd("Edit this review")) { model.editAgain() }
         }

@@ -73,23 +73,25 @@ struct SharedFallbackLibraryView: View {
                     }
                 }
                 Section {
-                    if library.candidates.isEmpty { Text(fallbackText("No household fallback recipes accepted yet.")) }
+                    if library.candidates.isEmpty {
+                        HistoryPanel(fallbackText("No household fallback recipes accepted yet."), pose: .book)
+                    }
                     ForEach(library.candidates) { candidate in
                         NavigationLink {
                             SharedFallbackCandidateView(model: model, household: household, candidateID: candidate.id)
                         } label: {
-                            VStack(alignment: .leading) {
-                                Text(verbatim: candidate.recipe.title)
-                                if candidate.usual { Text(fallbackText("Usual fallback")).font(.subheadline) }
-                            }
+                            HistoryRouteLabel(candidate.recipe.title, detail: candidate.usual ? fallbackText("Usual fallback") : nil,
+                                              symbol: candidate.usual ? "star" : "book",
+                                              tint: candidate.usual ? DinnerTint.honey : DinnerTint.sage)
                         }
                     }
-                } header: { Text(fallbackText("Household fallback recipes")) }
+                } header: { HistoryHeading(fallbackText("Household fallback recipes"), symbol: "books.vertical") }
                 if !model.canSuggest, !model.busy, model.pending == nil {
                     Text(fallbackText("Approving and comparing recipes needs an assigned Household seat. Close to enter a replacement yourself."))
                 }
                 if model.canSuggest, model.pending == nil {
                     Button(fallbackText("Share one fallback recipe")) { enteringRecipe = true }
+                        .buttonStyle(PrimaryAction(journal: true))
                         .accessibilityIdentifier("fallback.disclose")
                     DisclosureGroup(fallbackText("Review a scheduled meal or approved idea"), isExpanded: $displayingSources) {
                         ForEach(recovery.meals) { meal in
@@ -257,7 +259,8 @@ private struct FallbackApprovalSheet: View {
                         let edit = SharedFallbackEdit.accept(candidateId: review.candidateID, baseRevision: review.priorRevision,
                                                              source: review.source, recipe: review.recipe, usual: usual)
                         Task { if await model.save(edit, reviewed: review.library) { dismiss() } }
-                    }.disabled(model.busy || model.pending != nil).accessibilityIdentifier("fallback.accept")
+                    }.buttonStyle(PrimaryAction(journal: true))
+                        .disabled(model.busy || model.pending != nil).accessibilityIdentifier("fallback.accept")
                 }
                 if let notice = model.notice { Text(verbatim: notice) }
             }

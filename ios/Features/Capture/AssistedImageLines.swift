@@ -15,11 +15,13 @@ struct AssistedImageLines: View {
     @State private var selected: Row?
 
     var body: some View {
-        Button(pantryText("Read an unclear image line")) { choosingLine = true }
-            .accessibilityIdentifier("capture.assistedImageLine")
-            .sheet(isPresented: $choosingLine) {
-                NavigationStack { lineList }
-            }
+        Button { choosingLine = true } label: {
+            WorkingRouteLabel(pantryText("Read an unclear image line"), systemImage: "text.viewfinder")
+        }
+        .accessibilityIdentifier("capture.assistedImageLine")
+        .sheet(isPresented: $choosingLine) {
+            NavigationStack { lineList }
+        }
     }
 
     private var lineList: some View {
@@ -34,6 +36,7 @@ struct AssistedImageLines: View {
                                 .font(.system(.body, design: .monospaced)).foregroundStyle(Theme.ink)
                         }
                     }
+                    .frame(minHeight: 44)
                 }
             } else { Text(pantryText("The source changed. Open the line again.")) }
         }.navigationTitle(pantryText("Choose the printed line"))

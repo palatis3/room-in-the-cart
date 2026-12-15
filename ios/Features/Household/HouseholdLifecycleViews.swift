@@ -8,30 +8,37 @@ struct HouseholdSetupSections: View {
     var body: some View {
         Group {
             if model.activation != nil {
-                Section(ht("Confirmed membership")) {
+                HouseholdSettingsSection(ht("Confirmed membership"), symbol: "checkmark.circle") {
                     Text(ht("Membership was confirmed. Connect again to finish opening this household."))
                     Button(ht("Open confirmed household")) { Task { await model.connectConfirmedMembership() } }
                 }
             } else if model.pendingMembership != nil {
-                Section(ht("Pending household action")) {
+                HouseholdSettingsSection(ht("Pending household action"), symbol: "clock") {
                     Text(ht("The result is not confirmed. Retry the same action or check your household list before clearing it."))
                     Button(ht("Retry the same household action")) { Task { await model.retryMembership() } }
                     Button(ht("Clear after checking households")) { clearRetry = true }
                 }
             } else if showsNewSetup {
-                Section(ht("Adult household setup")) {
-                    TextField(ht("Your household alias"), text: $model.alias)
-                        .accessibilityLabel(ht("Your household alias"))
+                HouseholdSettingsSection(ht("Adult household setup"), symbol: "person.crop.circle") {
+                    WorkingField(ht("Your household alias")) {
+                        TextField(ht("Your household alias"), text: $model.alias, prompt: Text(""))
+                            .textFieldStyle(WorkingInputStyle()).privacySensitive()
+                    }
                     Text(ht("Leave your display name blank to keep your existing name in this household. If you are joining for the first time, we request “Household member” as your name."))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                     Toggle(ht("I confirm I am an adult"), isOn: $model.adultAttestation)
-                    Text(ht("This is your declaration. It does not verify age or establish guardian consent.")).font(.caption)
+                    Text(ht("This is your declaration. It does not verify age or establish guardian consent."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                     if !hasInvitationOffer { privacyChoice }
                 }
-                Section(ht("Use an invitation")) {
+                HouseholdSettingsSection(ht("Use an invitation"), symbol: "envelope") {
                     Text(ht("Paste the complete code and confirm you are an adult to see the household and your role."))
-                    SecureField(ht("Household invitation code"), text: $model.invitationCode).privacySensitive().textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .accessibilityIdentifier("household.invite.code")
+                    WorkingField(ht("Household invitation code")) {
+                        SecureField(ht("Household invitation code"), text: $model.invitationCode, prompt: Text(""))
+                            .textFieldStyle(WorkingInputStyle()).privacySensitive()
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .accessibilityIdentifier("household.invite.code")
+                    }
                     invitationPreview
                     if hasInvitationOffer {
                         privacyChoice
@@ -53,10 +60,18 @@ struct HouseholdSetupSections: View {
                             }
                         }
                 }
-                Section(ht("Create a household")) {
-                    TextField(ht("Household name"), text: $model.householdLabel)
-                        .accessibilityLabel(ht("Household name"))
-                    Button(ht("Create household")) { Task { await model.createHousehold() } }.disabled(!canContinue)
+                HouseholdSettingsSection(ht("Create a household"), symbol: "house") {
+                    WorkingField(ht("Household name")) {
+                        TextField(ht("Household name"), text: $model.householdLabel, prompt: Text(""))
+                            .textFieldStyle(WorkingInputStyle()).privacySensitive()
+                    }
+                    if !model.householdLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                       model.alias.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text(ht("Add your alias above to create a household."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                    Button(ht("Create household")) { Task { await model.createHousehold() } }
+                        .buttonStyle(PrimaryAction()).disabled(!canContinue)
                 }
             }
             lifecycleNotice(model)
@@ -80,17 +95,22 @@ struct HouseholdSetupSections: View {
         case .loading:
             ProgressView(ht("Checking invitation…")).accessibilityIdentifier("household.invite.status")
         case let .ready(offer):
-            VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: offer.householdLabel).font(.headline).privacySensitive()
+            VStack(alignment: .leading, spacing: 7) {
+                Text(verbatim: offer.householdLabel).marketJournalTitle(.title2).privacySensitive()
                     .accessibilityIdentifier("household.invite.household")
                 Divider().padding(.vertical, 4)
-                Text(ht("Role offered by this invitation")).font(.caption).foregroundStyle(Theme.secondary)
+                Text(ht("Role offered by this invitation")).font(.subheadline).foregroundStyle(Theme.secondary)
                 Text(roleLabel(offer.role)).font(.headline).privacySensitive().accessibilityIdentifier("household.invite.role")
                 Text(roleAccess(offer.role)).accessibilityIdentifier("household.invite.access")
                 if offer.role == .adultContributor {
                     Text(ht("The purchaser manages billing and can assign two named adult planning seats. Joining does not use a seat."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
-            }.accessibilityElement(children: .contain)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 6)
+            .listRowBackground(DinnerTint.sage)
+            .accessibilityElement(children: .contain)
         case .unavailable:
             Text(ht("This invitation is unavailable. Ask the person who invited you for a current code."))
                 .accessibilityIdentifier("household.invite.status")
@@ -136,7 +156,7 @@ struct HouseholdDinnerInvitationView: View {
                         systemImage: "envelope")
                         .privacySensitive()
                 }
-                Section(ht("How they open this dinner")) {
+                HouseholdSettingsSection(ht("How they open this dinner"), symbol: "fork.knife") {
                     Label(ht("They join with the invitation code."), systemImage: "1.circle")
                     Label(ht("The purchaser assigns them a planning seat."), systemImage: "2.circle")
                     Label(ht("The shopper gives them meal access for this pickup."), systemImage: "3.circle")
@@ -358,27 +378,33 @@ struct HouseholdPeopleView: View {
     var body: some View {
         WorkingForm {
             if model.canAdminister {
-                if let scope = model.scope { Section { HouseholdScopeHeading(scope: scope) } }
-                Section(ht("People")) {
+                if let scope = model.scope { Section { HouseholdScopeHeading(scope: scope).listRowBackground(DinnerTint.sage) } }
+                HouseholdSettingsSection(ht("People"), symbol: "person.2") {
                     ForEach(model.members) { member in
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(member.alias).font(.headline)
+                            Text(verbatim: member.alias).marketJournalTitle(.headline).privacySensitive()
                             if member.state == "active" {
                                 if let role = roleDescription(for: member) {
                                     Text(role).foregroundStyle(Theme.secondary)
                                 }
                                 Label(ht("Active access"), systemImage: "checkmark.circle")
+                                    .font(.subheadline.weight(.medium)).foregroundStyle(Theme.action)
                             } else {
                                 Label(ht("Access revoked"), systemImage: "person.crop.circle.badge.minus")
+                                    .font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
                             }
                             if member.memberId != model.scope?.memberId, member.state == "active" {
                                 Button(ht("Remove household access"), role: .destructive) { selectedMember = member }
+                                    .buttonStyle(.borderless).frame(minHeight: 44)
+                                    .accessibilityValue(Text(verbatim: member.alias))
                             }
                         }
                     }
-                    Button(ht("Refresh people")) { Task { await model.loadMembers() } }
+                    Button { Task { await model.loadMembers() } } label: {
+                        JournalActionLabel(ht("Refresh people"), systemImage: "arrow.clockwise")
+                    }.buttonStyle(.plain)
                 }
-                Section(ht("Invite an adult contributor")) {
+                HouseholdSettingsSection(ht("Invite an adult contributor"), symbol: "person.badge.plus") {
                     Text(ht("They can request groceries for free. The purchaser assigns planning seats. You choose the shopper separately."))
                     expiryPicker(model)
                     if model.issuanceUncertain { uncertainCreation(model) }
@@ -387,28 +413,35 @@ struct HouseholdPeopleView: View {
                 if model.issuedDinner == nil { IssuedInvitationSection(model: model, helperOnly: false) }
                 if model.canReviewDevices {
                     Section {
-                        NavigationLink(DeviceManagementCopy.text("Household devices")) {
+                        NavigationLink {
                             if let devices = model.makeDevicesModel() { HouseholdDevicesView(model: devices) }
+                        } label: {
+                            HouseholdSettingsRoute(title: DeviceManagementCopy.text("Household devices"),
+                                                   detail: ht("Check individual phone and browser access."), symbol: "iphone")
                         }.accessibilityIdentifier("household.devices.entry")
                     }
                 }
-                Section(ht("Managed invitations")) {
+                HouseholdSettingsSection(ht("Managed invitations"), symbol: "envelope") {
                     ForEach(model.invitations) { invitation in
                         VStack(alignment: .leading, spacing: 6) {
                             Text(invitation.kind == "adult_contributor" ? ht("Adult contributor") : ht("Scoped helper invitation"))
-                            LabeledContent(ht("Reference"), value: String(invitation.id.suffix(8)))
-                            Text(accessStatus(invitation.status))
+                                .font(.headline)
+                            LabeledContent(ht("Reference"), value: String(invitation.id.suffix(8))).font(.subheadline.monospaced())
+                            Text(accessStatus(invitation.status)).fontWeight(.medium)
                             LabeledContent(ht("Access expires"), value: householdExpiry(invitation.expiresAt))
                             if ["pending", "redeemed"].contains(invitation.status) {
                                 Button(ht("Revoke invitation"), role: .destructive) { Task { await model.revoke(.invite, targetID: invitation.id) } }
+                                    .buttonStyle(.borderless).frame(minHeight: 44)
+                                    .accessibilityValue(String(invitation.id.suffix(8)))
                             }
                         }
                     }
                     Text(ht("Revoking an invitation stops further redemption. Remove membership or revoke its scoped view to end existing access."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 lifecycleNotice(model)
             } else { Text(ht("Only the organizer can manage household members and invitations.")) }
-        }.disabled(model.busy).navigationTitle(ht("People and invitations"))
+        }.disabled(model.busy).navigationTitle(ht("People and invitations")).privacySensitive()
         .task { await model.loadMembers() }
         .confirmationDialog(ht("Remove this person's household access?"), isPresented: Binding(get: { selectedMember != nil }, set: { if !$0 { selectedMember = nil } }), titleVisibility: .visible) {
             if let member = selectedMember { Button(ht("Remove household access"), role: .destructive) { Task { await model.revoke(.member, targetID: member.id); selectedMember = nil } } }
@@ -442,36 +475,41 @@ struct HouseholdHelperComposer: View {
     var body: some View {
         WorkingForm {
             if model.canShare {
-                Section(ht("Share instructions for this shop")) {
+                HouseholdSettingsSection(ht("Share instructions for this shop"), symbol: "square.and.arrow.up") {
                     Text(ht("Only the fields reviewed here will be shared. Existing budgets, receipts and private notes are not included."))
-                    TextField(ht("Name shown for this shop"), text: $shopLabel)
+                        .listRowBackground(DinnerTint.sage)
+                    instructionField(ht("Name shown for this shop"), text: $shopLabel)
                     Picker(ht("Instruction language"), selection: $language) {
                         Text(ht("English")).tag("en"); Text(ht("Spanish")).tag("es")
                     }
                     Picker(ht("Recipient access"), selection: $mode) {
                         Text(ht("Read instructions")).tag("read")
                         Text(ht("Read and suggest corrections")).tag("edit")
-                    }
+                    }.pickerStyle(.inline)
                     Text(ht("The shopper reviews suggestions before changing the instructions."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                     expiryPicker(model)
                 }
                 ForEach(items) { item in
                     let fields = dinnerDraftBinding(item, in: $items)
-                    Section(ht("Instruction")) {
-                        TextField(ht("Item"), text: fields.label)
-                        TextField(ht("Amount, optional"), text: fields.amount)
-                        TextField(ht("Unit, optional"), text: fields.unit)
-                        TextField(ht("What the cook should do"), text: fields.action, axis: .vertical).lineLimit(2...5)
+                    HouseholdSettingsSection(ht("Instruction"), symbol: "list.bullet") {
+                        instructionField(ht("Item"), text: fields.label)
+                        instructionField(ht("Amount, optional"), text: fields.amount)
+                        instructionField(ht("Unit, optional"), text: fields.unit)
+                        WorkingField(ht("What the cook should do")) {
+                            TextField(ht("What the cook should do"), text: fields.action, prompt: Text(""), axis: .vertical)
+                                .lineLimit(2...5).textFieldStyle(WorkingInputStyle()).privacySensitive()
+                        }
                         Button(ht("Remove instruction"), role: .destructive) { items.removeAll { $0.id == item.id } }
                     }
                 }
                 Section {
                     Button(ht("Add an instruction")) { items.append(.init()) }.disabled(items.count >= 200)
-                    Button(ht("Review shared fields")) { review() }
-                    if let inputNotice { Text(inputNotice) }
+                    Button(ht("Review shared fields")) { review() }.buttonStyle(PrimaryAction())
+                    if let inputNotice { Text(inputNotice).listRowBackground(DinnerTint.honey) }
                 }
                 if let reviewed {
-                    Section(ht("Recipient preview")) {
+                    HouseholdSettingsSection(ht("Recipient preview"), symbol: "eye") {
                         Text(verbatim: reviewed.shopLabel)
                             .marketJournalTitle(.title2).privacySensitive()
                         LabeledContent(ht("Instruction language"), value: reviewed.language == "es" ? ht("Spanish") : ht("English"))
@@ -480,7 +518,10 @@ struct HouseholdHelperComposer: View {
                         ForEach(Array(reviewed.items.enumerated()), id: \.offset) { _, item in helperInstruction(item) }
                         Toggle(ht("I reviewed these instructions for this recipient"), isOn: $approved)
                         if model.issuanceUncertain { uncertainCreation(model) }
-                        else { Button(ht("Create scoped invitation")) { Task { await model.createHelperView(projection: reviewed, mode: mode) } }.disabled(!approved) }
+                        else {
+                            Button(ht("Create scoped invitation")) { Task { await model.createHelperView(projection: reviewed, mode: mode) } }
+                                .buttonStyle(PrimaryAction()).disabled(!approved)
+                        }
                     }
                 }
                 if model.issuanceUncertain { NavigationLink(ht("Review managed views")) { HouseholdManagedViewsView(model: model) } }
@@ -493,6 +534,11 @@ struct HouseholdHelperComposer: View {
         .onChange(of: model.expiryHours) { _, _ in invalidate() }
         .onChange(of: model.scope) { _, _ in
             invalidate(); shopLabel = ""; items = [HelperDraftItem()]
+        }
+    }
+    private func instructionField(_ title: String, text: Binding<String>) -> some View {
+        WorkingField(title) {
+            TextField(title, text: text, prompt: Text("")).textFieldStyle(WorkingInputStyle()).privacySensitive()
         }
     }
     private func invalidate() { reviewed = nil; approved = false; inputNotice = nil }
@@ -654,21 +700,22 @@ struct HouseholdManagedViewsView: View {
                     Text(ht("Live access can expire or be revoked. Sharing a file gives someone a separate copy they can keep."))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button(ht("Refresh managed views")) { Task { await model.loadManagedViews() } }
-                        .frame(minHeight: 44)
+                    Button { Task { await model.loadManagedViews() } } label: {
+                        JournalActionLabel(ht("Refresh managed views"), systemImage: "arrow.clockwise")
+                    }.buttonStyle(.plain)
                     if model.canShare {
                         NavigationLink { HouseholdHelperComposer(model: model) } label: {
-                            WorkingRouteLabel(ht("Create shared cook instructions"), detail: ht("Review what the recipient can see and when access ends."),
-                                              systemImage: "person.badge.plus")
+                            HouseholdSettingsRoute(title: ht("Create shared cook instructions"),
+                                                   detail: ht("Review what the recipient can see and when access ends."),
+                                                   symbol: "person.badge.plus", tint: DinnerTint.sage)
                         }
-                        .accessibilityLabel(ht("Create shared cook instructions"))
-                        .accessibilityValue(ht("Review what the recipient can see and when access ends."))
                     }
                 }
                 ForEach(model.managedViews) { view in
-                    Section(view.shopLabel) {
+                    HouseholdSettingsSection(view.shopLabel, symbol: "doc.text") {
                         Text(view.mode == "edit" ? ht("Read and suggest corrections") : ht("Read instructions"))
-                        Text(accessStatus(view.status))
+                            .font(.headline)
+                        Text(accessStatus(view.status)).fontWeight(.medium)
                         if let alias = view.recipientAlias { LabeledContent(ht("Recipient"), value: alias) }
                         LabeledContent(ht("Access expires"), value: householdExpiry(view.expiresAt))
                         if ["available", "active"].contains(view.status) {
@@ -678,8 +725,9 @@ struct HouseholdManagedViewsView: View {
                                     .accessibilityIdentifier("helperReview.openReplacement")
                             }
                             Button(ht("Revoke scoped access"), role: .destructive) { revoking = view }
+                                .accessibilityValue(Text(verbatim: view.shopLabel))
                         }
-                    }
+                    }.privacySensitive()
                 }
                 if model.busy { ProgressView() }
                 else if model.managementReviewed, model.managedViews.isEmpty, model.notice == nil {
@@ -740,17 +788,27 @@ struct HouseholdGuardianView: View {
             if model.scope != nil, !model.isHelper {
                 Section {
                     Text(ht("Only consents covered by your verified guardian relationships appear here."))
-                    Button(ht("Refresh guardian controls")) { Task { await model.loadConsents() } }
+                        .listRowBackground(DinnerTint.sage)
+                    Button { Task { await model.loadConsents() } } label: {
+                        JournalActionLabel(ht("Refresh guardian controls"), systemImage: "arrow.clockwise")
+                    }.buttonStyle(.plain)
                 }
                 ForEach(model.consents) { consent in
-                    Section(consent.childAlias) {
+                    HouseholdSettingsSection(consent.childAlias, symbol: "person.crop.circle") {
                         LabeledContent(ht("Notice version"), value: consent.noticeVersion)
                         LabeledContent(ht("Consent recorded"), value: householdTime(consent.grantedAt))
-                        if let revoked = consent.revokedAt { LabeledContent(ht("Consent withdrawn"), value: householdTime(revoked)) }
-                        else { Button(ht("Withdraw consent"), role: .destructive) { selected = consent } }
-                    }
+                        if let revoked = consent.revokedAt {
+                            LabeledContent(ht("Consent withdrawn"), value: householdTime(revoked))
+                                .listRowBackground(DinnerTint.lavender)
+                        } else {
+                            Button(ht("Withdraw consent"), role: .destructive) { selected = consent }
+                                .accessibilityValue(Text(verbatim: consent.childAlias))
+                        }
+                    }.privacySensitive()
                 }
-                if model.consents.isEmpty { Text(ht("No guardian consents are available in this scope.")) }
+                if !model.busy, model.notice == nil, model.consents.isEmpty {
+                    Text(ht("No guardian consents are available in this scope."))
+                }
                 lifecycleNotice(model)
             } else { Text(ht("Guardian controls require your verified household access.")) }
         }.disabled(model.busy).navigationTitle(ht("Guardian controls")).task { await model.loadConsents() }
@@ -797,12 +855,15 @@ private struct IssuedInvitationSection: View {
     let helperOnly: Bool
     var body: some View {
         if let issued = model.issued, (issued.grantId != nil) == helperOnly {
-            Section(ht("Invitation ready")) {
+            HouseholdSettingsSection(ht("Invitation ready"), symbol: "envelope.open") {
                 LabeledContent(ht("Access expires"), value: householdExpiry(issued.expiresAt))
-                Text(issued.token).font(.caption.monospaced()).textSelection(.enabled).privacySensitive()
+                Text(verbatim: issued.token).font(.subheadline.monospaced()).textSelection(.enabled).privacySensitive()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .listRowBackground(DinnerTint.honey)
                 BrowserInvitationShare(route: helperOnly ? .cook : .contributor, serviceURL: model.serviceURL, code: issued.token)
                 ShareLink(item: issued.token) { Label(ht("Share invitation code"), systemImage: "square.and.arrow.up") }
                 Text(ht("This code is shown after creation. Share it only with the intended adult recipient."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 Button(ht("Revoke this invitation"), role: .destructive) { Task { await model.revoke(issued.grantId == nil ? .invite : .view, targetID: issued.grantId ?? issued.inviteId) } }
             }
         }
