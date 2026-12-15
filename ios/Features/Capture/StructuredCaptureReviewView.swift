@@ -51,6 +51,7 @@ struct StructuredCaptureField: Hashable {
     var currentPickupID: UUID? = nil
     var availablePickups: [CapturePickup] = []
     var authorizePickup: (CapturePickup) -> Bool = { _ in false }
+    let scroll: ScrollViewProxy
     let destination: String
     let source: CaptureSource
     let context: Context
@@ -63,6 +64,8 @@ struct StructuredCaptureField: Hashable {
     @State private var spellingWorking = false
     @State private var confirmDisable = false
     @State private var requestedDisableScope: CaptureCorrectionScope?
+    private enum ReviewTarget: Hashable { case pickup, line(UUID) }
+    @AccessibilityFocusState private var reviewFocus: ReviewTarget?
 
     private var liveSpellingScope: CaptureCorrectionScope? {
         guard authorize(), let correctionScope, corrections.scope == correctionScope else { return nil }
@@ -71,8 +74,9 @@ struct StructuredCaptureField: Hashable {
 
     var body: some View {
         let copy = context.copy
-        Section(captureText("Original wording and source")) {
+        Section {
             Text(originalText).textSelection(.enabled)
+                .modifier(MarketJournalPaper(verticalInset: 10))
                 .id(Self.originalAnchor)
                 .accessibilityIdentifier(Self.originalAnchor)
             if let imageData, let image = UIImage(data: imageData) {
@@ -81,11 +85,13 @@ struct StructuredCaptureField: Hashable {
             }
             if naturalBatch.wrappedValue == nil {
                 Text(captureText("Actual destination") + ": " + destination).font(.headline)
-                Text(captureText(copy.destination))
+                Text(captureText(copy.destination)).font(.subheadline).foregroundStyle(Theme.secondary)
             }
+        } header: {
+            HistoryHeading(captureText("Original wording and source"), symbol: "doc.text")
         }
         pickupSection
-        ForEach(lines) { snapshot in
+        ForEach(Array(lines.enumerated()), id: \.element.id) { index, snapshot in
             let placeholder = CaptureLineDraft(id: snapshot.id, proposedLineID: snapshot.proposedLineID,
                 originalText: "", originalName: "", name: "")
             let line = captureDraftBinding(placeholder, in: $lines)
@@ -103,13 +109,18 @@ struct StructuredCaptureField: Hashable {
                     }
                     .accessibilityHint(captureText("Edit or skip this item."))
                     .accessibilityIdentifier("capture.naturalRow")
+                    .id(ReviewTarget.line(snapshot.id))
+                    .accessibilityFocused($reviewFocus, equals: .line(snapshot.id))
                 } else {
+                    HistoryHeading(itemPosition(index), symbol: snapshot.skip ? "minus.circle" : snapshot.confirmed ? "checkmark.circle" : "pencil.circle")
+                        .id(ReviewTarget.line(snapshot.id))
+                        .accessibilityFocused($reviewFocus, equals: .line(snapshot.id))
                     editor
                 }
             }
         }
         if let scope = liveSpellingScope {
-            Section(captureText("Optional spelling memory")) {
+            Section {
                 Toggle(captureText("Remember product spellings on this device"), isOn: Binding(get: { corrections.snapshot.enabled }, set: { value in
                     guard liveSpellingScope == scope, !spellingWorking else { return }
                     if value { changeSpellings { await corrections.setEnabled(true) } }
@@ -141,6 +152,8 @@ struct StructuredCaptureField: Hashable {
                         confirmDisable = true
                     }.disabled(spellingWorking).accessibilityIdentifier("capture.spelling.deleteUnreadable")
                 }
+            } header: {
+                HistoryHeading(captureText("Optional spelling memory"), symbol: "textformat.abc")
             }
             .alert(captureText("Turn off spelling memory?"), isPresented: $confirmDisable) {
                 Button(captureText("Turn off and delete these spellings"), role: .destructive) {
@@ -155,6 +168,7 @@ struct StructuredCaptureField: Hashable {
                     "This deletes remembered spellings for this private workspace and selected language. Other languages and previously saved records stay as they are."))
             }
         }
+        reviewShortcut
         Section {
             if let validationMessage {
                 Text(captureText(validationMessage)).foregroundStyle(Theme.error).accessibilityIdentifier("capture.structured.error")
@@ -185,7 +199,7 @@ struct StructuredCaptureField: Hashable {
                     validationMessage = "Review each item. Use a positive amount or leave it explicitly unknown; pack counts must be whole numbers."
                 }
             }
-            .buttonStyle(PrimaryAction())
+            .buttonStyle(PrimaryAction(journal: true))
             .disabled(!authorize() || lines.isEmpty || !lines.contains(where: { !$0.skip }) || !reviewComplete)
             .accessibilityIdentifier("capture.continue")
             Button(captureText("Back to captured words")) { fieldFocus.wrappedValue = nil; onBack() }
@@ -205,10 +219,43 @@ struct StructuredCaptureField: Hashable {
         return lines.allSatisfy { $0.skip || $0.confirmed }
     }
 
+    private func itemPosition(_ index: Int) -> String {
+        String(format: captureText("Item %@ of %@"), (index + 1).formatted(), lines.count.formatted())
+    }
+
+    // Link to the blocking decision without changing a field, expanding a row or confirming it.
+    @ViewBuilder private var reviewShortcut: some View {
+        if lines.allSatisfy(\.skip) {
+            Text(captureText("Keep at least one item to continue.")).foregroundStyle(Theme.warning)
+        } else if !reviewComplete {
+            if let batch = naturalBatch.wrappedValue, batch.pickup == nil {
+                shortcut(captureText("Choose a pickup"), detail: captureText("Pickup for all items"), target: .pickup)
+            } else if let index = lines.firstIndex(where: {
+                !$0.skip && !$0.confirmed && (naturalBatch.wrappedValue == nil || $0.needsNaturalClarification)
+            }) {
+                shortcut(captureText("Find the next item to check"), detail: itemPosition(index), target: .line(lines[index].id))
+            }
+        }
+    }
+
+    private func shortcut(_ title: String, detail: String, target: ReviewTarget) -> some View {
+        Button {
+            guard authorize() else { return }
+            fieldFocus.wrappedValue = nil
+            scroll.scrollTo(target, anchor: .top)
+            reviewFocus = target
+        } label: {
+            HistoryPanel(title, detail: detail, pose: .search, tint: DinnerTint.honey, accessory: "arrow.up")
+        }
+        .buttonStyle(DinnerPress())
+        .listRowInsets(EdgeInsets())
+        .accessibilityIdentifier("capture.findUnchecked")
+    }
+
     @ViewBuilder private var pickupSection: some View {
         if let batch = naturalBatch.wrappedValue {
             let pickupTitles = Dictionary(grouping: availablePickups, by: \.title)
-            Section(captureText("Pickup for all items")) {
+            Section {
                 if let timing = batch.timing {
                     Text(captureText("Timing in your wording") + ": " + timing)
                 }
@@ -231,6 +278,10 @@ struct StructuredCaptureField: Hashable {
                 .labelsHidden()
                 .accessibilityLabel(captureText("Pickup for all items"))
                 .accessibilityIdentifier("capture.batchPickup")
+                .id(ReviewTarget.pickup)
+                .accessibilityFocused($reviewFocus, equals: .pickup)
+            } header: {
+                HistoryHeading(captureText("Pickup for all items"), symbol: "basket")
             }
         }
     }
@@ -239,7 +290,7 @@ struct StructuredCaptureField: Hashable {
         VStack(alignment: .leading, spacing: 4) {
             Text(line.name).font(.headline)
             if line.skip {
-                Text(captureText("Skipped"))
+                Label(captureText("Skipped"), systemImage: "minus.circle").foregroundStyle(Theme.secondary)
             } else {
                 if !line.amount.isEmpty {
                     Text(naturalAmount(line.amount, unit: line.unit))
@@ -257,6 +308,7 @@ struct StructuredCaptureField: Hashable {
                 if !line.exclusions.isEmpty { Text(captureText("Exclusions") + ": " + line.exclusions) }
                 if line.needsNaturalClarification && !line.confirmed {
                     Label(captureText("Check this wording"), systemImage: "questionmark.circle")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning)
                     Text(line.originalText).font(.footnote).foregroundStyle(Theme.secondary)
                 }
             }
@@ -326,7 +378,8 @@ struct StructuredCaptureField: Hashable {
                     value: \.amountPerPack, control: .amountPerPack, keyboard: .numbersAndPunctuation)
                 unitPicker(captureText("Unit in each pack"), value: \.packUnit)
                 Text(captureText("A pack count alone is not a usable amount. Unknown fields stay unknown; complete pack amounts are checked by the list planner."))
-                    .font(.footnote)
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+                Divider()
                 labeledField(captureText("Purpose or meal")) {
                     TextField(captureText("Purpose or meal, unknown if blank"), text: field(\.purpose), axis: .vertical)
                         .accessibilityLabel(captureText("Purpose or meal, unknown if blank"))
@@ -351,6 +404,7 @@ struct StructuredCaptureField: Hashable {
                 }
                 if !line.warnings.isEmpty {
                     Label(captureText("Some wording, quantities, packs or destination were ambiguous. Compare every field with the original."), systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(Theme.warning)
                 }
                 if line.warnings.contains(.negation) {
                     Text(captureText("Negation may describe the product or exclude it. Nothing is deleted automatically. Correct or skip this line before confirming."))
@@ -389,7 +443,7 @@ struct StructuredCaptureField: Hashable {
     }
     private func labeledField<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(Theme.secondary).accessibilityHidden(true)
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary).accessibilityHidden(true)
             content().textFieldStyle(WorkingInputStyle())
         }
     }
