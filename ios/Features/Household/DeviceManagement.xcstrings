@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "No devices are listed for this access.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No devices are listed for this access."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay dispositivos registrados con este acceso."
+          }
+        }
+      }
+    },
     "%@ · reference %@. This ends this enrollment's online reads, queued writes and web access. Other devices and household membership stay active.": {
       "localizations": {
         "en": {

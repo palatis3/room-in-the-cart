@@ -1,6 +1,74 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "No pantry batches to review. You can still enter the food you used in the cooking form.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No pantry batches to review. You can still enter the food you used in the cooking form."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay lotes en la despensa para revisar. Aun así, puedes indicar qué alimento usaste en el formulario de cocina."
+          }
+        }
+      }
+    },
+    "If the food came from outside your pantry, skip the batch and choose that correction below.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the food came from outside your pantry, skip the batch and choose that correction below."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si el alimento no era de tu despensa, deja el lote sin seleccionar y elige esa opción abajo."
+          }
+        }
+      }
+    },
+    "Shorten your note to save it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shorten your note to save it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acorta la nota para poder guardarla."
+          }
+        }
+      }
+    },
+    "Add a description to save this photo.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a description to save this photo."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrega una descripción para guardar la foto."
+          }
+        }
+      }
+    },
     "All steps": {
       "extractionState": "manual",
       "localizations": {

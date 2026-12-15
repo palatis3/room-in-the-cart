@@ -1,6 +1,142 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Choose a new day or turn off “Assign a date”.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a new day or turn off “Assign a date”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige otro día o desactiva «Asignar fecha»."
+          }
+        }
+      }
+    },
+    "Turn on “Assign a date” to choose a day.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on “Assign a date” to choose a day."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activa «Asignar fecha» para elegir un día."
+          }
+        }
+      }
+    },
+    "Reviewed at": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reviewed at"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fecha de revisión"
+          }
+        }
+      }
+    },
+    "Extra shopping trip": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra shopping trip"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viaje adicional a la tienda"
+          }
+        }
+      }
+    },
+    "If you need more food, enter the cost and time limits for another trip.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you need more food, enter the cost and time limits for another trip."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si necesitas más comida, indica cuánto dinero y tiempo tienes para otro viaje a la tienda."
+          }
+        }
+      }
+    },
+    "Open a dinner to match its ingredients and check how much prep time it needs.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a dinner to match its ingredients and check how much prep time it needs."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre una cena para identificar los ingredientes y revisar cuánto tardas en prepararla."
+          }
+        }
+      }
+    },
+    "Pack to buy if needed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pack to buy if needed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paquete para comprar si hace falta"
+          }
+        }
+      }
+    },
+    "The saved deadline still applies.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved deadline still applies."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se mantiene la hora límite guardada."
+          }
+        }
+      }
+    },
     "Add ingredient": {
       "extractionState": "manual",
       "localizations": {

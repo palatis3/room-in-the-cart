@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Check the added charges. Enter zero or a positive amount with up to two decimal places.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the added charges. Enter zero or a positive amount with up to two decimal places."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa los cargos adicionales. Ingresa cero o un importe positivo con un máximo de dos decimales."
+          }
+        }
+      }
+    },
     "Start with the title and servings. Put each ingredient and step on a new line.": {
       "extractionState": "manual",
       "localizations": {

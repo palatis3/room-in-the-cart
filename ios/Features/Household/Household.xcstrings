@@ -1,6 +1,176 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Review checklist · %lld of %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review checklist · %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista de revisión · %lld de %lld"
+          }
+        }
+      }
+    },
+    "See roles and invite an adult.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See roles and invite an adult."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulta las funciones e invita a un adulto."
+          }
+        }
+      }
+    },
+    "Check who can see cooking instructions and when access ends.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check who can see cooking instructions and when access ends."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulta quién puede ver las instrucciones de cocina y cuándo vence el acceso."
+          }
+        }
+      }
+    },
+    "Review child setup and permission for grocery requests.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review child setup and permission for grocery requests."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa la configuración para menores y el permiso para enviar solicitudes de compras."
+          }
+        }
+      }
+    },
+    "Check individual phone and browser access.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check individual phone and browser access."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulta el acceso de cada teléfono y navegador."
+          }
+        }
+      }
+    },
+    "End one membership and keep your account.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End one membership and keep your account."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sal de un hogar sin perder tu cuenta."
+          }
+        }
+      }
+    },
+    "Review permanent deletion across all households.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review permanent deletion across all households."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa la eliminación permanente en todos los hogares."
+          }
+        }
+      }
+    },
+    "Add your alias above to create a household.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add your alias above to create a household."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe tu alias arriba para crear un hogar."
+          }
+        }
+      }
+    },
+    "App Store subscriptions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Store subscriptions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suscripciones de App Store"
+          }
+        }
+      }
+    },
+    "Records that stay available": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Records that stay available"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registros que se conservan"
+          }
+        }
+      }
+    },
     "Includes closed pickups": {
       "extractionState": "manual",
       "localizations": {

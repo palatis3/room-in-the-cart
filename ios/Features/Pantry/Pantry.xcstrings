@@ -1,6 +1,57 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Preview on this iPhone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview on this iPhone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista previa en este iPhone"
+          }
+        }
+      }
+    },
+    "Previewing the crop won’t send it to OpenAI.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previewing the crop won’t send it to OpenAI."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver la vista previa del recorte no lo envía a OpenAI."
+          }
+        }
+      }
+    },
+    "Use one short line of text. Remove line breaks and extra spaces.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use one short line of text. Remove line breaks and extra spaces."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa una sola línea de texto breve. Quita los saltos de línea y los espacios de más."
+          }
+        }
+      }
+    },
     "No paid prices match this search.": {
       "extractionState": "manual",
       "localizations": {

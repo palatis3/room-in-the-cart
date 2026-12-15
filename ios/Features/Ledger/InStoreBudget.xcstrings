@@ -1,6 +1,57 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Before you save the receipt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before you save the receipt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antes de guardar el recibo"
+          }
+        }
+      }
+    },
+    "No pinned coupons match this purchase’s shopping list and currency.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No pinned coupons match this purchase’s shopping list and currency."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ningún cupón fijado coincide con la lista y la moneda de esta compra."
+          }
+        }
+      }
+    },
+    "Reviewing a coupon leaves your paid receipt total unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reviewing a coupon leaves your paid receipt total unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar un cupón no cambia el total pagado que figura en el recibo."
+          }
+        }
+      }
+    },
     "Limit · %@ · %@": {
       "localizations": {
         "en": {
