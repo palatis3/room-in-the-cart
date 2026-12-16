@@ -39,6 +39,16 @@ struct DinnerSharedPlanningEntry: View {
                         .accessibilityIdentifier("dinner.sharedRole")
                 }
                 Section {
+                    if projection.capabilities.contains("dinner_agreement"), projection.selectionRequired != true {
+                        NavigationLink {
+                            DinnerAgreementView(household: household, scope: scope)
+                        } label: {
+                            HistoryRouteLabel(agreementText("Agree on dinners"),
+                                detail: agreementText("Pick meals together and see who can cook each night."),
+                                symbol: "person.badge.checkmark", tint: DinnerTint.sage)
+                        }
+                        .accessibilityIdentifier("dinnerAgreement.open")
+                    }
                     NavigationLink {
                         SharedMealIdeasView(household: household)
                     } label: {

@@ -45,6 +45,8 @@ struct DinnerAmountRow: View {
 
 struct DinnerQuotesView: View {
     @ObservedObject var model: DinnerFeatureModel
+    @EnvironmentObject private var household: HouseholdModel
+    @State private var suggestedSplit: TwoStoreQuotePair?
     @State private var draft = DinnerQuoteEditDraft()
     @State private var pair: TwoStoreQuotePair?
     @State private var result: TwoStoreQuoteResult?
@@ -88,9 +90,6 @@ struct DinnerQuotesView: View {
                             DinnerAmountRow(dinnerText("Items priced for the same quantity at both stores"),
                                            value: String(coverage.matched) + " / " + (coverage.total.map(String.init) ?? dinnerText("Unknown")))
                         } else { Text(dinnerText("Price coverage by item is unknown for an inclusive total.")).font(.footnote) }
-                    } else {
-                        Text(dinnerText("You can compare both trips for free. A planning seat also lets you check which quantities have prices at both stores."))
-                            .font(.subheadline).foregroundStyle(Theme.secondary)
                     }
                     if let preferred = result.preferredByTotalCash {
                         DinnerAmountRow(dinnerText("Lower confirmed total cash"), value: preferred == pair.first.id ? pair.first.label : pair.second.label,
@@ -112,6 +111,18 @@ struct DinnerQuotesView: View {
                     ForEach(result.issues, id: \.self) { Text(dinnerIssue($0)).foregroundStyle(Theme.warning) }
                 } header: {
                     DinnerSectionTitle(dinnerText("How the trips differ"), symbol: "arrow.left.arrow.right")
+                }
+                if model.currentSplitDraft(pair) {
+                    Section {
+                        if model.paid {
+                            Button { suggestedSplit = pair } label: { AutomaticSplitLabel() }
+                                .accessibilityIdentifier("quote.automaticSplit")
+                        } else {
+                            Text(StoreQuoteCopy.text("Compare both trips for free. Household can also find which items to move if you add a stop."))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                            HouseholdDiscoveryLink(household: household, accessibilityID: "quote.splitMembership", origin: .stores)
+                        }
+                    }
                 }
                 Section {
                     let current = model.shop?.id == pair.shopID && model.shop?.revisionID == pair.baseRevisionID && model.shop?.basisRevision == pair.basisRevision
@@ -171,6 +182,9 @@ struct DinnerQuotesView: View {
                 }
             }
             .keyboardDoneAction(visible: inputFocus != nil, title: ledgerText("Done"), identifier: "quoteKeyboardDone") { inputFocus = nil }
+            .sheet(item: $suggestedSplit) { pair in
+                LocalAutomaticSplitSheet(model: model, pair: pair)
+            }
             .dinnerApplyPresentation(model, presented: $showPreview)
             .dinnerAccess(model, budget: true, keepsOrigin: true)
     }
@@ -493,12 +507,14 @@ struct WeeklyCostReviewView: View {
 
     var body: some View {
         WorkingForm {
-            if model.paid {
+            let hasComparison = WeekComparisonOutcomes.latest(model) != nil
+            if model.paid, !hasComparison || receipt != nil {
                 DinnerBanner(dinnerText("Estimate and actual purchases"),
                     detail: dinnerText("Compare the week you repeated with confirmed private purchases. Missing prices leave the totals incomplete."),
                     pose: .math)
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
+            WeekComparisonOutcomes(model: model)
             if receipts.count > 1, let receipt {
                 Picker(dinnerText("Accepted plan"), selection: Binding(get: { receipt.id }, set: { selected = $0 })) {
                     ForEach(receipts) { plan in Text(plan.appliedAt.formatted()).tag(plan.id) }
@@ -527,11 +543,11 @@ struct WeeklyCostReviewView: View {
                 purchaseSection(current, currency: baseline.currency)
                 plannedLines(baseline, current: current)
                 cookedSection(receipt)
-            } else if model.paid {
+            } else if model.paid, !hasComparison {
                 Text(dinnerText("No saved estimate for this shop."))
                 Text(dinnerText("Return to Dinners and choose dinners from last week to review a new plan."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
-            } else {
+            } else if !model.paid {
                 Text(dinnerText("Weekly comparisons need a current planning seat. Your saved grocery receipts are still in History."))
             }
         }

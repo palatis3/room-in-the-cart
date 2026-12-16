@@ -65,6 +65,7 @@ struct PantryStaplesView: View {
                     }
                 }
                 if !ledger.isRecoveredCopy { PinnedProductsLink() }
+                RecurringShopLink(model: model)
                 if review.preferences.enabled {
                     ForEach(review.prompts) { prompt in
                         Section {

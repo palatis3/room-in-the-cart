@@ -4,6 +4,22 @@ import StoreKit
 @testable import RoomInTheCart
 
 @MainActor final class MembershipTests: XCTestCase {
+    func testHouseholdGuideGivesEachToolOneLocationAndAContextualReturn() {
+        let tools = HouseholdTool.allCases
+        XCTAssertEqual(Set(tools.filter { $0.area == .dinners }), [.weekPlans, .weekRepair, .busyWeek, .agreement])
+        XCTAssertEqual(Set(tools.filter { $0.area == .shop }), [.cartReview, .stores, .packChange])
+        XCTAssertEqual(Set(tools.filter { $0.area == .records }), [.recurringShop, .payday])
+        XCTAssertEqual(Set(tools.map(\.title)).count, tools.count)
+        for tool in tools {
+            let origin = MembershipOrigin.tool(tool)
+            XCTAssertEqual(origin.isDinnerPlanning, tool.area == .dinners)
+            XCTAssertFalse(tool.location.isEmpty)
+            XCTAssertFalse(tool.summary.isEmpty)
+            XCTAssertEqual(origin.returnTitle, tool.returnTitle)
+            XCTAssertNotEqual(origin.returnTitle, MembershipOrigin.settings.returnTitle)
+        }
+    }
+
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let context = MembershipContext(purchaserID: "adult-one", purchaserName: "Mia", householdID: "household-one", householdName: "Home", appAccountToken: UUID(uuidString: "33333333-3333-4333-8333-333333333333")!)
 

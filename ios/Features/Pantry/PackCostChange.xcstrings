@@ -1,0 +1,669 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "A discount or unassigned credit makes this comparison uncertain.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A discount or unassigned credit makes this comparison uncertain."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un descuento o un crédito sin asignar impide una comparación fiable."
+          }
+        }
+      }
+    },
+    "Amount needed (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amount needed (%@)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cantidad necesaria (%@)"
+          }
+        }
+      }
+    },
+    "Both choices cost the same.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both choices cost the same."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las dos opciones cuestan lo mismo."
+          }
+        }
+      }
+    },
+    "Check pack changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check pack changes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar cambios de tamaño"
+          }
+        }
+      }
+    },
+    "Check the amount needed, two different pack sizes and both current prices.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the amount needed, two different pack sizes and both current prices."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa la cantidad necesaria, dos tamaños distintos y ambos precios actuales."
+          }
+        }
+      }
+    },
+    "Check the same brand and variety, usable amounts and tax. Each price must cover one pack without a promotion.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the same brand and variety, usable amounts and tax. Each price must cover one pack without a promotion."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifica que la marca y la variedad coincidan. Revisa las cantidades aprovechables y los impuestos. Cada precio debe corresponder a un solo paquete sin promoción."
+          }
+        }
+      }
+    },
+    "Checkout is %@ higher with the other pack.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkout is %@ higher with the other pack."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El total sube %@ con el otro paquete."
+          }
+        }
+      }
+    },
+    "Checkout is %@ lower with the other pack.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkout is %@ lower with the other pack."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El total baja %@ con el otro paquete."
+          }
+        }
+      }
+    },
+    "Checkout with the other pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkout with the other pack"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total con el otro paquete"
+          }
+        }
+      }
+    },
+    "Checkout with this pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkout with this pack"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total con este paquete"
+          }
+        }
+      }
+    },
+    "Choose the other pack for %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the other pack for %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir el otro paquete para %@"
+          }
+        }
+      }
+    },
+    "Compare the usable amount and this week’s cost.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare the usable amount and this week’s cost."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compara la cantidad aprovechable y el costo de esta semana."
+          }
+        }
+      }
+    },
+    "Compare these current prices": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare these current prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparar estos precios actuales"
+          }
+        }
+      }
+    },
+    "Earlier purchase": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earlier purchase"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compra anterior"
+          }
+        }
+      }
+    },
+    "Estimate with saved taxes and deposits held fixed. Fee thresholds are recalculated.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimate with saved taxes and deposits held fixed. Fee thresholds are recalculated."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La estimación mantiene los impuestos y depósitos registrados. Las tarifas se recalculan según los mínimos de compra."
+          }
+        }
+      }
+    },
+    "I checked both packs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I checked both packs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya revisé los dos paquetes"
+          }
+        }
+      }
+    },
+    "I checked both regular prices at %@ today for the same variety and tax terms.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I checked both regular prices at %@ today for the same variety and tax terms."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoy verifiqué en %@ los dos precios regulares para la misma variedad y con los mismos impuestos."
+          }
+        }
+      }
+    },
+    "Item only. We need a complete itemized quote from today to compare checkout totals.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Item only. We need a complete itemized quote from today to compare checkout totals."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo este artículo. Para comparar los totales, hace falta una cotización desglosada y completa de hoy."
+          }
+        }
+      }
+    },
+    "Less per usable unit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Less per usable unit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menos por unidad aprovechable"
+          }
+        }
+      }
+    },
+    "More per usable unit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More per usable unit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más por unidad aprovechable"
+          }
+        }
+      }
+    },
+    "No earlier purchase matches this product, currency and unit. We leave out promotions and unclear pack sizes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No earlier purchase matches this product, currency and unit. We leave out promotions and unclear pack sizes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay una compra anterior con el mismo producto, moneda y unidad. Se excluyen las promociones y los tamaños dudosos."
+          }
+        }
+      }
+    },
+    "Other pack’s price today (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other pack’s price today (%@)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precio del otro paquete hoy (%@)"
+          }
+        }
+      }
+    },
+    "Pack change · both current prices checked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pack change · both current prices checked"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambio de tamaño · ambos precios actuales verificados"
+          }
+        }
+      }
+    },
+    "Pack changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pack changes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambios de tamaño"
+          }
+        }
+      }
+    },
+    "Per usable %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per usable %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por %@ aprovechable"
+          }
+        }
+      }
+    },
+    "Price today for %@ (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price today for %@ (%@)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precio de hoy por %@ (%@)"
+          }
+        }
+      }
+    },
+    "Review both sizes in Compare packs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review both sizes in Compare packs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar ambos tamaños en Comparar paquetes"
+          }
+        }
+      }
+    },
+    "Review the match again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review the match again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a revisar la coincidencia"
+          }
+        }
+      }
+    },
+    "Same cost per usable unit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same cost per usable unit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mismo costo por unidad aprovechable"
+          }
+        }
+      }
+    },
+    "The other pack costs %@ less.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The other pack costs %@ less."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El otro paquete cuesta %@ menos."
+          }
+        }
+      }
+    },
+    "The other pack costs %@ more.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The other pack costs %@ more."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El otro paquete cuesta %@ más."
+          }
+        }
+      }
+    },
+    "The price stayed the same. You get less usable food.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The price stayed the same. You get less usable food."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El precio sigue igual. Ahora puedes aprovechar menos alimento."
+          }
+        }
+      }
+    },
+    "This pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This pack"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este paquete"
+          }
+        }
+      }
+    },
+    "Unit costs include recorded refunds for these purchases.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unit costs include recorded refunds for these purchases."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los costos por unidad incluyen los reembolsos registrados para estas compras."
+          }
+        }
+      }
+    },
+    "Usable amount in the other pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usable amount in the other pack"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cantidad aprovechable del otro paquete"
+          }
+        }
+      }
+    },
+    "Use %@ · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use %@ · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar %@ · %@"
+          }
+        }
+      }
+    },
+    "Use a price checked today": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use a price checked today"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar un precio verificado hoy"
+          }
+        }
+      }
+    },
+    "Weekly pack totals are available for USD and MXN.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weekly pack totals are available for USD and MXN."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los totales semanales por paquete están disponibles en USD y MXN."
+          }
+        }
+      }
+    },
+    "What would I pay this week?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What would I pay this week?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cuánto pagaría esta semana?"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -4739,6 +4739,635 @@
           }
         }
       }
+    },
+    "Compare two plans for the week": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare two plans for the week"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compara dos menús para la semana"
+          }
+        }
+      }
+    },
+    "See how four dinners change your grocery total and prep time. Keep lunch portions set aside.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See how four dinners change your grocery total and prep time. Keep lunch portions set aside."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compara el costo de los ingredientes y el tiempo de preparación de cuatro cenas. Conserva las porciones para el almuerzo."
+          }
+        }
+      }
+    },
+    "Dinners → This week": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dinners → This week"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cenas → Esta semana"
+          }
+        }
+      }
+    },
+    "Back to the week": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to the week"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a la semana"
+          }
+        }
+      }
+    },
+    "Repair this week": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repair this week"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajusta esta semana"
+          }
+        }
+      }
+    },
+    "Review which meals and prep tasks would move after a change. You can still move one dinner for free.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review which meals and prep tasks would move after a change. You can still move one dinner for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa qué cenas y tareas cambiarían de día. Puedes seguir moviendo una cena gratis."
+          }
+        }
+      }
+    },
+    "Fit dinner into busy nights": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fit dinner into busy nights"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acomoda las cenas en días ocupados"
+          }
+        }
+      }
+    },
+    "Mark busy times or choose calendars on this iPhone. Review a quieter time to prep.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark busy times or choose calendars on this iPhone. Review a quieter time to prep."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marca horarios ocupados o elige calendarios en este iPhone. Revisa cuándo tendrías más tiempo para cocinar."
+          }
+        }
+      }
+    },
+    "Back to the schedule": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to the schedule"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver al horario"
+          }
+        }
+      }
+    },
+    "Agree on dinners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agree on dinners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pónganse de acuerdo para cenar"
+          }
+        }
+      }
+    },
+    "Decide who can cook each night. Private votes stay on the device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decide who can cook each night. Private votes stay on the device."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decidan quién puede cocinar cada noche. Los votos privados se quedan en el dispositivo."
+          }
+        }
+      }
+    },
+    "Dinners → Shared meal plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dinners → Shared meal plan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cenas → Plan de comidas compartido"
+          }
+        }
+      }
+    },
+    "Back to shared dinners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to shared dinners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a las cenas compartidas"
+          }
+        }
+      }
+    },
+    "Trim the cart": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trim the cart"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajusta el carrito"
+          }
+        }
+      }
+    },
+    "Keep essentials and see which changes could close the gap. See what would wait until another trip.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep essentials and see which changes could close the gap. See what would wait until another trip."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conserva lo esencial y revisa qué cambios te acercan a tu límite. Mira qué podrías dejar para otra compra."
+          }
+        }
+      }
+    },
+    "Shop → Shop in store → List options": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shop → Shop in store → List options"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compras → Comprar en la tienda → Opciones de la lista"
+          }
+        }
+      }
+    },
+    "Back to the cart": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to the cart"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver al carrito"
+          }
+        }
+      }
+    },
+    "Is another stop worth it?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Is another stop worth it?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Conviene ir a otra tienda?"
+          }
+        }
+      }
+    },
+    "Compare both stores after fees, coupons and the cost of another stop.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare both stores after fees, coupons and the cost of another stop."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compara las dos tiendas incluyendo cargos, cupones y el costo de otra parada."
+          }
+        }
+      }
+    },
+    "Dinners → Compare two store trips": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dinners → Compare two store trips"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cenas → Comparar viajes a dos tiendas"
+          }
+        }
+      }
+    },
+    "Back to store quotes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to store quotes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a las cotizaciones"
+          }
+        }
+      }
+    },
+    "Check pack changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check pack changes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar cambios de tamaño"
+          }
+        }
+      }
+    },
+    "Compare the price per usable unit with a past purchase, even when the sticker price looks the same.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare the price per usable unit with a past purchase, even when the sticker price looks the same."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compara el precio por unidad aprovechable con una compra anterior, aunque la etiqueta muestre el mismo precio."
+          }
+        }
+      }
+    },
+    "Shop → Compare packs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shop → Compare packs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compras → Comparar paquetes"
+          }
+        }
+      }
+    },
+    "Back to pack prices": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to pack prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a los precios de los paquetes"
+          }
+        }
+      }
+    },
+    "Recurring shop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recurring shop"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compra recurrente"
+          }
+        }
+      }
+    },
+    "Review what you buy together and skip what you still have at home.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review what you buy together and skip what you still have at home."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa qué sueles comprar junto y omite lo que todavía tienes en casa."
+          }
+        }
+      }
+    },
+    "History → Receipts and drafts": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History → Receipts and drafts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historial → Recibos y borradores"
+          }
+        }
+      }
+    },
+    "Back to purchases": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to purchases"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a las compras"
+          }
+        }
+      }
+    },
+    "Plan to payday": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan to payday"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planifica hasta el día de pago"
+          }
+        }
+      }
+    },
+    "Set money aside for a later trip. See what remains for each shop before payday.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set money aside for a later trip. See what remains for each shop before payday."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aparta dinero para otra compra. Revisa cuánto queda para cada compra antes del día de pago."
+          }
+        }
+      }
+    },
+    "History → Prices and period budgets": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History → Prices and period budgets"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historial → Precios y presupuestos por período"
+          }
+        }
+      }
+    },
+    "Back to period budgets": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to period budgets"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a los presupuestos por período"
+          }
+        }
+      }
+    },
+    "Find Household tools": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find Household tools"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encuentra las herramientas del hogar"
+          }
+        }
+      }
+    },
+    "Receipts and budgets": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receipts and budgets"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recibos y presupuestos"
+          }
+        }
+      }
+    },
+    "At the store": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At the store"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En la tienda"
+          }
+        }
+      }
+    },
+    "Dinners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dinners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cenas"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

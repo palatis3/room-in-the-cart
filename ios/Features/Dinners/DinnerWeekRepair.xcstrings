@@ -1,0 +1,710 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Move dinners and prep around a change of plans.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move dinners and prep around a change of plans."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambia las fechas de las cenas y su preparación si cambian tus planes."
+          }
+        }
+      }
+    },
+    "See which dinners can wait for missing groceries.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See which dinners can wait for missing groceries."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulta qué cenas pueden esperar hasta que consigas los alimentos que faltan."
+          }
+        }
+      }
+    },
+    "Choose a week with upcoming dinners to see which nights can move.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a week with upcoming dinners to see which nights can move."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una semana con próximas cenas para ver cuáles puedes cambiar de fecha."
+          }
+        }
+      }
+    },
+    "The list, food or planning access changed. Review the current week again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The list, food or planning access changed. Review the current week again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambió la lista, la comida o tu acceso a la planificación. Vuelve a revisar la semana."
+          }
+        }
+      }
+    },
+    "Review again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a revisar"
+          }
+        }
+      }
+    },
+    "What changed?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What changed?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué cambió?"
+          }
+        }
+      }
+    },
+    "Choose when you can get the missing food. We’ll look for dinners you can make sooner.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose when you can get the missing food. We’ll look for dinners you can make sooner."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige cuándo puedes conseguir los alimentos que faltan. Buscaremos cenas que puedas preparar antes."
+          }
+        }
+      }
+    },
+    "Pick a night you can’t cook. See where dinner and prep could fit this week.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a night you can’t cook. See where dinner and prep could fit this week."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una noche en la que no puedas cocinar. Busca otro día de esta semana para la cena y su preparación."
+          }
+        }
+      }
+    },
+    "Pickup came up short": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickup came up short"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faltaron alimentos en el pedido"
+          }
+        }
+      }
+    },
+    "Earliest day to get missing food": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earliest day to get missing food"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primer día para conseguir lo que falta"
+          }
+        }
+      }
+    },
+    "Can’t cook on": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t cook on"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Día en que no puedo cocinar"
+          }
+        }
+      }
+    },
+    "Keep other dinners on their dates": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep other dinners on their dates"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantener las fechas de otras cenas"
+          }
+        }
+      }
+    },
+    "No open night fits all the changes. Check the dates you kept or edit one dinner below.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No open night fits all the changes. Check the dates you kept or edit one dinner below."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay noches libres para todos los cambios. Revisa las fechas que mantuviste o edita una cena abajo."
+          }
+        }
+      }
+    },
+    "Choose a fix": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a fix"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una opción"
+          }
+        }
+      }
+    },
+    "We keep as many dinner nights as possible, then favor food marked “Use first” and fewer moves.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We keep as many dinner nights as possible, then favor food marked “Use first” and fewer moves."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantenemos tantas noches de cena como sea posible, luego damos prioridad a los alimentos marcados «Usar primero» y a cambiar menos fechas."
+          }
+        }
+      }
+    },
+    "Your revised week": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your revised week"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu semana revisada"
+          }
+        }
+      }
+    },
+    "1 · Best fit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 · Best fit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 · Mejor opción"
+          }
+        }
+      }
+    },
+    "2 · Another option": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2 · Another option"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2 · Otra opción"
+          }
+        }
+      }
+    },
+    "%@ → %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ → %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ → %@"
+          }
+        }
+      }
+    },
+    "Date kept": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date kept"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se mantiene la fecha"
+          }
+        }
+      }
+    },
+    "Use %@ first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use %@ first"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa primero %@"
+          }
+        }
+      }
+    },
+    "Short %@ of %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Short %@ of %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faltan %@ de %@"
+          }
+        }
+      }
+    },
+    "Check ingredient amounts before cooking.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check ingredient amounts before cooking."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa las cantidades de los ingredientes antes de cocinar."
+          }
+        }
+      }
+    },
+    "Allow %@ min for advance prep": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow %@ min for advance prep"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reserva %@ min para preparar con anticipación"
+          }
+        }
+      }
+    },
+    "Serve at %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serve at %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servir el %@"
+          }
+        }
+      }
+    },
+    "Moving nights keeps grocery quantities the same.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moving nights keeps grocery quantities the same."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar las fechas no altera las cantidades de la lista de compras."
+          }
+        }
+      }
+    },
+    "Short by %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Short by %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falta por conseguir · %@"
+          }
+        }
+      }
+    },
+    "Extra packs at the previous size · %@ × %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra packs at the previous size · %@ × %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paquetes adicionales del tamaño anterior · %@ × %@"
+          }
+        }
+      }
+    },
+    "Check pack size before buying more.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check pack size before buying more."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa el tamaño del paquete antes de comprar más."
+          }
+        }
+      }
+    },
+    "The pickup stays as recorded. Check the missing food and prices before buying more.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The pickup stays as recorded. Check the missing food and prices before buying more."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se conserva el registro del pedido. Revisa lo que falta y los precios antes de comprar más."
+          }
+        }
+      }
+    },
+    "Review saved packs again at checkout after changing dates.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review saved packs again at checkout after changing dates."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Después de cambiar las fechas, vuelve a revisar los paquetes guardados antes de pagar."
+          }
+        }
+      }
+    },
+    "Groceries to check": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groceries to check"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alimentos por revisar"
+          }
+        }
+      }
+    },
+    "Still set aside": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still set aside"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reservas que se mantienen"
+          }
+        }
+      }
+    },
+    "Save linked changes with Household. You can still change one dinner at a time for free.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save linked changes with Household. You can still change one dinner at a time for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda los cambios juntos con Household. Puedes seguir cambiando una cena a la vez gratis."
+          }
+        }
+      }
+    },
+    "Save these changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save these changes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar estos cambios"
+          }
+        }
+      }
+    },
+    "Only your private plan changes. Review any instructions you already shared.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only your private plan changes. Review any instructions you already shared."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo cambia tu plan privado. Revisa las instrucciones que ya compartiste."
+          }
+        }
+      }
+    },
+    "Edit one dinner for free": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit one dinner for free"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar una cena gratis"
+          }
+        }
+      }
+    },
+    "Original dates restored": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original dates restored"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fechas originales restauradas"
+          }
+        }
+      }
+    },
+    "Week updated": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Week updated"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semana actualizada"
+          }
+        }
+      }
+    },
+    "Dinners scheduled · %@\nReservations unchanged · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dinners scheduled · %@\nReservations unchanged · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cenas programadas · %@\nReservas sin cambios · %@"
+          }
+        }
+      }
+    },
+    "Review time · %@ sec": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review time · %@ sec"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiempo de revisión · %@ s"
+          }
+        }
+      }
+    },
+    "Undo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deshacer"
+          }
+        }
+      }
+    },
+    "Undo is available here until the list or food changes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo is available here until the list or food changes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes deshacer los cambios aquí hasta que cambie la lista o la comida."
+          }
+        }
+      }
+    },
+    "Prep for a dinner that can’t move is still due on %@. Change the prep time or let that dinner move.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prep for a dinner that can’t move is still due on %@. Change the prep time or let that dinner move."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún hay que preparar una cena con fecha fija el %@. Cambia la hora de preparación o permite cambiar la fecha de esa cena."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

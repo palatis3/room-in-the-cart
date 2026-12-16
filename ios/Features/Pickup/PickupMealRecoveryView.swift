@@ -148,6 +148,16 @@ struct PickupMealRecoveryEntry: View {
                 }
                 .dinnerPaper(shortage == nil ? DinnerTint.lavender : DinnerTint.honey)
                 .listRowInsets(EdgeInsets())
+                if shortage != nil, occurrenceID == nil, ledger.shop?.id == pickupID,
+                   let start = DinnerWeekRepair.pickupStart(meals, pickup: model, ledger: ledger) {
+                    NavigationLink {
+                        DinnerPlanningEntry(destination: .repairWeek(start), expectedShopID: pickupID)
+                    } label: {
+                        ShopActionLabel(HouseholdTool.weekRepair.title,
+                                        detail: weekRepairText("See which dinners can wait for missing groceries."),
+                                        systemImage: HouseholdTool.weekRepair.symbol)
+                    }.accessibilityIdentifier("mealRecovery.weekRepair")
+                }
             }
         }
     }

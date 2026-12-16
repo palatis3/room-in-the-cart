@@ -308,6 +308,9 @@ private struct PantryPriceDetail: View {
                         Text(verbatim: row.sourceText).accessibilityIdentifier("prices.sourceNote")
                     }
                 }
+                if let item = PackCostChange.Pack(row) {
+                    PackCostChangeLink(model: model, items: [item], expected: state)
+                }
                 if Currency(rawValue: row.currencyCode) != nil, row.shelfCurrencyMatches, row.amountMinor != nil, row.isPaidPrice || row.source == .shelf || row.source == .currentQuote,
                    let scope = household.projection, scope.enrolled, scope.grantId == nil, !household.locked, household.identity != nil {
                     NavigationLink {
@@ -589,7 +592,7 @@ private func packageLabel(_ pack: PrivatePriceEvidence.Pack) -> String {
     return pack.count == 1 ? amount : pantryFormat("%@ packages of %@", String(pack.count), amount)
 }
 
-private func priceAmount(_ row: PrivatePriceEvidence) -> String {
+func priceAmount(_ row: PrivatePriceEvidence) -> String {
     guard let minor = row.amountMinor else { return pantryText("Price unknown") }
     return (Decimal(minor) / 100).formatted(.currency(code: row.currencyCode).presentation(.isoCode))
 }
@@ -702,6 +705,9 @@ private struct PantryPriceEditor: View {
                 }
                 if !review.sourceText.isEmpty, review.sourceText != priceSource(review) {
                     Text(verbatim: review.sourceText)
+                }
+                if let item = PackCostChange.Pack(review) {
+                    PackCostChangeLink(model: model, items: [item], expected: expected).disabled(saving)
                 }
                 Button(pantryText("Save reviewed price")) {
                     guard !saving else { return }
@@ -878,7 +884,7 @@ private struct PantryPriceEditor: View {
 
 }
 
-private func shelfTaxLabel(_ value: PrivatePriceEvidence.TaxTreatment?) -> String {
+func shelfTaxLabel(_ value: PrivatePriceEvidence.TaxTreatment?) -> String {
     switch value {
     case .included: pantryText("Tax included")
     case .excluded: pantryText("Tax excluded")

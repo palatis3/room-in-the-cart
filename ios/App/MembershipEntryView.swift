@@ -5,13 +5,24 @@ import HouseholdClient
 
 enum HouseholdSettingsDestination: Hashable { case membership, adultSetup }
 
-enum MembershipOrigin {
+enum MembershipOrigin: Equatable {
     case settings, household, help, priorStaples, rotations, dinners, example, comparison, basket
+    case tool(HouseholdTool)
+
+    static let weekPlans = Self.tool(.weekPlans)
+    static let weekRepair = Self.tool(.weekRepair)
+    static let busyWeek = Self.tool(.busyWeek)
+    static let cartReview = Self.tool(.cartReview)
+    static let recurringShop = Self.tool(.recurringShop)
+    static let payday = Self.tool(.payday)
+    static let stores = Self.tool(.stores)
+    static let packChange = Self.tool(.packChange)
 
     var isDinnerPlanning: Bool {
         switch self {
         case .dinners, .rotations, .comparison, .example, .basket: true
         case .settings, .household, .help, .priorStaples: false
+        case .tool(let tool): tool.area == .dinners
         }
     }
 
@@ -26,6 +37,7 @@ enum MembershipOrigin {
         case .example: mtr("Back to the example")
         case .comparison: mtr("Return to dinner comparison")
         case .basket: mtr("Back to three dinners")
+        case .tool(let tool): tool.returnTitle
         }
     }
 }
@@ -58,6 +70,9 @@ struct HouseholdDiscoveryLink: View {
                                 HistoryRouteLabel(mtr("Named adult seats"), detail: mtr("Review who can plan with your subscription."), symbol: "person.2")
                             } else if hasSeat {
                                 HistoryRouteLabel(mtr("Your planning access"), detail: mtr("Your adult planning seat is ready."), symbol: "person.2", tint: DinnerTint.sage)
+                            } else if case let .tool(tool) = origin {
+                                HistoryRouteLabel(mtr("See Household membership"), detail: tool.summary, symbol: tool.symbol,
+                                                  tint: tool.area.tint)
                             } else if origin.isDinnerPlanning {
                                 HistoryRouteLabel(mtr("Annual Household membership"),
                                                   detail: mtr("Plan dinners together and save rotations."), symbol: "person.2")
@@ -221,6 +236,7 @@ struct MembershipEntryView: View {
             if origin != .example { MembershipSampleLink().buttonStyle(DinnerPress()) }
             MembershipAccessNotes()
             MembershipFreeTools()
+            HouseholdToolsGuide()
         }
     }
 

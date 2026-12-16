@@ -235,8 +235,12 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                     pantryIdeas
                     Section {
                         DinnerUpcomingNights(model: model, shop: shop, open: openDinner)
-                        if model.budgetVisible, !model.paid, model.localIdeaWorkspaceID != nil, model.basketPrepAccess() {
-                            costExample
+                        if model.budgetVisible, model.localIdeaWorkspaceID != nil, model.basketPrepAccess() {
+                            if model.phaseProvider(shop.id) == .draft,
+                               pickup.journeys.first(where: { $0.id == shop.id })?.closedAt == nil,
+                               model.paid || model.workspace.dinnerFavorites.count >= 2 {
+                                WeekComparisonLink(model: model, shop: shop, start: weekStart)
+                            } else if !model.paid { costExample }
                         }
                     } header: {
                         weekEntry(shop)

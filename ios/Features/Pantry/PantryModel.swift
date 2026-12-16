@@ -315,14 +315,27 @@ final class PantryModel: ObservableObject, PantryErasureObserver {
     }
 
     func paidPurchases(named name: String) async throws -> (prices: [PrivatePriceEvidence], state: InventoryState) {
+        let token = generation
+        return try await packPrices(named: name, includeOffers: false) {
+            generation == token && phase != .accessDenied
+        }
+    }
+
+    /// The same bounded, revision-pinned page walk serves both price reviews.
+    /// A quote may supply a possible alternative, never an earlier paid price.
+    func packPrices(named name: String, includeOffers: Bool, authorized: @MainActor () -> Bool) async throws
+        -> (prices: [PrivatePriceEvidence], state: InventoryState) {
         let product = ShelfPriceOffer.normalized(name)
         var matches: [PrivatePriceEvidence] = []
         var bytes = 0
         var page: PantryPricePage?
         repeat {
             try Task.checkCancellation()
+            guard authorized() else { throw PantryReceiptError.stale }
             let next = try await priceHistory(after: page)
-            for row in next.standalone + next.receipts where row.isPaidPrice && ShelfPriceOffer.normalized(row.name) == product {
+            guard authorized() else { throw PantryReceiptError.stale }
+            for row in next.standalone + next.receipts where ShelfPriceOffer.normalized(row.name) == product {
+                guard row.isPaidPrice || (includeOffers && (row.source == .shelf || row.source == .currentQuote)) else { continue }
                 bytes += try PantryAcquisitionCodec.data(row).count
                 guard bytes <= repository.limits.payloadBytes, matches.count < repository.limits.observations else { throw InventoryError.capacity }
                 matches.append(row)

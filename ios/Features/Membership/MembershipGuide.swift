@@ -68,6 +68,7 @@ struct MembershipIntro: View {
         case .comparison, .example: mtr("From dinners to groceries")
         case .dinners: mtr("Plan dinners together")
         case .household, .help, .settings: mtr("Household Annual")
+        case .tool(let tool): tool.title
         }
     }
 
@@ -78,12 +79,17 @@ struct MembershipIntro: View {
         case .basket: mtr("See which groceries three dinners need together. You can plan individual dinners for free.")
         case .comparison, .example: mtr("Compare the groceries for different dinners before you change your plan.")
         case .settings, .help, .household, .dinners: mtr("Save a dinner rotation or plan with another adult. You can keep planning by hand for free.")
+        case .tool(let tool): tool.summary
         }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HistoryPanel(title, detail: detail, pose: origin.isDinnerPlanning ? .cook : .book)
+            if case let .tool(tool) = origin {
+                HistoryPanel(title, detail: detail, pose: tool.area.pose, tint: tool.area.tint)
+            } else {
+                HistoryPanel(title, detail: detail, pose: origin.isDinnerPlanning ? .cook : .book)
+            }
             Text(mtr("Annual plan for up to two named adult planners"))
                 .font(.headline)
                 .accessibilityIdentifier("membership.annualSeats")

@@ -94,6 +94,27 @@ import XCTest
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
     }
 
+    func testHouseholdToolsShowWhereToStartAndReturnToSettings() {
+        app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        tap(app.tabBars.buttons["History"])
+        tap(app.buttons["settings"])
+        tap(app.buttons["Household membership"])
+        let area = app.descendants(matching: .any).matching(identifier: "membership.tools.shop").firstMatch
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        reveal(area, requiredHit: center)
+        area.coordinate(withNormalizedOffset: center).tap()
+        let cart = app.descendants(matching: .any).matching(identifier: "membership.tool.cartReview").firstMatch
+        XCTAssertTrue(cart.waitForExistence(timeout: 5))
+        XCTAssertTrue(cart.label.contains("Trim the cart"))
+        XCTAssertTrue(cart.label.contains("Shop in store"))
+        reveal(cart, requiredHit: center)
+        capture("Household tools - At the store")
+        XCTAssertFalse(app.buttons["membership.subscribe"].exists)
+        tap(app.buttons["membership.free"])
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 8))
+    }
+
     func testHouseholdDiscoveryReturnsToDinnersAndStaysOutOfHistoryInUSSpanish() {
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(es-MX)", "-AppleLocale", "es_US",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]

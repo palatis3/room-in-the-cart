@@ -12,7 +12,7 @@ struct HistoryRecordsEntryView: View {
                scope.grantId == nil, ["organizer", "shopper", "contributor"].contains(scope.role),
                household.identity != nil {
                 if let model {
-                    HistoryEntryView(model: model, chooseShop: scope.canSelectShop == true || scope.selectionRequired == true ? { choosingScope = true } : nil)
+                    HistoryEntryView(model: model, household: household, chooseShop: scope.canSelectShop == true || scope.selectionRequired == true ? { choosingScope = true } : nil)
                 }
                 else if household.service != nil {
                     ProgressView(HistoryCopy.text("Checking current access and records…"))

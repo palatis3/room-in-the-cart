@@ -63,6 +63,12 @@ struct DinnerBasketGroceryDraft: Identifiable {
 
     static func prepare(recipes: [AcceptedDinner], shop: ShoppingLedger, history: [LedgerPackSelection],
                         workspace: UUID, preserving previous: [Self] = []) throws -> [Self] {
+        try prepare(inputs: recipes.map { ($0.id, $0.template) }, shop: shop, history: history,
+                    workspace: workspace, preserving: previous)
+    }
+
+    static func prepare(inputs recipes: [(id: UUID, template: MealTemplate)], shop: ShoppingLedger,
+                        history: [LedgerPackSelection], workspace: UUID, preserving previous: [Self] = []) throws -> [Self] {
         let origin = Source(workspace: workspace, shop: shop.id, revision: shop.revisionID,
                             basisRevision: shop.basisRevision, currency: shop.basis.currency, branch: shop.basis.branch)
         var rows: [Self] = []

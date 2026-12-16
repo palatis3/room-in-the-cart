@@ -54,6 +54,102 @@ final class DinnerDecisionSheetUITests: XCTestCase {
         XCTAssertFalse(save.isEnabled)
     }
 
+    private func openScheduledWeek() {
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-testing", "--ui-testing-week-plans", "--ui-testing-dated-week",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        tap(app.buttons["dinnerWeekEntry"])
+    }
+
+    func testRepairShowsAlternativesAndCanRestoreOriginalDates() {
+        openScheduledWeek()
+        tap(app.buttons["week.repair"])
+        reveal(app.buttons["week.repair.option.0"])
+        let alternative = app.buttons["week.repair.option.1"]
+        reveal(alternative)
+        capture("Repair this week · alternatives")
+        alternative.tap()
+        tap(app.buttons["week.repair.apply"])
+        let undo = app.buttons["week.repair.undo"]
+        reveal(undo)
+        capture("Repair this week · changed dates")
+        undo.tap()
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 8))
+        let restored = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Original dates restored'")).firstMatch
+        XCTAssertTrue(restored.waitForExistence(timeout: 5))
+    }
+
+    func testMarkBusyTimeAndReviewWithoutCalendarPermission() {
+        openScheduledWeek()
+        tap(app.buttons["week.calendarFit"])
+        let duration = app.textFields["Minutes for Roast squash"]
+        reveal(duration)
+        let busy = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH 'week.calendarFit.busy.'"))
+        let target = busy.allElementsBoundByIndex.filter { $0.frame.midY > duration.frame.midY }
+            .min { $0.frame.midY < $1.frame.midY }
+        guard let target else { return XCTFail("Dinner needs a busy-time control") }
+        reveal(target)
+        target.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        capture("Busy nights · manual timing")
+        reveal(app.buttons["week.calendarFit.connect"])
+        tap(app.buttons["week.calendarFit.review"])
+        let apply = app.buttons["week.calendarFit.apply"]
+        reveal(apply)
+        XCTAssertTrue(apply.isEnabled)
+        capture("Busy nights · review without connecting calendars")
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+    }
+
+    func testCompareWeekAndReviewFourDinners() {
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-testing", "--ui-testing-week-plans", "--ui-testing-basket-partial",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        tap(app.buttons["dinner.weekPlans"])
+        tap(app.buttons["weekPlans.compare"])
+        let cheapest = app.buttons["weekPlans.option.0"]
+        let quickest = app.buttons["weekPlans.option.1"]
+        reveal(cheapest)
+        XCTAssertTrue(cheapest.label.contains("Roast squash"), cheapest.label)
+        reveal(quickest)
+        XCTAssertTrue(quickest.label.contains("Wraps"), quickest.label)
+        capture("Four nights · price and prep")
+        quickest.tap()
+        tap(app.buttons["weekPlans.lock.0"])
+        let unlock = app.buttons.matching(NSPredicate(
+            format: "identifier == 'weekPlans.lock.0' AND label CONTAINS 'Unlock'")).firstMatch
+        XCTAssertTrue(unlock.waitForExistence(timeout: 5))
+        tap(app.buttons["weekPlans.review"])
+        let apply = app.buttons["dinnerApply"]
+        reveal(apply)
+        XCTAssertEqual(apply.label, "Add 4 dinners")
+        apply.tap()
+        let saved = app.descendants(matching: .any)["dinner.schedule.saved"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 10))
+        XCTAssertEqual(saved.label, "Four dinners added")
+        capture("Four nights · confirmation")
+    }
+
+    func testFreeSingleNightComparisonStaysReadOnly() {
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-testing", "--ui-testing-week-plans", "--ui-testing-free-week",
+                               "-AppleLanguages", "(es-MX)", "-AppleLocale", "es_MX"]
+        app.launch()
+        tap(app.buttons["dinner.weekPlans"])
+        tap(app.buttons["weekPlans.compare"])
+        let alternative = app.buttons["weekPlans.option.1"]
+        reveal(alternative)
+        XCTAssertTrue(alternative.label.contains("Tacos"), alternative.label)
+        alternative.tap()
+        capture("Una noche · vista previa personal")
+        reveal(app.buttons["weekPlans.manual"])
+        XCTAssertFalse(app.buttons["weekPlans.review"].exists)
+        XCTAssertFalse(app.buttons["dinnerApply"].exists)
+        tap(app.buttons["dinnerDecisionCancel"])
+        XCTAssertTrue(app.buttons["dinner.weekPlans"].waitForExistence(timeout: 5))
+    }
+
     func testNamedPlanningSeatOpensRealThreeNightGroceryReview() {
         exerciseThreeNights(spanish: false)
     }

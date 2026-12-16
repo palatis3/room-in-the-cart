@@ -1577,6 +1577,870 @@
           }
         }
       }
+    },
+    "Adjust prices or store choices": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjust prices or store choices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustar precios o cambiar de tienda"
+          }
+        }
+      }
+    },
+    "Amount off": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amount off"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importe del descuento"
+          }
+        }
+      }
+    },
+    "Automatic": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automática"
+          }
+        }
+      }
+    },
+    "Check both order minimums. Each store must count all merchandise toward its minimum before discounts.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check both order minimums. Each store must count all merchandise toward its minimum before discounts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa los mínimos de ambos pedidos. En cada tienda, todos los artículos deben contar para alcanzar el mínimo antes de los descuentos."
+          }
+        }
+      }
+    },
+    "Check the amounts. Enter zero for a confirmed free item or charge. Use up to two decimal places.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the amounts. Enter zero for a confirmed free item or charge. Use up to two decimal places."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa los importes. Ingresa cero cuando confirmes que un artículo o cargo es gratis. Usa hasta dos decimales."
+          }
+        }
+      }
+    },
+    "Check the two quotes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the two quotes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa las dos cotizaciones"
+          }
+        }
+      }
+    },
+    "Checkout": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkout"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total a pagar"
+          }
+        }
+      }
+    },
+    "Compare both trips for free. Household can also find which items to move if you add a stop.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare both trips for free. Household can also find which items to move if you add a stop."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compara ambas visitas gratis. Con Hogar también puedes ver qué artículos conviene comprar en la otra tienda si haces una parada adicional."
+          }
+        }
+      }
+    },
+    "Cost of the extra stop": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cost of the extra stop"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Costo de la parada adicional"
+          }
+        }
+      }
+    },
+    "Coupon applied": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coupon applied"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cupón aplicado"
+          }
+        }
+      }
+    },
+    "Coupon for the basket": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coupon for the basket"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cupón para toda la compra"
+          }
+        }
+      }
+    },
+    "Enter a price for each pack at both stores.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a price for each pack at both stores."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingresa el precio de cada paquete en ambas tiendas."
+          }
+        }
+      }
+    },
+    "Enter zero if there are no fixed charges. Keep a fee that can be waived separate.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter zero if there are no fixed charges. Keep a fee that can be waived separate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingresa cero si no hay cargos fijos. Incluye por separado cualquier cargo que se pueda eliminar."
+          }
+        }
+      }
+    },
+    "Estimated from the prices you entered. Your list and orders stay unchanged.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated from the prices you entered. Your list and orders stay unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimación basada en los precios que ingresaste. Tu lista y tus pedidos no cambian."
+          }
+        }
+      }
+    },
+    "Extra fee below the minimum": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra fee below the minimum"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargo adicional por no alcanzar el mínimo"
+          }
+        }
+      }
+    },
+    "Fee waived above a minimum": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fee waived above a minimum"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargo que se elimina al alcanzar un mínimo"
+          }
+        }
+      }
+    },
+    "Fees, taxes and deposits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fees, taxes and deposits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargos, impuestos y depósitos"
+          }
+        }
+      }
+    },
+    "Find a split": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find a split"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calcular cómo dividir la compra"
+          }
+        }
+      }
+    },
+    "Fixed fees, taxes and deposits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fixed fees, taxes and deposits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargos, impuestos y depósitos fijos"
+          }
+        }
+      }
+    },
+    "Full checkout": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full checkout"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total de la compra completa"
+          }
+        }
+      }
+    },
+    "I checked that pack prices and fixed charges still apply to smaller baskets. All items count toward the thresholds before discounts.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I checked that pack prices and fixed charges still apply to smaller baskets. All items count toward the thresholds before discounts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifiqué que los precios por paquete y los cargos fijos siguen vigentes si compro menos. Todos los artículos cuentan para alcanzar los mínimos antes de los descuentos."
+          }
+        }
+      }
+    },
+    "Keep at %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep at %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantener en %@"
+          }
+        }
+      }
+    },
+    "Minimum savings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimum savings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahorro mínimo"
+          }
+        }
+      }
+    },
+    "Minimum savings to make it worth it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimum savings to make it worth it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahorro mínimo para que valga la pena"
+          }
+        }
+      }
+    },
+    "Move to %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasar a %@"
+          }
+        }
+      }
+    },
+    "No two-stop split meets both minimums and your store choices. Review any items you fixed to one store.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No two-stop split meets both minimums and your store choices. Review any items you fixed to one store."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninguna combinación cumple con ambos mínimos y las tiendas elegidas. Revisa los artículos que asignaste a una tienda."
+          }
+        }
+      }
+    },
+    "One stop at %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One stop at %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una parada en %@"
+          }
+        }
+      }
+    },
+    "One stop at %@ costs %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One stop at %@ costs %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una parada en %@ cuesta %@"
+          }
+        }
+      }
+    },
+    "Pack prices don’t add up to the item subtotal at %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pack prices don’t add up to the item subtotal at %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los precios por paquete no coinciden con el subtotal de artículos de %@."
+          }
+        }
+      }
+    },
+    "Price per pack before store coupons": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price per pack before store coupons"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precio por paquete antes de los cupones de la tienda"
+          }
+        }
+      }
+    },
+    "Prices, fees and discounts must add up to the full checkout at %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prices, fees and discounts must add up to the full checkout at %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los precios, cargos y descuentos deben coincidir con el total de la compra en %@."
+          }
+        }
+      }
+    },
+    "Review availability, offer terms and matching quantities at both stores. Include every checkout charge and enter the travel cost for each trip.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review availability, offer terms and matching quantities at both stores. Include every checkout charge and enter the travel cost for each trip."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa la disponibilidad, las condiciones de las ofertas y las cantidades en ambas tiendas. Incluye todos los cargos e ingresa el costo de cada traslado."
+          }
+        }
+      }
+    },
+    "Review how these offers apply to smaller baskets.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review how these offers apply to smaller baskets."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa si las ofertas se mantienen cuando compras menos."
+          }
+        }
+      }
+    },
+    "Spend needed for the coupon": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spend needed for the coupon"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compra mínima para aplicar el cupón"
+          }
+        }
+      }
+    },
+    "Spend needed to waive the fee": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spend needed to waive the fee"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compra mínima para eliminar el cargo"
+          }
+        }
+      }
+    },
+    "The extra stop meets your goal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The extra stop meets your goal"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La parada adicional cumple tu meta de ahorro"
+          }
+        }
+      }
+    },
+    "The two trips cost the same after travel.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The two trips cost the same after travel."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ambas opciones cuestan lo mismo con el traslado incluido."
+          }
+        }
+      }
+    },
+    "This is the lower full-trip total. Add only what it would cost to visit the other store too.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is the lower full-trip total. Add only what it would cost to visit the other store too."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este es el total más bajo con el traslado incluido. Agrega solo lo que costaría pasar también por la otra tienda."
+          }
+        }
+      }
+    },
+    "Too many combinations to verify. Choose a store for a few items and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too many combinations to verify. Choose a store for a few items and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hay demasiadas combinaciones para verificarlas todas. Elige una tienda para algunos artículos e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Travel for %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Travel for %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traslado a %@"
+          }
+        }
+      }
+    },
+    "Travel is included once. Time has no cash value in this estimate.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Travel is included once. Time has no cash value in this estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El traslado se incluye una sola vez. Esta estimación no asigna un valor monetario al tiempo."
+          }
+        }
+      }
+    },
+    "Two stops cost %@ less after travel.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two stops cost %@ less after travel."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dos paradas cuestan %@ menos con el traslado incluido."
+          }
+        }
+      }
+    },
+    "Two stops cost %@ more after travel.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two stops cost %@ more after travel."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dos paradas cuestan %@ más con el traslado incluido."
+          }
+        }
+      }
+    },
+    "Two stops with travel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two stops with travel"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dos paradas con traslado incluido"
+          }
+        }
+      }
+    },
+    "Use at least two items. Turn on “Review packages by commitment” in both quotes. Check that each pack count covers the same quantity and unit.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use at least two items. Turn on “Review packages by commitment” in both quotes. Check that each pack count covers the same quantity and unit."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incluye al menos dos artículos. Activa “Revisar los paquetes de cada compromiso” en ambas cotizaciones. Comprueba que los paquetes cubran la misma cantidad en la misma unidad."
+          }
+        }
+      }
+    },
+    "No savings from a second stop": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No savings from a second stop"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una segunda parada no genera ahorros"
+          }
+        }
+      }
+    },
+    "Your store choice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your store choice"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tienda que elegiste"
+          }
+        }
+      }
+    },
+    "Two stops would cost": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two stops would cost"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Costo si hicieras dos paradas"
+          }
+        }
+      }
+    },
+    "Store choices apply only to the two-stop estimate. The one-stop price covers the whole list at one store.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Store choices apply only to the two-stop estimate. The one-stop price covers the whole list at one store."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las tiendas que elijas solo se aplican al cálculo de dos paradas. El precio de una parada cubre toda la lista en una tienda."
+          }
+        }
+      }
+    },
+    "Store if you split": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Store if you split"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tienda si divides la compra"
+          }
+        }
+      }
+    },
+    "Store for %@ if you split the list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Store for %@ if you split the list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tienda para %@ si divides la lista"
+          }
+        }
+      }
+    },
+    "The split falls short of your goal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The split falls short of your goal"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dividir la compra no alcanza tu meta de ahorro"
+          }
+        }
+      }
+    },
+    "%@ if you split the list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ if you split the list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ si divides la compra"
+          }
+        }
+      }
+    },
+    "Have both quotes ready. Switching apps or locking this iPhone clears the prices you enter here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Have both quotes ready. Switching apps or locking this iPhone clears the prices you enter here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten a mano ambas cotizaciones. Si cambias de app o bloqueas el iPhone, se borran los precios que ingreses aquí."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

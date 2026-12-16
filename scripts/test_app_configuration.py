@@ -401,7 +401,7 @@ class BuiltAppVerificationTests(unittest.TestCase):
         share_group = f"group.{bundle_id}.share-inbox"
         purpose = {key: "Permission purpose" for key in (
             "NSFaceIDUsageDescription", "NSCameraUsageDescription", "NSRemindersFullAccessUsageDescription",
-            "NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription",
+            "NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription", "NSCalendarsFullAccessUsageDescription",
         )}
         common = {"CFBundleShortVersionString": "0.1.0", "CFBundleVersion": "1",
                   "CFBundleSupportedPlatforms": [platform], "UIDeviceFamily": [1], "MinimumOSVersion": "17.0"}
@@ -580,8 +580,12 @@ class BuiltAppVerificationTests(unittest.TestCase):
                 self.expect_plist_rejected(bundle, {"CFBundleSupportedPlatforms": ["MacOSX"]}, "must be built for iPhone")
         self.expect_plist_rejected(self.share, {"CFBundleSupportedPlatforms": ["iPhoneSimulator"]}, "platform mismatch")
 
-    def test_reminders_prompt_requires_compiled_and_localized_purpose(self):
-        key = "NSRemindersFullAccessUsageDescription"
+    def test_eventkit_prompts_require_compiled_and_localized_purposes(self):
+        for key in ("NSRemindersFullAccessUsageDescription", "NSCalendarsFullAccessUsageDescription"):
+            with self.subTest(key=key):
+                self.check_eventkit_purpose(key)
+
+    def check_eventkit_purpose(self, key):
         self.expect_plist_rejected(self.app, {key: ""}, "Missing compiled permission purpose: " + key)
         for language in ("en", "es"):
             with self.subTest(language=language):

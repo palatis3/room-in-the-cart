@@ -190,6 +190,7 @@ struct InStoreShoppingView: View {
     private enum Destination: Hashable, Identifiable {
         case details(UUID), partial(UUID, UUID), savedDetails(UUID, UUID), options, find, nextStore, checklist
         case searchEntry(StoreSearchAddIntent, String)
+        case cartBudget
         var id: Self { self }
     }
     @State private var destination: Destination?
@@ -822,6 +823,9 @@ struct InStoreShoppingView: View {
             TripNextStoreEntry(model: model, shopID: shopID).toolbar { closeSheet }
         case .checklist:
             checklist.toolbar { closeSheet }
+        case .cartBudget:
+            CartBudgetReview(model: model, shopID: shopID) { destination = nil }
+                .toolbar { closeSheet }
         case .options:
             JournalList {
                 Section(tripText("Basket tools")) {
@@ -836,6 +840,14 @@ struct InStoreShoppingView: View {
                         ShopActionLabel(pantryText("Buy this pack again"), systemImage: "barcode.viewfinder")
                     }
                     PantryShelfPhotoLink()
+                    if !model.isRecoveredCopy {
+                        NavigationLink {
+                            CartBudgetReview(model: model, shopID: shopID) { destination = nil }
+                        } label: {
+                            ShopActionLabel(shelfText("Trim the cart"), detail: shelfText("Household · Find the fewest changes to fit your limit."),
+                                            systemImage: "cart.badge.minus")
+                        }.accessibilityIdentifier("cartBudget.open")
+                    }
                 }
                 Section(tripText("List and sharing")) {
                     NavigationLink {
@@ -1450,6 +1462,15 @@ struct InStoreShoppingView: View {
                 }
             }
             InStoreBudgetSummary(shop: shop, subtotal: subtotal)
+            if !model.isRecoveredCopy, let gap = CartBudget.savedOverage(in: shop, subtotal: subtotal) {
+                Button { destination = .cartBudget } label: {
+                    Label(shelfFormat("%@ over · Trim the cart", moneyText(gap)), systemImage: "cart.badge.minus")
+                        .font(.subheadline.weight(.semibold)).monospacedDigit()
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 44, alignment: .leading)
+                }
+                .accessibilityIdentifier("cartBudget.overage")
+            }
             if let last = picks.first {
                 HStack(spacing: 10) {
                     priceShortcut(last, shop: shop)
