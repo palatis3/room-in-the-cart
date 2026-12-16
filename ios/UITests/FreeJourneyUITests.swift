@@ -975,7 +975,9 @@ import XCTest
         XCTAssertFalse(finishShelf.exists && finishShelf.isHittable, "The covered shelf must not receive taps through the batch detail.")
         usedSome.tap()
         tap(app.buttons["pantry.recordOneUse"])
-        tap(app.buttons["pantry.usageHistory"])
+        // Recording a use changes the row height. Keep its activation point
+        // below the batch's navigation bar after the list settles.
+        tapVisibleFormRow(app.buttons["pantry.usageHistory"], marker: "BATCH_HISTORY_TAP")
         let count = element("pantry.usageCount")
         XCTAssertTrue(count.waitForExistence(timeout: 8))
         XCTAssertTrue(count.label.hasSuffix(", 1") || count.value as? String == "1", count.debugDescription)
