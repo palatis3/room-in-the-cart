@@ -7670,6 +7670,17 @@ import XCTest
             } else {
                 tapVisibleFormRow(field, marker: "RECOVERY_FIELD_TAP")
             }
+        } else if id == "ledgerImportText" {
+            // The sheet can be hittable before its text view accepts input,
+            // especially when returning from a filtered grocery list.
+            reveal(field)
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            let importDone = app.buttons["ledgerImport.keyboardDone"]
+            guard importDone.wait(for: \.isHittable, toEqual: true, timeout: 8),
+                  app.keyboards.firstMatch.waitForExistence(timeout: 5) else {
+                XCTFail("The import editor must focus and offer Done before typing")
+                return
+            }
         } else { tap(field) }
         if let expectedPriorValue {
             XCTAssertEqual(field.identifier, id, "Keep the originally selected ingredient field")
