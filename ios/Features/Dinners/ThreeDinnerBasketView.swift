@@ -464,7 +464,7 @@ struct ThreeDinnerBasketView: View {
                 }
                 if case .partial = plan.priceCoverage {
                     let missing = plan.lines.filter { $0.cost == nil }.map { $0.food.name }
-                    Text(dinnerFormat("Still unpriced · %@", missing.formatted(.list(type: .and))))
+                    Text(dinnerFormat("Still unpriced · %@", dinnerGroceryNames(missing)))
                         .foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 if !budget.isEmpty, plan.missing > 0 {

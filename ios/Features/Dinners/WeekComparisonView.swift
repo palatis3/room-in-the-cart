@@ -285,7 +285,7 @@ private struct WeekComparisonView: View {
     private func limits(_ shop: ShoppingLedger) -> some View {
         let currency = shop.basis.currency.rawValue
         return Section {
-            input(weekPlanFormat("Grocery cap (%@)", currency), id: "cap", text: $budget)
+            input(weekPlanFormat("Grocery cap (%@, optional)", currency), id: "cap", text: $budget)
             DisclosureGroup(weekPlanText("Fees, tax and deposits")) {
                 if let fees = shop.basis.knownFees {
                     DinnerAmountRow(weekPlanText("Saved fees"), value: dinnerMoney(fees))
@@ -451,7 +451,10 @@ private struct WeekComparisonView: View {
             .dinnerPaper(selected ? DinnerTint.sage : DinnerTint.lavender)
             .contentShape(Rectangle())
         }
-        .buttonStyle(DinnerPress()).listRowInsets(EdgeInsets())
+        .buttonStyle(DinnerPress())
+        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityHint(weekPlanText("Show the full grocery list for this plan."))
@@ -523,7 +526,7 @@ private struct WeekComparisonView: View {
             DinnerAmountRow(weekPlanText(plan.review.allChargesEntered ? "Extra charges" : "Saved fees"), value: dinnerMoney(plan.charges))
             if plan.review.unpriced > 0 {
                 let names = plan.lines.filter { $0.cost == nil }.map(\.food.name)
-                Text(dinnerFormat("Still unpriced · %@", names.formatted(.list(type: .and))))
+                Text(dinnerFormat("Still unpriced · %@", dinnerGroceryNames(names)))
                     .font(.subheadline).foregroundStyle(Theme.warning)
             }
             DisclosureGroup(dinnerPlanText("Groceries and price sources")) {

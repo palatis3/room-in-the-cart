@@ -89,8 +89,12 @@ final class DinnerDecisionSheetUITests: XCTestCase {
         let target = busy.allElementsBoundByIndex.filter { $0.frame.midY > duration.frame.midY }
             .min { $0.frame.midY < $1.frame.midY }
         guard let target else { return XCTFail("Dinner needs a busy-time control") }
-        reveal(target)
-        target.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        // Lazy sections can change the query index as the previous day goes
+        // offscreen. Reacquire this date and expose its entire switch first.
+        let day = app.switches[target.identifier]
+        tapBasketRow(day, at: CGVector(dx: 0.92, dy: 0.5))
+        XCTAssertEqual(day.value as? String, "1")
+        XCTAssertTrue(app.buttons["Add another busy time"].waitForExistence(timeout: 5))
         capture("Busy nights · manual timing")
         reveal(app.buttons["week.calendarFit.connect"])
         tap(app.buttons["week.calendarFit.review"])

@@ -1,6 +1,13 @@
 import Foundation
 import CoreDomain
 
+/// List a repeated name once in the summary. Its underlying needs and prices
+/// stay separate until the shopper explicitly groups them.
+func dinnerGroceryNames(_ names: [String]) -> String {
+    var seen = Set<String>()
+    return names.filter { seen.insert($0).inserted }.formatted(.list(type: .and))
+}
+
 struct DinnerBasketGroceryDraft: Identifiable {
     struct Label: Hashable {
         let name: String
