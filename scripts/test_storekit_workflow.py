@@ -398,7 +398,8 @@ if [ "$RETRY" = 1 ]; then exit 65; fi
                 'version': version, 'buildversion': build, 'isAvailable': True}
 
     def prepare_runtime(self, request, event, runtimes, *, after_download=None, existing_device=True, download_error=None,
-                        locale='en', created='22222222-3333-4444-8555-666666666666', provider='self-hosted'):
+                        locale='en', created='22222222-3333-4444-8555-666666666666', provider='self-hosted',
+                        booking='', imported=''):
         """Execute the actual workflow block with only native subprocesses replaced."""
         code = self.python_block(self.step('storekit', identifier='storekit-runtime'))
         simulator = '11111111-2222-4333-8444-555555555555'
@@ -423,7 +424,7 @@ if [ "$RETRY" = 1 ]; then exit 65; fi
                     patch('subprocess.run', side_effect=download_error) as download:
                 self.execute(code, root, REQUIRE_CURRENT_STOREKIT=request, GITHUB_EVENT_NAME=event,
                              CI_IPHONE_NAME='iPhone 17', GITHUB_ENV=str(environment), STOREKIT_LOCALE=locale,
-                             RUNNER_ENVIRONMENT=provider, STOREKIT_IMPORTED_RUNTIME='')
+                             RUNNER_ENVIRONMENT=provider, STOREKIT_IMPORTED_RUNTIME=imported, STOREKIT_BOOKING=booking)
             return dict(line.split('=', 1) for line in environment.read_text().splitlines()), native, download
 
     def test_storekit_mount_distinguishes_replacement_from_healthy_images(self):
@@ -513,6 +514,45 @@ if [ "$RETRY" = 1 ]; then exit 65; fi
             self.prepare_runtime('', 'pull_request', [runtime], provider='github-hosted',
                                  download_error=subprocess.CalledProcessError(1, 'import'))
 
+    def test_paired_bitrise_imports_only_when_missing_and_reuses_the_image_with_a_second_device(self):
+        self.assertEqual(self.jobs['storekit']['env']['STOREKIT_BOOKING'], "${{ matrix.locale }}")
+        runtime = self.runtime_fixture('26.2', '23C54')
+        env, _, preparation = self.prepare_runtime('false', 'pull_request', [], after_download=[runtime],
+                                                   booking='en-es', existing_device=False)
+        preparation.assert_called_once_with(
+            ['python3', 'scripts/prepare_github_storekit_runtime.py', '--fresh-bitrise'], check=True)
+        self.assertEqual(env['STOREKIT_IMPORTED_RUNTIME'], '23C54')
+        spanish, _, preparation = self.prepare_runtime('false', 'pull_request', [runtime], locale='es',
+                                                       booking='en-es', imported='23C54',
+                                                       created='44444444-3333-4444-8555-666666666666')
+        preparation.assert_not_called()
+        self.assertNotEqual(spanish['SIMULATOR_ID'], env['SIMULATOR_ID'])
+        _, _, preparation = self.prepare_runtime('false', 'pull_request', [runtime], booking='en-es')
+        preparation.assert_not_called()
+        with self.assertRaises(RuntimeError):
+            self.prepare_runtime('false', 'pull_request', [], booking='en-es', locale='es', imported='23C54')
+        with self.assertRaises(AssertionError):
+            self.prepare_runtime('false', 'pull_request', [], booking='en-es', after_download=[])
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.prepare_runtime('false', 'pull_request', [], booking='en-es',
+                                 download_error=subprocess.CalledProcessError(1, 'import'))
+
+    def test_paired_import_requires_both_stability_checks(self):
+        first = self.step('storekit', identifier='storekit-import-stability')
+        second = self.step('storekit', identifier='spanish-import-stability')
+        self.assertEqual(first['run'], second['run'])
+        self.assertEqual(second['if'], "${{ !cancelled() && matrix.locale == 'en-es' && env.STOREKIT_IMPORTED_RUNTIME == '23C54' }}")
+        gate = self.python_block(self.step('storekit', identifier='storekit-locale-gate'))
+        steps = {f'{prefix}-{phase}': {'outcome': 'success'} for prefix in ('storekit', 'spanish')
+                 for phase in ('native', 'results', 'verify', 'import-stability')}
+        def check(results):
+            self.execute(gate, ROOT, GITHUB_OUTPUT=os.devnull, STOREKIT_BOOKING='en-es',
+                         STOREKIT_STEP_RESULTS=json.dumps(results), STOREKIT_IMPORTED_RUNTIME='23C54')
+        check(steps)
+        for step in ('storekit-import-stability', 'spanish-import-stability'):
+            with self.subTest(step=step), self.assertRaises(SystemExit):
+                check({**steps, step: {'outcome': 'failure'}})
+
     def test_github_current_policy_does_not_invoke_compatibility_import(self):
         runtime = self.runtime_fixture('27.0', '24A434')
         for request, event in [('true', 'pull_request'), ('true', 'workflow_dispatch'), ('', 'workflow_dispatch')]:
@@ -584,6 +624,10 @@ if [ "$RETRY" = 1 ]; then exit 65; fi
                             self.execute(code, root, STOREKIT_LOCALE=locale)
                             receipt = json.loads((evidence / 'stability-passed.json').read_text())
                             self.assertEqual(receipt['identifier'], target['identifier'])
+                            if locale == 'es':
+                                self.execute(code, root, STOREKIT_LOCALE=locale, STOREKIT_BOOKING='en-es')
+                                self.assertTrue((evidence / 'spanish-after-tests.json').is_file())
+                                self.assertEqual(json.loads((evidence / 'spanish-stability-passed.json').read_text()), receipt)
                         else:
                             with self.assertRaises(AssertionError):
                                 self.execute(code, root, STOREKIT_LOCALE=locale)

@@ -152,6 +152,37 @@ class RuntimeImportTests(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 preparation.prepare()
 
+    def test_fresh_bitrise_requires_the_same_repository_and_first_paired_session(self):
+        path = self.evidence / 'event.json'
+        repo = 'palatis3/room-in-the-cart'
+        env = dict(RUNNER_ENVIRONMENT='self-hosted', RUNNER_NAME='vm-pool-g2-mac-m6-6c-14g-job',
+                   GITHUB_REPOSITORY=repo, GITHUB_EVENT_NAME='pull_request', GITHUB_EVENT_PATH=str(path),
+                   STOREKIT_BOOKING='en-es', STOREKIT_LOCALE='en', REQUIRE_CURRENT_STOREKIT='false')
+        def write_event(name):
+            path.write_text(json.dumps({'pull_request': {'head': {'repo': {'full_name': name}}}}))
+        write_event(repo)
+        preparation.require_bitrise_pr(env)
+        for key, value in [('RUNNER_ENVIRONMENT', 'github-hosted'), ('RUNNER_NAME', 'personal-mac'),
+                           ('GITHUB_REPOSITORY', 'other/project'), ('GITHUB_EVENT_NAME', 'workflow_dispatch'),
+                           ('STOREKIT_BOOKING', 'en'), ('STOREKIT_LOCALE', 'es'), ('REQUIRE_CURRENT_STOREKIT', 'true')]:
+            with self.subTest(key=key), self.assertRaises(RuntimeError):
+                preparation.require_bitrise_pr({**env, key: value})
+        write_event('another/fork')
+        with self.assertRaises(RuntimeError):
+            preparation.require_bitrise_pr(env)
+
+    def test_fresh_bitrise_rejects_preexisting_images_and_devices_before_export(self):
+        runtime = self.known['runtimeIdentifier']
+        empty = {'runtimes': [], 'devices': {}}
+        preparation.require_fresh_runtime({}, empty, runtime)
+        for images, inventory in [
+                (self.rows(self.known), empty),
+                (self.rows(dict(self.known, build='23C52')), empty),
+                ({}, dict(empty, runtimes=[{'identifier': runtime, 'isAvailable': False}])),
+                ({}, dict(empty, devices={runtime: [{'state': 'Shutdown'}]}))]:
+            with self.subTest(images=images, inventory=inventory), self.assertRaises(RuntimeError):
+                preparation.require_fresh_runtime(images, inventory, runtime)
+
     def test_import_uses_only_the_exact_nonempty_exported_dmg(self):
         tree = ast.parse(Path(preparation.__file__).read_text())
         entry = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'prepare')

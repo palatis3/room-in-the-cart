@@ -732,6 +732,15 @@ locally. Both af3338 hosted consumers installed/validated23C54 and their result
 identities match. English runtime preparation took approximately3m28s; its cold
 simulator boot took6m53s. These setup observations do not establish suite success.
 
+On a fresh Bitrise M6 runner, the paired StoreKit job exports build 23C54 and
+imports its standalone disk image once. The direct download on three runners
+kept switching between temporary Cryptex mounts and never reached simulator
+boot. The importer checks the same-repository PR and refuses to replace an
+existing iOS 26.2 image or device on Bitrise. English and Spanish use separate
+simulators on the same imported image. Both sessions require the original
+image identity and a complete result with no launch recovery or runner restart.
+An already installed runtime still follows the existing mount checks.
+
 Manual and reusable deep-workflow calls default `require_current_storekit` to true;
 release-checks explicitly passes true and requires both full locale suites on
 iOS27.0 build24A434. That input wins even when a reusable caller originates from a
