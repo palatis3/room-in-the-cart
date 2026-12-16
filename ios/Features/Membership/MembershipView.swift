@@ -473,6 +473,7 @@ struct MembershipView: View {
                         if model.presentsAnnualOffer && origin != .example { MembershipSampleLink().buttonStyle(DinnerPress()) }
                         MembershipFreeTools()
                     }
+                    HouseholdToolsGuide()
                     householdRoles
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -518,7 +519,11 @@ struct MembershipView: View {
                 Text(mtr("Annual plan for up to two named adult planners"))
                     .font(.headline)
                     .accessibilityIdentifier("membership.annualSeats")
-                Text(mtr("Save a dinner rotation and review the groceries it adds."))
+                if case let .tool(tool) = origin {
+                    Text(verbatim: tool.summary)
+                } else {
+                    Text(mtr("Save a dinner rotation and review the groceries it adds."))
+                }
                 Text(mtr("Planners suggest meals. Only the assigned shopper approves grocery changes."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
                     .accessibilityIdentifier("membership.dinnerApproval")

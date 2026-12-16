@@ -228,6 +228,265 @@ import CoreDomain
         }
     }
 
+    private func paydayDraft(now: Date, currency: CoreDomain.Currency = .usd) throws -> HistoryPeriodDraft {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        var draft = HistoryPeriodDraft(start: now, calendar: calendar, currency: currency)
+        draft.budget = "100.01"
+        draft.excludedReserve = "70"
+        draft.shopIDs = [shop]
+        draft.planToPayday(now: now)
+        return draft
+    }
+
+    func testPaydaySplitsByDinnerDateAcrossDSTWithOneProtectedTripAndExactCents() throws {
+        let now = try XCTUnwrap(HistoryDate.date("2026-03-01T04:30:00Z")) // Feb 28 in New York.
+        let service = try HistoryFixtureService()
+        var draft = try paydayDraft(now: now, currency: .mxn)
+        draft.addPaydayTrip(now: now)
+        let ids = draft.reservations.map(\.id)
+        XCTAssertEqual(ids.count, 3)
+        draft.reservations[2].protectedLimit = true
+        draft.reservations[2].amount = "10,00"
+        let spending = service.paydaySubtotal(posted: 2000, upper: 3000, currency: "MXN")
+        let facts = HistoryPaydayEvidence(spending: spending, dinnerDays: [
+            "2026-02-27", "2026-02-28", "2026-03-07", "2026-03-08", "2026-03-10", "2026-03-14"
+        ])
+        let preview = HistoryPaydayAllocation(draft, evidence: facts, now: now)
+        XCTAssertNil(preview.issue)
+        XCTAssertEqual(preview.nights, [ids[0]: 1, ids[1]: 2, ids[2]: 1])
+        XCTAssertEqual(preview.availableMinor, 6001)
+        XCTAssertEqual(preview.limits, [ids[0]: 2000, ids[1]: 4001, ids[2]: 1000])
+        let period = try preview.period(from: draft)
+        XCTAssertEqual(period.alreadyExcludedReserveMinor, 7000)
+        XCTAssertEqual(period.currency, "MXN")
+        XCTAssertEqual(period.reservations.reduce(0) { $0 + $1.amountMinor }, 7001)
+        XCTAssertEqual(draft.reservations[0].amount, "", "Preview leaves the trip editable")
+        draft.reservations[0].dinnerNights = 2
+        let changed = HistoryPaydayAllocation(draft, evidence: facts, now: now)
+        XCTAssertEqual(changed.limits[ids[0]], 3000)
+        XCTAssertEqual(changed.limits[ids[1]], 3001)
+        XCTAssertEqual(changed.limits[ids[2]], 1000)
+    }
+
+    func testPaydayBlocksUnknownCostsShortfallsInconsistentSourcesAndOutOfWindowTrips() throws {
+        let now = Date()
+        let service = try HistoryFixtureService()
+        var draft = try paydayDraft(now: now)
+        func allocate(_ spending: HistoryPermittedSubtotal) -> HistoryPaydayAllocation {
+            .init(draft, evidence: .init(spending: spending, dinnerDays: []), now: now)
+        }
+        let current = service.paydaySubtotal()
+        XCTAssertEqual(allocate(current).limits[draft.reservations[0].id], 4000)
+        XCTAssertEqual(allocate(current).limits[draft.reservations[1].id], 4001)
+        XCTAssertEqual(allocate(service.paydaySubtotal(currency: "MXN")).issue, .refresh)
+        XCTAssertEqual(allocate(service.subtotal).issue, .refresh)
+        let unknown = allocate(service.paydaySubtotal(upper: nil))
+        XCTAssertEqual(unknown.issue, .unknown)
+        XCTAssertTrue(unknown.limits.isEmpty)
+        XCTAssertThrowsError(try unknown.period(from: draft))
+        draft.reservations[1].protectedLimit = true
+        XCTAssertEqual(allocate(current).issue, .protectedAmount)
+        draft.reservations[1].amount = "90"
+        XCTAssertEqual(allocate(current).issue, .shortfall)
+        XCTAssertEqual(allocate(current).availableMinor, -999)
+        XCTAssertThrowsError(try allocate(current).period(from: draft))
+        draft.reservations[1].amount = "80.01"
+        XCTAssertEqual(allocate(current).limits[draft.reservations[0].id], 0)
+        draft.reservations[0].dinnerNights = 8
+        XCTAssertEqual(allocate(current).issue, .dates)
+        draft.reservations[0].dinnerNights = nil
+        draft.reservations[1].plannedAt = draft.endsAt
+        XCTAssertEqual(allocate(current).issue, .dates)
+    }
+
+    func testPaydayRevisesSavedTripAfterReceiptWithoutRewritingFinalOrDoubleCountingAppliedReservations() async throws {
+        let (model, service, _, _) = try await setup()
+        let now = Date()
+        var draft = try paydayDraft(now: now)
+        draft.reservations[0].amount = "55"
+        draft.reservations[1].amount = "25"
+        var period = try draft.dto()
+        let terminal = try HistoryFutureReservation(originalText: "Earlier trip", amountMinor: 1500,
+                                                   plannedAt: "2024-01-01T10:00:00-08:00", state: .released)
+        period.reservations.append(terminal)
+        service.saved = .init(periodId: period.id, revision: 4, period: period)
+        service.spending = service.paydaySubtotal()
+        await model.openPeriod(period.id)
+        await model.beginPayday(revising: true, permits: { true })
+        var update = try XCTUnwrap(model.periodDraft)
+        XCTAssertTrue(update.reservations[1].protectedLimit)
+        let next = update.reservations[0].id
+        let initial = HistoryPaydayAllocation(update, evidence: model.paydayEvidence)
+        XCTAssertEqual(initial.limits[next], 5501)
+        service.spending = service.paydaySubtotal(posted: 3600, upper: 3600, revision: 2)
+        await model.refreshPayday(permits: { true })
+        XCTAssertEqual(model.previousPostedMinor, 2000)
+        XCTAssertEqual(model.previousPaydayLimits[next], 5501)
+        XCTAssertEqual(HistoryPaydayAllocation(update, evidence: model.paydayEvidence).limits[next], 3901)
+        update.reservations[0].state = "applied"
+        update.reservations[0].shopID = shop
+        model.periodDraft = update
+        let revised = HistoryPaydayAllocation(update, evidence: model.paydayEvidence)
+        XCTAssertEqual(revised.availableMinor, 3901)
+        XCTAssertNil(revised.limits[next])
+        model.reviewPeriod()
+        guard case .period(let reviewed, let revision) = model.reviewed else { return XCTFail("Missing review") }
+        XCTAssertEqual(revision, 4)
+        XCTAssertEqual(reviewed.reservations[0].state, .applied(shopID: shop))
+        XCTAssertEqual(reviewed.reservations[1].amountMinor, 2500)
+        XCTAssertEqual(reviewed.reservations.last, terminal)
+        XCTAssertTrue(service.periodSends.isEmpty)
+        XCTAssertFalse(model.approved)
+        model.approved = true
+        await model.applyReviewed(permitsPeriod: { true })
+        XCTAssertEqual(service.periodSends.map(\.period), [reviewed])
+        XCTAssertNil(model.selectedPeriod)
+        XCTAssertNil(model.paydayEvidence)
+    }
+
+    func testPaydayChangesBeforeApprovalRequireFreshReviewAndKeepExactRetryBytes() async throws {
+        let (model, service, store, _) = try await setup()
+        service.spending = service.paydaySubtotal()
+        await model.beginPayday(revising: false, permits: { true })
+        XCTAssertEqual(model.paydayEvidence?.dinnerDays, Set(["2026-12-20"]), "Exclude lunch, completed, unscheduled and duplicate dates")
+        model.periodDraft?.budget = "100"
+        model.reviewPeriod()
+        model.approved = true
+        service.beforePrepare = { service.spending = service.paydaySubtotal(posted: 3100, upper: 3100, revision: 2) }
+        await model.applyReviewed(permitsPeriod: { true })
+        XCTAssertNil(model.reviewed)
+        XCTAssertFalse(model.approved)
+        XCTAssertEqual(model.paydayEvidence?.spending.postedNetMinor, 3100)
+        XCTAssertEqual(model.previousPostedMinor, 2000)
+        let staged = await store.read()
+        XCTAssertTrue(staged.pending.isEmpty)
+        XCTAssertTrue(service.periodSends.isEmpty)
+        service.beforePrepare = nil
+        model.reviewPeriod()
+        model.approved = true
+        service.losePeriodResponse = true
+        await model.applyReviewed(permitsPeriod: { true })
+        let original = try XCTUnwrap(service.periodSends.first)
+        XCTAssertEqual(original.period.reservations.reduce(0) { $0 + $1.amountMinor }, 6900)
+        service.losePeriodResponse = false
+        await model.retry()
+        XCTAssertEqual(service.periodSends.map(\.bytes), [original.bytes, original.bytes])
+        XCTAssertNil(model.pending)
+    }
+
+    func testPaydayLocksTheDisplayedSuggestionAfterRevisionAndAfterUnlocking() throws {
+        let now = Date()
+        let service = try HistoryFixtureService()
+        var draft = try paydayDraft(now: now)
+        draft.budget = "100"
+        draft.reservations[0].amount = "50.00"
+        draft.reservations[1].amount = "45.00"
+        var saved = HistoryPeriodDraft(HistorySavedBudgetPeriod(periodId: draft.id, revision: 2, period: try draft.dto()))
+        saved.planToPayday(now: now)
+        let id = saved.reservations[0].id
+        let before = HistoryPaydayEvidence(spending: service.paydaySubtotal(), dinnerDays: [])
+        let first = HistoryPaydayAllocation(saved, evidence: before, now: now)
+        XCTAssertEqual(first.limits[id], 3500)
+        saved.reservations[0].protectLimit(true, suggestedMinor: first.limits[id])
+        XCTAssertEqual(saved.reservations[0].amount, "35.00")
+        saved.reservations[0].protectLimit(false, suggestedMinor: nil)
+        let after = HistoryPaydayEvidence(spending: service.paydaySubtotal(posted: 3000, upper: 3000), dinnerDays: [])
+        let second = HistoryPaydayAllocation(saved, evidence: after, now: now)
+        saved.reservations[0].protectLimit(true, suggestedMinor: second.limits[id])
+        XCTAssertEqual(saved.reservations[0].amount, "25.00")
+        XCTAssertEqual(try HistoryPaydayAllocation(saved, evidence: after, now: now).period(from: saved).reservations[0].amountMinor, 2500)
+    }
+
+    func testPaydayUsesDeliveryCompletionAndRequiresReviewForCorrectedClosedShopOrHouseholdOverview() async throws {
+        let (model, service, _, box) = try await setup()
+        service.spending = service.paydaySubtotal()
+        await model.beginPayday(revising: false, permits: { true })
+        XCTAssertEqual(service.deliveryReads, 1)
+        XCTAssertEqual(model.paydayEvidence?.dinnerDays, Set(["2026-12-20"]))
+        XCTAssertTrue(model.hasReviewedPaydayNights)
+        service.mealPhase = "closed"
+        await model.refreshPayday(permits: { true })
+        XCTAssertEqual(model.paydayEvidence?.unverifiedDinnerShops, Set([shop]))
+        XCTAssertEqual(model.paydayEvidence?.dinnerDays, [])
+        model.periodDraft?.budget = "100"
+        model.reviewPeriod()
+        XCTAssertNil(model.reviewed)
+        model.paydayNightsConfirmed = true
+        model.reviewPeriod()
+        XCTAssertNotNil(model.reviewed)
+        model.periodDraft?.reservations[0].dinnerNights = 1
+        XCTAssertNil(model.reviewed)
+        XCTAssertFalse(model.hasReviewedPaydayNights)
+        service.mealPhase = "placed"
+        let old = try XCTUnwrap(box.value)
+        box.value = .init(generation: UUID(), subject: old.subject, householdID: household, memberID: member,
+                          currentShopID: nil, authorityStamp: "organizer")
+        await model.load()
+        model.beginPeriod()
+        model.assignPeriodShop(shop)
+        model.periodDraft?.planToPayday()
+        let reads = service.deliveryReads
+        await model.refreshPayday(permits: { true })
+        XCTAssertEqual(service.deliveryReads, reads)
+        XCTAssertEqual(model.paydayEvidence?.unverifiedDinnerShops, Set([shop]))
+        XCTAssertFalse(model.hasReviewedPaydayNights)
+    }
+
+    func testPaydayRequiresSeatAndFullShopperAuthorityAndDropsExpiredResults() async throws {
+        let (model, service, _, _) = try await setup()
+        service.spending = service.paydaySubtotal()
+        await model.beginPayday(revising: false, permits: { false })
+        XCTAssertNil(model.periodDraft)
+        XCTAssertEqual(service.spendingReads, 0)
+        await model.beginPayday(revising: false, permits: { true })
+        XCTAssertNotNil(model.paydayEvidence)
+        model.periodDraft?.shopIDs = []
+        XCTAssertNil(model.paydayEvidence)
+        model.periodDraft?.shopIDs = [shop]
+        await model.refreshPayday(permits: { service.spendingReads < 2 })
+        XCTAssertNil(model.paydayEvidence)
+        XCTAssertNil(model.periodDraft)
+        XCTAssertTrue(model.authorized)
+        service.mealShopper = false
+        await model.beginPayday(revising: false, permits: { true })
+        XCTAssertFalse(model.authorized)
+        XCTAssertNil(model.paydayEvidence)
+        XCTAssertNil(model.periodDraft)
+        await model.load()
+        service.mealShopper = true
+        service.spending = service.subtotal
+        let mealReads = service.mealReads
+        await model.beginPayday(revising: false, permits: { true })
+        XCTAssertEqual(mealReads, service.mealReads)
+        XCTAssertNil(model.periodDraft)
+        XCTAssertNil(model.paydayEvidence)
+        XCTAssertTrue(service.periodSends.isEmpty)
+    }
+
+    func testPaydayCanSplitAnUnassignedBudgetAndCancelsReviewWhenAShopIsAdded() async throws {
+        let (model, service, _, _) = try await setup()
+        service.spending = .init(shops: [], postedNetMinor: 0, pendingCreditsMinor: 0, includedCreditsMinor: 0, paymentHoldsMinor: 0,
+                                 expectedUnpaid: .init(lowerMinor: 0, upperMinor: 0), projectedCommitment: .init(lowerMinor: 0, upperMinor: 0))
+        model.beginPeriod()
+        model.periodDraft?.shopIDs = []
+        model.periodDraft?.budget = "50"
+        model.periodDraft?.planToPayday()
+        await model.refreshPayday(permits: { true })
+        XCTAssertEqual(service.mealReads, 0)
+        model.reviewPeriod()
+        guard case .period(let period, _) = model.reviewed else { return XCTFail("Missing review") }
+        XCTAssertEqual(period.reservations.map(\.amountMinor), [2500, 2500])
+        model.approved = true
+        model.assignPeriodShop(shop)
+        XCTAssertFalse(model.approved)
+        XCTAssertNil(model.reviewed)
+        XCTAssertNil(model.paydayEvidence)
+        model.reviewPeriod()
+        XCTAssertNil(model.reviewed)
+        XCTAssertTrue(service.periodSends.isEmpty)
+    }
+
     private func setup() async throws -> (HistoryFeatureModel, HistoryFixtureService, HistoryFixtureStore, HistoryScopeBox) {
         let service = try HistoryFixtureService()
         let store = HistoryFixtureStore()
@@ -782,6 +1041,52 @@ private let nilKey = "initial"
         return value
     }
     var source: ShopperFinancialRecord?
+    var spending: HistoryPermittedSubtotal?
+    var mealShopper = true
+    var mealPhase = "placed"
+    var spendingReads = 0, mealReads = 0, deliveryReads = 0
+    let mealIDs = (0..<5).map { _ in UUID().uuidString }
+    func paydaySubtotal(posted: Int = 2000, upper: Int? = 2000, revision: Int = 1, currency: String = "USD") -> HistoryPermittedSubtotal {
+        let projected = HistoryMoneyRange(lowerMinor: posted, upperMinor: upper)
+        let unpaid = HistoryMoneyRange(lowerMinor: 0, upperMinor: upper.map { $0 - posted })
+        let row = HistoryShopBudgetSummary(shopId: shop, sourceVersion: .init(shopRevision: 1, authorityEpoch: 1, financialRevision: revision),
+            currency: currency, postedNetMinor: posted, pendingCreditsMinor: 250, includedCreditsMinor: 100, paymentHoldsMinor: 500,
+            expectedUnpaid: unpaid, projectedCommitment: projected, reconciledEntered: false)
+        return .init(shops: [row], currency: currency, postedNetMinor: posted, pendingCreditsMinor: 250, includedCreditsMinor: 100,
+                     paymentHoldsMinor: 500, expectedUnpaid: unpaid, projectedCommitment: projected)
+    }
+    func budgetHistory(shopIDs: [String], currency: String) async throws -> HistoryPermittedSubtotal {
+        spendingReads += 1
+        return spending ?? subtotal
+    }
+    private func paydayRows(original: Bool) -> [[String: Any]] {
+        func entry(_ index: Int, _ kind: String, _ date: String?) -> [String: Any] {
+            let day: Any = date.map { $0 as Any } ?? NSNull()
+            return ["occurrenceId": mealIDs[index], "revision": 1,
+                    "meal": ["title": "Beans", "kind": kind, "day": day, "portions": 2, "protected": false]]
+        }
+        return [entry(0, "dinner", original ? "2026-12-18" : "2026-12-20"), entry(1, "dinner", "2026-12-20"),
+                entry(2, "lunch", "2026-12-19"), entry(3, "dinner", "2026-12-21"), entry(4, "dinner", nil)]
+    }
+    func mealPlan(shopID: UUID, currentWeek: Bool) async throws -> SharedMealPlan {
+        guard currentWeek else { throw ClientError.configuration }
+        mealReads += 1
+        // Week responses have no completion fields. Only placed shops currently
+        // expose the recovered dates in this projection.
+        let rows = paydayRows(original: mealPhase != "placed")
+        let json: [String: Any] = ["shopId": shopID.uuidString, "phase": mealPhase, "shopRevision": 1, "authorityEpoch": 1, "grantRevision": 1,
+                                   "shopper": mealShopper, "adults": [], "meals": rows, "proposals": []]
+        return try JSONDecoder().decode(SharedMealPlan.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+    func deliveryEvidence(shopID: String) async throws -> SharedDeliveryPage {
+        deliveryReads += 1
+        var rows = paydayRows(original: true)
+        rows[3]["completed"] = true
+        let json: [String: Any] = ["shopId": shopID, "placedRevision": 1, "shopRevision": 1, "authorityEpoch": 1,
+            "supplyRevision": 2, "recoveryRevision": 1, "coverageAvailable": true, "reservationsAvailable": true,
+            "lines": [], "meals": rows, "sources": [], "nextCursor": NSNull()]
+        return try JSONDecoder().decode(SharedDeliveryPage.self, from: JSONSerialization.data(withJSONObject: json))
+    }
     private(set) var sourceReads = 0
     func historyFinancialRecord(shopID: String) async throws -> ShopperFinancialRecord {
         sourceReads += 1

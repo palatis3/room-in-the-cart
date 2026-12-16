@@ -129,6 +129,12 @@ A retired Apple original transaction is retained only as SHA-256 of canonical en
 
 The [local privacy journal contract](PRIVACY-JOURNAL.md) describes the required port, source progress barriers, owner-only exact-preimage restore plans, atomic leased receipts and quarantine gate. Replay never marks a provider account deleted or a restored public status complete.
 
+## Dinner agreements
+
+A [dinner agreement](API-SHARED-MEALS.md#agree-on-dinners) is visible only to the assigned shopper and the named planner. The service stores references to shared dinners, the shopper’s offered days, the reviewed proposal and approval state. It rejects private votes, explanations and a separate list of the responding planner’s available days. Approval keeps the original expiry, at most 192 hours after the shortlist was sent. Freezing or placing an order clears unfinished rounds. An approved schedule remains available in those phases with only the chosen dinners, assignments and fallbacks visible. Either adult can withdraw it. Row-level security denies expired reads immediately. The existing maintenance worker deletes expired rows in bounded batches.
+
+Withdrawal, a block between participants, permission loss, verified subscription lapse, a change of shopper, shop closure and changes to a shortlisted dinner clear the shortlist, offered nights and proposal. The IDs, revision numbers and timestamps remain until expiry to prevent a delayed retry from restoring them. Removing either seat deletes the row. Erasing a source dinner also clears any dependent agreement. The last restore segment retires every restored agreement before the household can resume sharing.
+
 ## Remaining release evidence
 
 The runtime test exercises an isolated source and authority using a simulated provider. Hosted provider deletion, Apple-token revocation, scheduled execution and a hosted backup and restore drill still require evidence. Restore tooling must preserve the deletion marker/target journal outside a restored database and reapply erasure before serving it; restoring a pre-deletion database alone would omit the marker. The backup owner must test that workflow and its maximum horizon before enabling deletion. Provider/log retention and retired-purchase marker retirement remain policy decisions; this code does not invent legal retention exceptions. Native and web account-settings integration must use these exact contracts and show the separate subscription/local-records/backup scopes.

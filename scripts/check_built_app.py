@@ -111,7 +111,8 @@ def verify_built_app(app, configuration, *, require_production_metadata=False, r
     require(icon == "AppIcon", "Missing app icon")
     require(nonempty_file(app / "Assets.car"), "Missing compiled asset catalog")
     verify_privacy_manifest(app, ROOT / "ios/Resources/Privacy" / privacy_manifest_profile(info))
-    permission_keys = ["NSFaceIDUsageDescription", "NSRemindersFullAccessUsageDescription"]
+    permission_keys = ["NSFaceIDUsageDescription", "NSRemindersFullAccessUsageDescription",
+                       "NSCalendarsFullAccessUsageDescription"]
     if (ROOT / "ios/Features/Capture/OnDeviceSpeechCapture.swift").is_file():
         permission_keys += ["NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription"]
     if (ROOT / "ios/Features/Capture/CameraCapture.swift").is_file():

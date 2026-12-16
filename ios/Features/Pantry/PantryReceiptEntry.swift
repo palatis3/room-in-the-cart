@@ -295,6 +295,14 @@ struct PantryReceiptEntry: View {
                         .accessibilityElement(children: .combine)
                         ForEach(review.facts) { row in confirmationLine(row, review: review) }
                     }
+                    if let state = model.snapshot?.state, state.workspaceID == review.workspaceID,
+                       state.revision == review.revision {
+                        PackCostChangeLink(model: model, items: review.facts.compactMap { fact in
+                            guard fact.paidLineTotal != nil, let row = try? PrivatePriceEvidence(receipt: fact) else { return nil }
+                            return PackCostChange.Pack(row)
+                        }, expected: state)
+                        .disabled(working)
+                    }
                     Text(pantryText("Saving receipt evidence does not post a payment."))
                         .font(.footnote).foregroundStyle(Theme.secondary)
                     if let value = draft { privatePutawaySave(value, atConfirmation: true).disabled(working) }
@@ -1795,6 +1803,7 @@ struct PantryReceiptHistory: View {
                                       detail: putawayText("Receipt totals and decisions, including food you ate"),
                                       symbol: pantryReceiptSymbol, tint: DinnerTint.honey)
                 }.accessibilityIdentifier("receipt.putawayHistory")
+                if !isReadOnly { RecurringShopLink(model: model) }
             }
             if facts.isEmpty && !hasPutaway && !loading && !hasMore && model.phase == .ready {
                 Section {

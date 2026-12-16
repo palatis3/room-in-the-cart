@@ -35,6 +35,7 @@ struct HistoryInput: View {
 /// Manual, reviewed service records. No local ledger or imported archive is uploaded here.
 struct HistoryEntryView: View {
     @ObservedObject var model: HistoryFeatureModel
+    var household: HouseholdModel? = nil
     var chooseShop: (() -> Void)? = nil
     @EnvironmentObject private var membership: MembershipCoordinator
     @Environment(\.scenePhase) private var scenePhase
@@ -52,7 +53,7 @@ struct HistoryEntryView: View {
     @AccessibilityFocusState private var evidenceFocus: UUID?
     @AccessibilityFocusState private var sourceHeadingFocused: Bool
     private enum Destination: Hashable {
-        case notice, observation, search, period, review, prices, periods
+        case notice, observation, search, period, review, prices, periods, payday, limits
     }
     @State private var destination: Destination?
     @AccessibilityFocusState private var headingFocus: Destination?
@@ -125,7 +126,11 @@ struct HistoryEntryView: View {
                     if editingObservation && !model.hasUnresolvedWrite { observationEditor }
                     else { priceRecords }
                 } else {
-                    if model.periodDraft != nil && !model.hasUnresolvedWrite { periodEditor }
+                    if let draft = model.periodDraft, !model.hasUnresolvedWrite {
+                        if draft.isPayday {
+                            if permitsPaidResults { paydayEditor(draft) }
+                        } else { periodEditor }
+                    }
                     else { periodRecords }
                 }
             } else {
@@ -534,6 +539,7 @@ struct HistoryEntryView: View {
             Button(HistoryCopy.text("Refresh saved periods")) { Task { await model.loadPeriods() } }
                 .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("history.loadPeriods")
             if permitsPaidResults {
+                paydayAction(revising: false)
                 Button(HistoryCopy.text("Plan a new period")) {
                     if permitsPaidResults { model.beginPeriod() }
                 }
@@ -554,6 +560,11 @@ struct HistoryEntryView: View {
                 Text(HistoryCopy.text("No saved periods are available for this selection."))
                     .foregroundStyle(Theme.secondary)
             }
+        }
+        if !permitsPaidResults, let household, household.canOpenMembership {
+            Section {
+                HouseholdDiscoveryLink(household: household, accessibilityID: "history.payday.membership", origin: .payday)
+            } header: { HistoryHeading(HistoryCopy.text("Plan to payday"), symbol: "calendar") }
         }
         if permitsPaidResults, let analysis = model.periodAnalysis {
             periodAnalysis(analysis)
@@ -615,6 +626,7 @@ struct HistoryEntryView: View {
 
     @ViewBuilder private var periodActions: some View {
         if permitsPaidResults, model.canEditSelectedPeriod {
+            if model.selectedPeriod?.period.reviewedCompleteAt == nil { paydayAction(revising: true) }
             Button(HistoryCopy.text("Edit this period plan")) { model.editSelectedPeriod() }
                 .frame(minHeight: 44)
         }
@@ -712,24 +724,7 @@ struct HistoryEntryView: View {
             Text(HistoryCopy.text("Totals follow the shops you assign, including any later credits recorded for those shops."))
                 .font(.footnote)
         }.disabled(model.busy)
-        Section(HistoryCopy.text("Assigned shops")) {
-            shopPicker(selection: $selectedShop, currency: currency.rawValue)
-            Button(HistoryCopy.text("Assign selected shop")) {
-                model.assignPeriodShop(selectedShop)
-            }.disabled(!model.canAssignPeriodShop(selectedShop)).frame(minHeight: 44)
-            ForEach(model.periodDraft?.shopIDs ?? [], id: \.self) { id in
-                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
-                layout {
-                    Text(verbatim: model.periodShopLabel(id)).textSelection(.enabled)
-                    if !typeSize.isAccessibilitySize { Spacer() }
-                    Button(HistoryCopy.text("Remove"), role: .destructive) { model.periodDraft?.shopIDs.removeAll { $0 == id } }
-                        .disabled(model.busy || (model.periodDraft?.reservations.contains { $0.state == "applied" && $0.shopID == id } ?? false))
-                        .frame(minHeight: 44)
-                }
-            }
-            Text(HistoryCopy.text("Every assigned shop is checked again before the reviewed plan can be saved."))
-                .font(.footnote)
-        }
+        Section(HistoryCopy.text("Assigned shops")) { assignedShops(currency.rawValue) }
         ForEach(model.periodDraft?.reservations ?? [], id: \.id) { reservation in
             Section(HistoryCopy.text("Future shop plan")) {
                 if reservation.isFinal {
@@ -778,6 +773,25 @@ struct HistoryEntryView: View {
             Button(HistoryCopy.text("Cancel editing"), role: .cancel) { model.cancelReview(); model.periodDraft = nil }
                 .disabled(model.busy).frame(minHeight: 44)
         }
+    }
+
+    @ViewBuilder private func assignedShops(_ currency: String) -> some View {
+        shopPicker(selection: $selectedShop, currency: currency)
+        Button(HistoryCopy.text("Assign selected shop")) {
+            model.assignPeriodShop(selectedShop)
+        }.disabled(!model.canAssignPeriodShop(selectedShop)).frame(minHeight: 44)
+        ForEach(model.periodDraft?.shopIDs ?? [], id: \.self) { id in
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+            layout {
+                Text(verbatim: model.periodShopLabel(id)).textSelection(.enabled)
+                if !typeSize.isAccessibilitySize { Spacer() }
+                Button(HistoryCopy.text("Remove"), role: .destructive) { model.periodDraft?.shopIDs.removeAll { $0 == id } }
+                    .disabled(model.busy || (model.periodDraft?.reservations.contains { $0.state == "applied" && $0.shopID == id } ?? false))
+                    .frame(minHeight: 44)
+            }
+        }
+        Text(HistoryCopy.text("Every assigned shop is checked again before the reviewed plan can be saved."))
+            .font(.footnote)
     }
 
     @ViewBuilder private func reviewSection(_ reviewed: HistoryReviewedWrite) -> some View {
@@ -859,6 +873,254 @@ struct HistoryEntryView: View {
             guard var draft = model.periodDraft, let index = draft.reservations.firstIndex(where: { $0.id == id }), !draft.reservations[index].isFinal else { return }
             draft.reservations[index].plannedAt = value; model.periodDraft = draft
         })
+    }
+}
+
+private extension HistoryEntryView {
+    func paydayAction(revising: Bool) -> some View {
+        Button {
+            Task {
+                selectedShop = ""
+                await model.beginPayday(revising: revising, permits: { permitsPaidResults })
+                if model.periodDraft?.isPayday == true, model.notice == nil { destination = .payday }
+            }
+        } label: {
+            HistoryRouteLabel(HistoryCopy.text(revising ? "Revise trip limits" : "Plan to payday"),
+                              detail: HistoryCopy.text(revising ? "Check new spending against your saved trips." : "Set money aside for later and split the rest by dinner night."),
+                              symbol: "calendar.badge.clock", tint: DinnerTint.sage)
+        }
+        .disabled(!model.canEdit)
+        .accessibilityIdentifier(revising ? "history.payday.revise" : "history.payday.new")
+    }
+
+    @ViewBuilder func paydayEditor(_ draft: HistoryPeriodDraft) -> some View {
+        let code = draft.currency.rawValue
+        let allocation = HistoryPaydayAllocation(draft, evidence: model.paydayEvidence)
+        Section {
+            DatePicker(HistoryCopy.text("Next payday"), selection: periodDate(\.endsAt), displayedComponents: .date)
+                .environment(\.timeZone, planningTimeZone)
+            numericInput(HistoryCopy.currencyLabel("Grocery budget before spending · %@", currency: code),
+                         text: periodField(\.budget), keyboard: .decimalPad, focus: .budget)
+                .accessibilityIdentifier("history.payday.budget")
+            Text(HistoryCopy.text("Include money for later trips. Leave out any reserve you already set aside outside this plan."))
+                .font(.footnote).foregroundStyle(Theme.secondary)
+            DisclosureGroup(HistoryCopy.text("Plan details")) {
+                HistoryInput(HistoryCopy.text("Period title"), text: periodField(\.title))
+                DatePicker(HistoryCopy.text("Period starts"), selection: periodDate(\.startsAt), displayedComponents: .date)
+                    .environment(\.timeZone, planningTimeZone)
+                LabeledContent(HistoryCopy.text("Planning time zone"), value: draft.timeZoneID)
+                if let excluded = try? HistoryMoney.minor(draft.excludedReserve) {
+                    LabeledContent(HistoryCopy.text("Reserve already excluded"), value: HistoryCopy.money(excluded, currency: code))
+                }
+                if draft.baseRevision == 0 {
+                    GroceryCurrencyPicker(selection: Binding(get: { draft.currency }, set: { currency in
+                        guard currency != draft.currency else { return }
+                        selectedShop = ""
+                        model.periodDraft?.changeCurrency(currency)
+                        model.periodDraft?.addPaydayTrip()
+                    }))
+                    Text(HistoryCopy.text("Changing currency clears the entered budget, assigned shops and reservations."))
+                        .font(.footnote)
+                }
+            }
+            DisclosureGroup {
+                assignedShops(code)
+            } label: {
+                Text(String(format: HistoryCopy.text("Assigned shops · %lld"), Int64(draft.shopIDs.count)))
+            }
+            Text(HistoryCopy.text("Only spending recorded against assigned shops counts. After a receipt, apply its saved trip to that shop and refresh."))
+                .font(.footnote).foregroundStyle(Theme.secondary)
+            Button(HistoryCopy.text("Refresh spending and dinners")) {
+                Task {
+                    focusedAmount = nil
+                    await model.refreshPayday(permits: { permitsPaidResults })
+                    if model.paydayEvidence != nil { destination = .limits }
+                }
+            }
+            .frame(minHeight: 44).accessibilityIdentifier("history.payday.refresh")
+        } header: {
+            HistoryHeading(HistoryCopy.text("Plan to payday"), symbol: "calendar")
+                .accessibilityFocused($headingFocus, equals: .payday)
+        }
+        .disabled(model.busy).id(Destination.payday)
+        Section {
+            paydaySummary(allocation, code: code)
+            if let missing = model.paydayEvidence?.unverifiedDinnerShops, !missing.isEmpty {
+                Text(HistoryCopy.text("Check the dinner counts below. These shops count toward spending, but their remaining dinner dates couldn’t be verified and are left out."))
+                    .foregroundStyle(Theme.warning)
+                ForEach(missing.sorted(), id: \.self) { id in
+                    Text(verbatim: model.periodShopLabel(id)).font(.subheadline)
+                }
+            }
+        } header: {
+            HistoryHeading(HistoryCopy.text("Trip limits"), symbol: "basket")
+                .accessibilityFocused($headingFocus, equals: .limits)
+        }
+        .id(Destination.limits)
+        ForEach(draft.reservations.filter { !$0.isFinal }.sorted { $0.plannedAt < $1.plannedAt }) { row in
+            paydayTrip(row, draft: draft, allocation: allocation)
+        }
+        Section {
+            Button(HistoryCopy.text("Add a trip")) { model.periodDraft?.addPaydayTrip() }
+                .frame(minHeight: 44).disabled(model.busy || draft.reservations.count >= 1000)
+            if model.paydayEvidence?.unverifiedDinnerShops.isEmpty == false {
+                Toggle(HistoryCopy.text("I checked the remaining dinner nights for each trip"), isOn: $model.paydayNightsConfirmed)
+                    .disabled(model.busy || allocation.issue != nil)
+                    .accessibilityIdentifier("history.payday.confirmNights")
+            }
+            Button(HistoryCopy.text("Review trip limits")) {
+                if permitsPaidResults { model.reviewPeriod() }
+            }
+            .buttonStyle(PrimaryAction())
+            .disabled(!model.canEdit || allocation.issue != nil || !model.hasReviewedPaydayNights)
+            .accessibilityIdentifier("history.payday.review")
+            Button(HistoryCopy.text("Cancel editing"), role: .cancel) {
+                model.cancelReview(); model.periodDraft = nil
+            }.frame(minHeight: 44).disabled(model.busy)
+        }
+    }
+
+    @ViewBuilder func paydaySummary(_ allocation: HistoryPaydayAllocation, code: String) -> some View {
+        if let amount = allocation.availableMinor {
+            let caption = allocation.flexibleTrips == 0
+                ? HistoryCopy.text("Unallocated after protected trips")
+                : HistoryCopy.text("To split after spending and protected trips")
+            HistoryPanel(HistoryCopy.money(abs(amount), currency: code),
+                         detail: amount < 0 ? HistoryCopy.text("Over budget before adjustable trips") : caption,
+                         pose: .math, tint: amount < 0 ? DinnerTint.honey : DinnerTint.sage)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("history.payday.remaining")
+        }
+        if let spending = model.paydayEvidence?.spending {
+            LabeledContent(HistoryCopy.text("Entered posted net spending"),
+                           value: HistoryCopy.money(spending.postedNetMinor, currency: code)).monospacedDigit()
+            if let previous = model.previousPostedMinor, previous != spending.postedNetMinor {
+                LabeledContent(HistoryCopy.text("Previously posted"), value: HistoryCopy.money(previous, currency: code))
+                    .font(.subheadline).foregroundStyle(Theme.secondary).monospacedDigit()
+            }
+            LabeledContent(HistoryCopy.text("Expected unpaid amount"), value: HistoryCopy.range(spending.expectedUnpaid, currency: code))
+                .monospacedDigit()
+            if !spending.shops.isEmpty {
+                Text(HistoryCopy.text("Limits use the highest expected cost. Holds and pending credits stay separate."))
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+                ForEach(spending.shops.filter { $0.projectedCommitment.upperMinor == nil }, id: \.shopId) { shop in
+                    LabeledContent(HistoryCopy.text("Unknown upper bound"), value: model.periodShopLabel(shop.shopId))
+                        .font(.subheadline)
+                }
+            }
+        }
+        if let issue = allocation.issue {
+            if !model.busy {
+                Text(verbatim: issue.message).font(.subheadline).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("history.payday.issue")
+            }
+        } else if allocation.flexibleTrips > 0 {
+            Text(HistoryCopy.text(allocation.flexibleNights == 0
+                ? "No dinners on the adjustable trips yet. Limits split evenly until you add nights."
+                : "Limits follow dinner nights from each trip until the next, ending the day before payday."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+        }
+    }
+
+    @ViewBuilder func paydayTrip(_ row: HistoryReservationDraft, draft: HistoryPeriodDraft, allocation: HistoryPaydayAllocation) -> some View {
+        let code = draft.currency.rawValue
+        let saved = model.selectedPeriod?.period.reservations.first { $0.id == row.id }
+        let previous = model.previousPaydayLimits[row.id] ?? saved?.amountMinor
+        let limit = allocation.limits[row.id]
+        Section {
+            if let saved {
+                Picker(HistoryCopy.text("Trip status"), selection: tripDisposition(row, saved: saved)) {
+                    Text(HistoryCopy.text("Reserved for a future shop")).tag("reserved")
+                    ForEach(draft.shopIDs, id: \.self) { id in
+                        Text(HistoryCopy.text("Apply to shop") + " · " + model.periodShopLabel(id)).tag(id)
+                    }
+                    Text(HistoryCopy.text("Released from this plan")).tag("released")
+                }
+            }
+            if row.state == "reserved" {
+                if let limit, allocation.issue == nil {
+                    LabeledContent(HistoryCopy.text(row.protectedLimit ? "Protected limit" : "Suggested limit"),
+                                   value: HistoryCopy.money(limit, currency: code))
+                        .font(.headline).monospacedDigit()
+                        .accessibilityIdentifier("history.payday.limit." + row.id)
+                }
+                if let previous {
+                    LabeledContent(HistoryCopy.text("Previous limit"), value: HistoryCopy.money(previous, currency: code))
+                        .font(.subheadline).foregroundStyle(Theme.secondary).monospacedDigit()
+                }
+                DatePicker(HistoryCopy.text("Trip date"), selection: reservationDate(row.id), displayedComponents: .date)
+                    .environment(\.timeZone, planningTimeZone)
+                if let count = allocation.nights[row.id], let span = allocation.maxNights[row.id] {
+                    Stepper(value: Binding(get: { count }, set: { newValue in
+                        editPaydayTrip(row.id) { $0.dinnerNights = newValue }
+                    }), in: 0...span) {
+                        Text(String(format: HistoryCopy.text("Dinner nights · %lld"), Int64(count)))
+                    }
+                }
+                if row.dinnerNights != nil {
+                    Button(HistoryCopy.text("Use scheduled dinners")) { editPaydayTrip(row.id) { $0.dinnerNights = nil } }
+                        .frame(minHeight: 44)
+                }
+                Toggle(HistoryCopy.text("Protect this amount"), isOn: Binding(get: { row.protectedLimit }, set: { locked in
+                    editPaydayTrip(row.id) {
+                        $0.protectLimit(locked, suggestedMinor: allocation.issue == nil ? limit : nil)
+                    }
+                }))
+                if row.protectedLimit {
+                    numericInput(HistoryCopy.currencyLabel("Reserved amount in %@", currency: code),
+                                 text: reservationField(row.id, \.amount), keyboard: .decimalPad, focus: .reservation(row.id))
+                }
+                if saved == nil {
+                    DisclosureGroup(HistoryCopy.text("Trip details")) {
+                        HistoryInput(HistoryCopy.text("Trip name"), text: reservationField(row.id, \.originalText))
+                        Button(HistoryCopy.text("Remove"), role: .destructive) {
+                            model.periodDraft?.reservations.removeAll { $0.id == row.id }
+                        }.frame(minHeight: 44)
+                    }
+                }
+            } else {
+                Text(HistoryCopy.text("This trip no longer reserves money. Its saved amount and date will stay in the record."))
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+            }
+        } header: {
+            HistoryHeading(row.originalText.isEmpty ? HistoryCopy.text("Trip name") : row.originalText,
+                           symbol: row.protectedLimit && row.state == "reserved" ? "lock" : "basket")
+        }
+        .disabled(model.busy)
+    }
+
+    func editPaydayTrip(_ id: String, change: (inout HistoryReservationDraft) -> Void) {
+        guard var draft = model.periodDraft, draft.isPayday,
+              let index = draft.reservations.firstIndex(where: { $0.id == id && !$0.isFinal }) else { return }
+        change(&draft.reservations[index])
+        model.periodDraft = draft
+    }
+
+    func tripDisposition(_ row: HistoryReservationDraft, saved: HistoryFutureReservation) -> Binding<String> {
+        Binding(get: { row.state == "applied" ? row.shopID : row.state }, set: { selection in
+            editPaydayTrip(row.id) { trip in
+                let wasProtected = trip.protectedLimit
+                trip = HistoryReservationDraft(saved)
+                trip.protectedLimit = wasProtected
+                if selection == "released" { trip.state = "released" }
+                else if selection != "reserved" { trip.state = "applied"; trip.shopID = selection }
+            }
+        })
+    }
+}
+
+private extension HistoryPaydayAllocation.Issue {
+    var message: String {
+        switch self {
+        case .refresh: HistoryCopy.text("Refresh spending and dinners for the selected shops.")
+        case .budget: HistoryCopy.text("Enter your grocery budget to see suggested limits.")
+        case .dates: HistoryCopy.text("Check trip dates and dinner counts. Move past trips or mark them as applied or released. Each trip must be before payday.")
+        case .trips: HistoryCopy.text("Add a future trip to plan the remaining money.")
+        case .unknown: HistoryCopy.text("A shop has no upper cost yet. Review its whole checkout or reconcile its spending before setting limits.")
+        case .protectedAmount: HistoryCopy.text("Enter an amount for each protected trip.")
+        case .shortfall: HistoryCopy.text("Reduce a protected amount or adjust the budget before reviewing limits.")
+        case .limit: HistoryCopy.text("This limit is too large. Split the amount across more trips.")
+        }
     }
 }
 

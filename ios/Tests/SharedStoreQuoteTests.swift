@@ -54,6 +54,32 @@ private actor StoreQuoteFixture: SharedStoreQuotesServing {
         try JSONDecoder().decode(StoreQuotePage.self,from:JSONSerialization.data(withJSONObject:["shopId":scope.shopID.uuidString,"shopRevision":revision,"authorityEpoch":epoch,"grantRevision":shopper ? 0 : grant,"shopper":shopper,"phase":phase,"adults":adults,"commitments":[["id":"11111111-1111-4111-8111-111111111111","label":"Wraps for dinner and lunch","packs":2]],"currentBasis":NSNull(),"pairs":pairs,"nextCursor":NSNull()]))
     }
     private func storeURL() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("quote-tests-" + UUID().uuidString).appendingPathComponent("retry.json") }
+    func testAutomaticSplitUsesExactSharedCommitmentIDsAndRejectsUnreviewedCharges() throws {
+        let wraps = UUID(), fruit = UUID()
+        let commitments = try JSONDecoder().decode([StoreQuotePage.Commitment].self, from: JSONSerialization.data(withJSONObject: [
+            ["id": wraps.uuidString, "label": "Wraps", "packs": 2],
+            ["id": fruit.uuidString, "label": "Fruit", "packs": 1]
+        ]))
+        let apples = EnteredCommitmentSupply(commitmentId: fruit, unit: "gram", requiredUnits: 400, usableUnitsPerPackage: 500, packages: 1)
+        let first = option(checkout: 850, supplies: [apples, .init(commitmentId: wraps, unit: "count", requiredUnits: 6,
+                                                                 usableUnitsPerPackage: 4, packages: 2)])
+        var second = option("Second", checkout: 800, supplies: [.init(commitmentId: wraps, unit: "count", requiredUnits: 6,
+                                                                    usableUnitsPerPackage: 6, packages: 1), apples])
+        func split() throws -> AutomaticStoreSplit {
+            let pair = try SharedStoreQuoteMath.pair(.init(first: first, second: second), commitments: commitments, shopID: UUID())
+            return try AutomaticStoreSplit(pair: pair, currency: .usd, at: Date(timeIntervalSince1970: 1_800_000_000))
+        }
+        let value = try split()
+        XCTAssertEqual(value.items.map(\.id), [wraps, fruit])
+        let result = try value.estimate(first: .init(packPrices: [wraps: .init(minorUnits: 100), fruit: .init(minorUnits: 650)], fixedCharges: .zero),
+            second: .init(packPrices: [wraps: .init(minorUnits: 450), fruit: .init(minorUnits: 350)], fixedCharges: .zero),
+            extraStop: Money(minorUnits: 100), goal: Money(minorUnits: 150), conditionsReviewed: true)
+        XCTAssertEqual(result.moved, [wraps])
+        XCTAssertEqual(result.savings, Money(minorUnits: 150))
+        XCTAssertTrue(result.worthwhile)
+        second.allChargesIncluded = false
+        XCTAssertThrowsError(try split())
+    }
     func testSplitRechecksPermissionBeforeShowingStoredPrices() async throws {
         let scope = scope()
         let initial = try page(scope)

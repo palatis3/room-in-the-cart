@@ -1,4 +1,5 @@
-"""Import exact iOS 26.2 on disposable GitHub runners before StoreKit device creation."""
+"""Import exact iOS 26.2 on disposable CI runners before StoreKit device creation."""
+import argparse
 import json
 import os
 import platform
@@ -16,8 +17,37 @@ def require_standalone(target):
     assert path.startswith("/Library/Developer/CoreSimulator/") and "/Images/" in path, path
 
 
-def prepare():
-    assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+def require_bitrise_pr(env):
+    """Allow only the paired, same-repository StoreKit job on a Bitrise pool VM."""
+    if not (env.get("RUNNER_ENVIRONMENT") == "self-hosted"
+            and env.get("RUNNER_NAME", "").startswith("vm-pool-g2-mac-m6-")
+            and env.get("GITHUB_REPOSITORY") == "palatis3/room-in-the-cart"
+            and env.get("GITHUB_EVENT_NAME") == "pull_request"
+            and env.get("STOREKIT_BOOKING") == "en-es"
+            and env.get("STOREKIT_LOCALE") == "en"
+            and env.get("REQUIRE_CURRENT_STOREKIT") in ("", "false")):
+        raise RuntimeError("Expected a paired compatibility job on a Bitrise M6 VM")
+    event = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text())
+    if event["pull_request"]["head"]["repo"]["full_name"] != env["GITHUB_REPOSITORY"]:
+        raise RuntimeError("StoreKit runtime installation requires a same-repository PR")
+
+
+def require_fresh_runtime(images, inventory, runtime):
+    # The exporter can install a temporary copy. Never replace a pre-existing
+    # runtime or touch devices belonging to an earlier session on a pool VM.
+    if (any(row.get("runtimeIdentifier") == runtime for row in images.values())
+            or any(row["identifier"] == runtime for row in inventory["runtimes"])
+            or inventory["devices"].get(runtime)):
+        raise RuntimeError("Bitrise already has a registration or device for this runtime")
+
+
+def prepare(*, fresh_bitrise=False):
+    if not __debug__:
+        raise RuntimeError("Runtime identity checks require Python assertions")
+    if fresh_bitrise:
+        require_bitrise_pr(os.environ)
+    else:
+        assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
     assert os.environ.get("GITHUB_ACTIONS") == "true"
     assert platform.system() == "Darwin" and platform.machine() == "arm64"
     developer = "/Applications/Xcode_27.1.app/Contents/Developer"
@@ -55,8 +85,10 @@ def prepare():
         return result
 
 
-    images("before.json")
-    capture("before-simctl.json", "list", "-j")
+    before = images("before.json")
+    inventory = capture("before-simctl.json", "list", "-j")
+    if fresh_bitrise:
+        require_fresh_runtime(before, inventory, runtime)
     export = Path(".build/storekit-runtime-export")
     export.mkdir()
     result = operation("export", ["xcodebuild", "-downloadPlatform", "iOS", "-buildVersion", build,
@@ -80,6 +112,11 @@ def prepare():
         assert row.get("deletable") is True, row
         assert row.get("path", "").startswith(asset_prefix), row
     asset_paths = {row["path"] for row in replacement}
+    if fresh_bitrise:
+        for row in before.values():
+            for path in (row.get("path") or "", row.get("parentMountPath") or ""):
+                if any(path == root or path.startswith(root + "/") for root in asset_paths):
+                    raise RuntimeError("Refusing to replace an existing simulator asset")
     payload_names = [f["name"] for f in files if f["name"].endswith(".dmg") and f["bytes"] > 0]
     assert len(payload_names) == 1, "Expected one exact disk-image payload in exported 23C54 bundle"
     payload_name = Path(payload_names[0])
@@ -226,4 +263,6 @@ def prepare():
 
 
 if __name__ == "__main__":
-    prepare()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fresh-bitrise", action="store_true")
+    prepare(fresh_bitrise=parser.parse_args().fresh_bitrise)

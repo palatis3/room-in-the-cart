@@ -17,6 +17,9 @@ protocol HistoryServing: Sendable {
     func priceObservation(observationID: String) async throws -> HistoryPriceObservation
     func budgetPeriods(cursor: String?) async throws -> HistoryBudgetPeriodPage
     func budgetPeriod(periodID: String) async throws -> HistoryPeriodResponse
+    func budgetHistory(shopIDs: [String], currency: String) async throws -> HistoryPermittedSubtotal
+    func mealPlan(shopID: UUID, currentWeek: Bool) async throws -> SharedMealPlan
+    func deliveryEvidence(shopID: String) async throws -> SharedDeliveryPage
     func historyFinancialRecord(shopID: String) async throws -> ShopperFinancialRecord
     func savedBudgetPeriod(periodID: String) async throws -> HistorySavedBudgetPeriod
     func preparePriceObservation(_ observation: HistoryPriceObservation) async throws -> PriceObservationIntent
@@ -39,8 +42,27 @@ enum HistoryReviewedWrite: Equatable {
         didSet {
             // Expiring a period draft must not interrupt a separately reviewed manual price.
             if case .period = reviewed { cancelReview() }
+            if paydayNightsConfirmed { paydayNightsConfirmed = false }
+            if periodDraft?.isPayday != true || periodDraft?.id != oldValue?.id ||
+                periodDraft?.shopIDs != oldValue?.shopIDs || periodDraft?.currency != oldValue?.currency {
+                paydayEvidence = nil
+                previousPaydayLimits = [:]
+                previousPostedMinor = nil
+            }
         }
     }
+    @Published private(set) var paydayEvidence: HistoryPaydayEvidence? {
+        didSet { if paydayNightsConfirmed { paydayNightsConfirmed = false } }
+    }
+    @Published var paydayNightsConfirmed = false {
+        didSet { if !paydayNightsConfirmed, periodDraft?.isPayday == true, case .period = reviewed { cancelReview() } }
+    }
+    var hasReviewedPaydayNights: Bool {
+        guard let paydayEvidence else { return false }
+        return paydayEvidence.unverifiedDinnerShops.isEmpty || paydayNightsConfirmed
+    }
+    private(set) var previousPaydayLimits: [String: Int] = [:]
+    private(set) var previousPostedMinor: Int?
     @Published var approved = false
     @Published var filter = HistoryPriceFilter()
     @Published private(set) var ownedShops: [HistoryOwnedShop] = []
@@ -374,6 +396,99 @@ enum HistoryReviewedWrite: Equatable {
         periodDraft?.shopIDs.append(id)
     }
     func editSelectedPeriod() { guard canEditSelectedPeriod, let selectedPeriod else { return }; periodDraft = .init(selectedPeriod); cancelReview() }
+    func beginPayday(revising: Bool, permits: () -> Bool) async {
+        guard canEdit, permits() else { return }
+        if revising {
+            guard canEditSelectedPeriod, selectedPeriod?.period.reviewedCompleteAt == nil else { return }
+            editSelectedPeriod()
+            periodAnalysis = nil
+        } else {
+            beginPeriod()
+        }
+        periodDraft?.planToPayday()
+        await refreshPayday(permits: permits)
+    }
+
+    func refreshPayday(permits: () -> Bool) async {
+        guard canEdit, let draft = periodDraft, draft.isPayday else { return }
+        guard permits() else { planningUnavailable(); return }
+        busy = true; defer { busy = false }
+        let start = generation
+        let old = paydayEvidence
+        let previous = HistoryPaydayAllocation(draft, evidence: old)
+        cancelReview()
+        paydayEvidence = nil
+        previousPaydayLimits = [:]; previousPostedMinor = nil
+        do {
+            let evidence = try await paydaySources(draft, generation: start, permits: permits)
+            guard live(start), periodDraft == draft else { return }
+            guard permits() else { planningUnavailable(); return }
+            if previous.issue == nil { previousPaydayLimits = previous.limits }
+            previousPostedMinor = old?.spending.postedNetMinor
+            paydayEvidence = evidence
+            notice = nil
+        } catch {
+            if live(start) {
+                if !permits() { planningUnavailable() }
+                else { await fail(error) }
+            }
+        }
+    }
+
+    private func paydaySources(_ draft: HistoryPeriodDraft, generation start: UUID, permits: () -> Bool) async throws -> HistoryPaydayEvidence {
+        let unavailable = ClientError.service(status: 404, code: "unavailable", correlationID: nil, retryAfter: nil)
+        guard draft.shopIDs.allSatisfy({ ownedShop($0)?.currency == draft.currency.rawValue }) else { throw unavailable }
+        let spending = try await service.budgetHistory(shopIDs: draft.shopIDs, currency: draft.currency.rawValue)
+        guard live(start), permits(), !Task.isCancelled else { throw ClientError.cancelled }
+        guard HistoryPaydayEvidence(spending: spending, dinnerDays: []).matches(draft) else { throw unavailable }
+        var dates = Set<String>(), unverified = Set<String>()
+        for source in spending.shops {
+            guard let shopID = UUID(uuidString: source.shopId) else { throw ClientError.invalidResponse }
+            let plan = try await service.mealPlan(shopID: shopID, currentWeek: true)
+            guard live(start), permits(), !Task.isCancelled else { throw ClientError.cancelled }
+            guard plan.shopper, plan.shopId == shopID, plan.authorityEpoch == source.sourceVersion.authorityEpoch else { throw unavailable }
+            guard plan.shopRevision == source.sourceVersion.shopRevision else {
+                throw ClientError.service(status: 409, code: "stale_source", correlationID: nil, retryAfter: nil)
+            }
+            let dinners = plan.meals.filter { $0.meal.kind == "dinner" }
+            guard !dinners.isEmpty else { continue }
+            if plan.phase == "draft" || plan.phase == "frozen" {
+                dates.formUnion(dinners.compactMap(\.meal.day))
+                continue
+            }
+            // The week endpoint omits cooking completion. Delivery reads need
+            // the selected shopper context and must never switch shop scope.
+            guard plan.phase == "placed" || plan.phase == "closed",
+                  currentShopID?.lowercased() == source.shopId.lowercased(),
+                  scope?.authorityStamp.split(separator: "|").first == "shopper" else {
+                unverified.insert(source.shopId)
+                continue
+            }
+            let delivery: SharedDeliveryPage
+            do { delivery = try await service.deliveryEvidence(shopID: source.shopId) }
+            catch ClientError.service(409, "placed_order_required", _, _) {
+                unverified.insert(source.shopId)
+                continue
+            }
+            guard live(start), permits(), !Task.isCancelled else { throw ClientError.cancelled }
+            guard delivery.shopId == shopID, delivery.authorityEpoch == plan.authorityEpoch else { throw unavailable }
+            guard delivery.shopRevision == plan.shopRevision else {
+                throw ClientError.service(status: 409, code: "stale_source", correlationID: nil, retryAfter: nil)
+            }
+            // Placed weeks have corrected dates. Closed weeks return original
+            // dates, so never presume them current after a recovery.
+            guard plan.phase != "closed" || delivery.recoveryRevision == 0,
+                  let meals = delivery.meals, Set(dinners.map(\.id)).isSubset(of: Set(meals.map(\.id))) else {
+                unverified.insert(source.shopId)
+                continue
+            }
+            let cooked = Set(meals.filter { $0.completed == true }.map(\.id))
+            for dinner in dinners where !cooked.contains(dinner.id) {
+                if let day = dinner.meal.day { dates.insert(day) }
+            }
+        }
+        return .init(spending: spending, dinnerDays: dates, unverifiedDinnerShops: unverified)
+    }
     func reviewPublication(_ observation: HistoryPriceObservation) throws {
         cancelReview()
         guard canBeginObservation, let source = observation.sourceRevision, let assigned = ownedShops.first(where: {
@@ -392,9 +507,12 @@ enum HistoryReviewedWrite: Equatable {
     }
     func reviewPeriod() {
         guard canEdit, let periodDraft else { return }
+        guard !periodDraft.isPayday || hasReviewedPaydayNights else { cancelReview(); return }
         do {
             guard periodDraft.shopIDs.allSatisfy({ ownedShop($0)?.currency == periodDraft.currency.rawValue }) else { throw HistoryDraftError.invalid }
-            reviewed = .period(try periodDraft.dto(), baseRevision: periodDraft.baseRevision)
+            let period = try periodDraft.isPayday
+                ? HistoryPaydayAllocation(periodDraft, evidence: paydayEvidence).period(from: periodDraft) : periodDraft.dto()
+            reviewed = .period(period, baseRevision: periodDraft.baseRevision)
             approved = false; notice = nil
         }
         catch { cancelReview(); notice = HistoryCopy.text("Check the period dates, time zone, budget, assigned shops and reservation evidence before reviewing.") }
@@ -413,6 +531,20 @@ enum HistoryReviewedWrite: Equatable {
             }
             guard live(start), reviewed == action, approved else { return }
             if case .period = action, !permitsPeriod() { planningUnavailable(); return }
+            if case .period(let period, _) = action, let draft = periodDraft, draft.isPayday {
+                let fresh = try await paydaySources(draft, generation: start, permits: permitsPeriod)
+                guard live(start), reviewed == action, approved, periodDraft == draft else { return }
+                guard permitsPeriod() else { planningUnavailable(); return }
+                let checked = HistoryPaydayAllocation(draft, evidence: fresh)
+                guard fresh == paydayEvidence, (try? checked.period(from: draft)) == period else {
+                    cancelReview()
+                    previousPaydayLimits = Dictionary(uniqueKeysWithValues: period.reservations.map { ($0.id, $0.amountMinor) })
+                    previousPostedMinor = paydayEvidence?.spending.postedNetMinor
+                    paydayEvidence = fresh
+                    notice = HistoryCopy.text("Spending or dinners changed. Check the revised limits before saving.")
+                    return
+                }
+            }
             try await store.save(value, expectedEpoch: epoch)
             guard live(start) else { return }; pending = value; hasUnresolvedWrite = true; cancelReview()
             if case .period = action, !permitsPeriod() {
@@ -422,7 +554,16 @@ enum HistoryReviewedWrite: Equatable {
                 return
             }
             await deliver(value, start: start, epoch: epoch)
-        } catch { if live(start) { cancelReview(); await fail(error) } }
+        } catch {
+            if live(start) {
+                cancelReview()
+                if case .period = action, periodDraft?.isPayday == true {
+                    paydayEvidence = nil
+                    if !permitsPeriod() { planningUnavailable(); return }
+                }
+                await fail(error)
+            }
+        }
     }
     func retry() async {
         guard authorized, !busy, let pending, let epoch = storeEpoch else { return }
@@ -477,6 +618,11 @@ enum HistoryReviewedWrite: Equatable {
                 let ref = HistoryStoredReference(subject: scope.subject, householdID: scope.householdID, memberID: scope.memberID, shopID: intent.observation.shopId, observationID: intent.observation.id)
                 if !references.contains(ref) { references.append(ref); refreshReferences() }
                 selectedObservation = intent.observation
+            } else if case .period = value {
+                // Neither the old limits nor the original retry's receipt can
+                // stand in for a freshly authorized, current period read.
+                selectedPeriod = nil
+                periodAnalysis = nil
             }
             pending = nil; hasUnresolvedWrite = false; confirmedID = nil; periodDraft = nil; observationDraft = .init()
             notice = HistoryCopy.text("The reviewed record was saved. Refresh its current record or analysis before making another change.")

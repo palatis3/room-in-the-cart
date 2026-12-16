@@ -18,6 +18,23 @@ An attendance-derived meal edit carries `attendanceReply` with the check ID and 
 
 Migration 016 stores proposals with tenant RLS and privacy cleanup. Migration 017's separately owned idea flow allows explicit approved-idea creation (`baseMealRevision:null`, `original:null`) with approved idea ID/revision; this never turns a missing existing occurrence into implicit creation.
 
+## Agree on dinners
+
+Migration 096 adds `GET` and `POST /v1/households/{householdId}/shops/{shopId}/dinner-agreement`. The `dinner_agreement` bootstrap capability requires a current paid seat and a selected draft, frozen or placed shop. Sharing a schedule requires the assigned shopper and a second named adult with the current meal-planner grant. The service verifies both seats, grant, membership, workspace and content visibility on every read and write.
+
+Both methods return the household, member and shop IDs, `phase`, shop revision, authority epoch, grant revision, seat pair revision, shopper flag, adult IDs and labels, available dinners, current agreement and `validUntil`. When the shopper has no eligible planner, `plannerAdult` is null and the page contains no dinners. The other planner sees only shortlisted dinner IDs, revisions, labels, days and date restrictions. Refresh before the response expires.
+
+| Action | Who | Reviewed fields and result |
+| --- | --- | --- |
+| `shortlist` | Shopper | Send a new `id`, `plannerId`, `shopRevision`, `authorityEpoch`, `grantRevision`, `pairRevision`, `expiresAt`, 1–21 current dinner `occurrenceIds`, 1–7 `days` in a seven-day span and the subset `shopperDays` they can cook. A protected dinner, protected group or existing deadline fixes the original date. The service returns a new `roundId`. The app sets expiry at local midnight after the final dinner, within 192 hours. |
+| `propose` | Other planner | Send `id`, `roundId` and a `proposal` containing one row for every selected day. A row has `day` and either a shortlisted `occurrenceId` with an eligible `cookId`, or a `fallback` of `noCook`, `leftovers` or `takeout`. Use each dinner at most once. |
+| `approve` | Shopper | Send `id`, `roundId` and the exact reviewed `proposal`. Both adults see the approved schedule. Meal dates, protected portions and basket lines stay unchanged. |
+| `withdraw` | Either adult | Send `id` and `roundId`. Withdrawal clears the schedule and shortlist. Start a new round to replace them. |
+
+Only a draft shop accepts a new shortlist, proposal or approval. Freezing the basket or recording placement clears unfinished rounds. For an approved schedule, both adults can read the chosen dinners and assigned cooks or fallbacks and either can withdraw it. In these phases `occurrenceIds` contains only chosen dinners and `shopperDays` contains only the days assigned to the shopper. Both arrays can be empty.
+
+The planner reviews preferences and availability privately on the device. Only the proposal crosses the network. A household may infer preferences from a choice, especially with few options. Exact retries return the current authorized page. A stale round or a different proposal requires a fresh read. A change to any shortlisted meal retires the agreement, including a replacement after placement. Other grocery edits leave it available until [expiry or withdrawal](API-PRIVACY.md#dinner-agreements).
+
 ## Exact planning facts
 
 Optional `SharedMeal.planning` is backward compatible. It records stable group and ingredient UUIDs, exact positive rational amounts, original quantity literals, units, exclusions, and optional explicit per-group ingredient bindings. Unknown ingredient quantities are explicit null. Typed UUIDs normalize to lowercase before comparison; user-entered labels retain their text semantics. Binding references must exist and be unique; complete bindings must sum exactly to the entered ingredient quantity in the same unit. All arithmetic uses integers/BigInt, never floating-point quantity comparison.

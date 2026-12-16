@@ -94,6 +94,36 @@ import XCTest
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
     }
 
+    func testHouseholdToolsShowWhereToStartAndReturnToSettings() {
+        checkHouseholdToolsGuide(spanish: false)
+    }
+
+    func testSpanishHouseholdToolsUseTheCartAndShoppingScreenNames() {
+        checkHouseholdToolsGuide(spanish: true)
+    }
+
+    private func checkHouseholdToolsGuide(spanish: Bool) {
+        app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", spanish ? "(es-MX)" : "(en)",
+                               "-AppleLocale", spanish ? "es_US" : "en_US"]
+        app.launch()
+        tap(app.tabBars.buttons[spanish ? "Historial" : "History"])
+        tap(app.buttons["settings"])
+        tap(app.buttons[spanish ? "Membresía del hogar" : "Household membership"])
+        let area = app.descendants(matching: .any).matching(identifier: "membership.tools.shop").firstMatch
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        reveal(area, requiredHit: center)
+        area.coordinate(withNormalizedOffset: center).tap()
+        let cart = app.descendants(matching: .any).matching(identifier: "membership.tool.cartReview").firstMatch
+        XCTAssertTrue(cart.waitForExistence(timeout: 5))
+        XCTAssertTrue(cart.label.contains(spanish ? "Ajustar el carrito" : "Trim the cart"))
+        XCTAssertTrue(cart.label.contains(spanish ? "Comprar en la tienda" : "Shop in store"))
+        reveal(cart, requiredHit: center)
+        capture(spanish ? "Herramientas del hogar - En la tienda" : "Household tools - At the store")
+        XCTAssertFalse(app.buttons["membership.subscribe"].exists)
+        tap(app.buttons["membership.free"])
+        XCTAssertTrue(app.navigationBars[spanish ? "Configuración" : "Settings"].waitForExistence(timeout: 8))
+    }
+
     func testHouseholdDiscoveryReturnsToDinnersAndStaysOutOfHistoryInUSSpanish() {
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(es-MX)", "-AppleLocale", "es_US",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
@@ -975,7 +1005,9 @@ import XCTest
         XCTAssertFalse(finishShelf.exists && finishShelf.isHittable, "The covered shelf must not receive taps through the batch detail.")
         usedSome.tap()
         tap(app.buttons["pantry.recordOneUse"])
-        tap(app.buttons["pantry.usageHistory"])
+        // Recording a use changes the row height. Keep its activation point
+        // below the batch's navigation bar after the list settles.
+        tapVisibleFormRow(app.buttons["pantry.usageHistory"], marker: "BATCH_HISTORY_TAP")
         let count = element("pantry.usageCount")
         XCTAssertTrue(count.waitForExistence(timeout: 8))
         XCTAssertTrue(count.label.hasSuffix(", 1") || count.value as? String == "1", count.debugDescription)
@@ -7669,6 +7701,17 @@ import XCTest
                 field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             } else {
                 tapVisibleFormRow(field, marker: "RECOVERY_FIELD_TAP")
+            }
+        } else if id == "ledgerImportText" {
+            // The sheet can be hittable before its text view accepts input,
+            // especially when returning from a filtered grocery list.
+            reveal(field)
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            let importDone = app.buttons["ledgerImport.keyboardDone"]
+            guard importDone.wait(for: \.isHittable, toEqual: true, timeout: 8),
+                  app.keyboards.firstMatch.waitForExistence(timeout: 5) else {
+                XCTFail("The import editor must focus and offer Done before typing")
+                return
             }
         } else { tap(field) }
         if let expectedPriorValue {

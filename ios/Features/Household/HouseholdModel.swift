@@ -495,7 +495,8 @@ private struct DeletionSessionVault: RefreshTokenVault {
                 contributorReplayWindow = nil
                 onScopeChange?()
                 let sameAdultRequest = !guardianChildOnly && !memberChanged && !destinationChanged &&
-                    changedCapabilities == ["meal_proposals"] && hadPlainAdultDraft && editing == nil && followingUp == nil &&
+                    changedCapabilities.isSubset(of: ["meal_proposals", "dinner_agreement"]) &&
+                    hadPlainAdultDraft && editing == nil && followingUp == nil &&
                     fresh.selectionRequired != true && fresh.nextShopOnly != true
                 if sameAdultRequest || (guardianChildOnly && !actorChanged && editing == nil && followingUp == nil) {
                     // Only the unsent words survive. Invalidate every approval issued for the old scope.

@@ -398,76 +398,13 @@ struct ThreeDinnerBasketView: View {
             Text(dinnerPlanText("Review the current list and recipe ingredients. Combine rows only when the same product can cover each need. Enter dated pack evidence or leave the price open."))
                 .font(.subheadline).foregroundStyle(Theme.secondary)
         }
-        ForEach($groceries) { $row in
-            Section {
-                if row.needsPriceReview {
-                    Label(dinnerPlanText("The recipe selection changed. Review this grocery’s pack and price again."),
-                          systemImage: "arrow.clockwise")
-                        .font(.subheadline.weight(.medium)).foregroundStyle(Theme.warning)
-                }
-                if row.existingLine != nil {
-                    Text(dinnerPlanFormat("Already on list · %@", dinnerQuantity(row.existingQuantity)))
-                        .font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
-                }
-                ForEach(row.members) { member in
-                    DinnerAmountRow(member.recipeTitle, value: dinnerQuantity(member.quantity))
-                }
-                if !row.label.notes.isEmpty { Text(row.label.notes) }
-                if !row.label.exclusions.isEmpty { Text(dinnerPlanFormat("Exclusions · %@", row.label.exclusions.joined(separator: ", "))) }
-                if row.hasMultipleNeeds {
-                    Toggle(dinnerPlanText("Use the same grocery for these needs"), isOn: $row.combine)
-                        .toggleStyle(LabeledRowToggleStyle())
-                        .accessibilityIdentifier("dinner.basket.combine." + row.id.uuidString)
-                    if !row.combine {
-                        Text(dinnerText("Separate recipe needs stay unpriced."))
-                            .font(.subheadline).foregroundStyle(Theme.secondary)
-                    }
-                }
-                if row.canEnterPack {
-                    if !row.priceDetailsExpanded {
-                        packSummary(row)
-                    }
-                    DisclosureGroup(dinnerPlanText("Pack and store evidence"), isExpanded: $row.priceDetailsExpanded) {
-                        labeledField(dinnerPlanText("Usable quantity per pack"), text: $row.amount, keyboard: .numbersAndPunctuation, rowID: row.id)
-                        Picker(dinnerText("Unit"), selection: $row.unit) {
-                            ForEach(UnitOfMeasure.allCases, id: \.self) { Text(dinnerUnit($0)).tag($0) }
-                        }
-                        labeledField(dinnerFormat("Price per pack in %@", (model.shop?.basis.currency ?? .groceryDefault()).rawValue), text: $row.price, keyboard: .decimalPad, rowID: row.id)
-                        labeledField(dinnerPlanText("Store and pack label"), text: $row.source, keyboard: .default, rowID: row.id)
-                        DatePicker(dinnerPlanText("Price observed"), selection: $row.observed, in: ...Date(), displayedComponents: .date)
-                    }
-                }
-            } header: {
-                Text(verbatim: row.label.name).marketJournalTitle(.title3)
-            }
-        }
+        DinnerBasketGroceryList(groceries: $groceries, field: $field)
         Button(dinnerPlanText("Find dinner combinations")) { search() }
             .buttonStyle(PrimaryAction()).accessibilityIdentifier("dinner.basket.search")
             .accessibilityFocused($readingPosition, equals: .searchButton)
         Button(dinnerPlanText("Change nights or recipes")) { open(.nights) }
             .accessibilityIdentifier("dinner.basket.backToNights")
     }
-    @ViewBuilder private func packSummary(_ row: DinnerBasketGroceryDraft) -> some View {
-        if row.price.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            Text(dinnerPlanText("Price missing")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning)
-        } else if let price = try? DinnerEntry.money(row.price, currency: row.origin.currency) {
-            DinnerAmountRow(dinnerFormat("Price per pack in %@", row.origin.currency.rawValue), value: dinnerMoney(price))
-            if let pack = try? DinnerEntry.quantity(row.amount, unit: row.unit), pack.amount > .zero {
-                DinnerAmountRow(dinnerPlanText("Usable quantity per pack"), value: dinnerQuantity(pack))
-            } else {
-                Text(dinnerText("Enter a usable pack size to estimate this grocery.")).foregroundStyle(Theme.warning)
-            }
-            if row.source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(dinnerText("Add the store and pack label to use this price.")).foregroundStyle(Theme.warning)
-            } else {
-                Text(verbatim: row.source + " · " + row.observed.formatted(date: .abbreviated, time: .omitted))
-                    .font(.footnote).foregroundStyle(Theme.secondary)
-            }
-        } else {
-            Text(dinnerText("Check the price per pack.")).foregroundStyle(Theme.warning)
-        }
-    }
-
     @ViewBuilder private var results: some View {
         if !plans.isEmpty {
             Text(dinnerText("Swap one dinner to keep the other two. You’ll review all three dates and grocery changes before saving."))
@@ -527,7 +464,7 @@ struct ThreeDinnerBasketView: View {
                 }
                 if case .partial = plan.priceCoverage {
                     let missing = plan.lines.filter { $0.cost == nil }.map { $0.food.name }
-                    Text(dinnerFormat("Still unpriced · %@", missing.formatted(.list(type: .and))))
+                    Text(dinnerFormat("Still unpriced · %@", dinnerGroceryNames(missing)))
                         .foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 if !budget.isEmpty, plan.missing > 0 {
@@ -618,4 +555,95 @@ struct ThreeDinnerBasketView: View {
             }
         } catch { model.report(error) }
     }
+}
+
+
+/// Shared evidence editor for the two basket planners. A switch is required
+/// before multiple needs can share a pack or a destination grocery row.
+struct DinnerBasketGroceryList: View {
+    @Binding var groceries: [DinnerBasketGroceryDraft]
+    @FocusState.Binding var field: String?
+    var shop: ShoppingLedger? = nil
+
+    var body: some View {
+        ForEach($groceries) { $row in
+            Section {
+                if row.needsPriceReview {
+                    Label(dinnerPlanText("The recipe selection changed. Review this grocery’s pack and price again."),
+                          systemImage: "arrow.clockwise")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(Theme.warning)
+                }
+                if row.existingLine != nil {
+                    Text(dinnerPlanFormat("Already on list · %@", dinnerQuantity(row.existingQuantity)))
+                        .font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
+                }
+                ForEach(row.members) { member in
+                    DinnerAmountRow(member.recipeTitle, value: dinnerQuantity(member.quantity))
+                }
+                if !row.label.notes.isEmpty { Text(row.label.notes) }
+                if !row.label.exclusions.isEmpty { Text(dinnerPlanFormat("Exclusions · %@", row.label.exclusions.joined(separator: ", "))) }
+                if row.hasMultipleNeeds {
+                    Toggle(dinnerPlanText("Use the same grocery for these needs"), isOn: $row.combine)
+                        .toggleStyle(LabeledRowToggleStyle())
+                        .accessibilityIdentifier("dinner.basket.combine." + row.id.uuidString)
+                    if !row.combine {
+                        Text(dinnerText("Separate recipe needs stay unpriced."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                }
+                if let shop, let pick = WeekComparison.recordedPick(for: row.existingLine, quantity: row.existingQuantity,
+                                                                   in: shop, at: Date()) {
+                    DinnerAmountRow(dinnerText("Recorded shelf price"), value: dinnerMoney(pick.price))
+                    Text(pick.date, style: .date).font(.footnote).foregroundStyle(Theme.secondary)
+                } else if row.canEnterPack {
+                    if !row.priceDetailsExpanded {
+                        packSummary(row)
+                    }
+                    DisclosureGroup(dinnerPlanText("Pack and store evidence"), isExpanded: $row.priceDetailsExpanded) {
+                        labeledField(dinnerPlanText("Usable quantity per pack"), text: $row.amount, keyboard: .numbersAndPunctuation, rowID: row.id)
+                        Picker(dinnerText("Unit"), selection: $row.unit) {
+                            ForEach(UnitOfMeasure.allCases, id: \.self) { Text(dinnerUnit($0)).tag($0) }
+                        }
+                        labeledField(dinnerFormat("Price per pack in %@", row.origin.currency.rawValue), text: $row.price, keyboard: .decimalPad, rowID: row.id)
+                        labeledField(dinnerPlanText("Store and pack label"), text: $row.source, keyboard: .default, rowID: row.id)
+                        DatePicker(dinnerPlanText("Price observed"), selection: $row.observed, in: ...Date(), displayedComponents: .date)
+                    }
+                }
+            } header: {
+                Text(verbatim: row.label.name).marketJournalTitle(.title3)
+            }
+        }
+    }
+
+    @ViewBuilder private func packSummary(_ row: DinnerBasketGroceryDraft) -> some View {
+        if row.price.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Text(dinnerPlanText("Price missing")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning)
+        } else if let price = try? DinnerEntry.money(row.price, currency: row.origin.currency) {
+            DinnerAmountRow(dinnerFormat("Price per pack in %@", row.origin.currency.rawValue), value: dinnerMoney(price))
+            if let pack = try? DinnerEntry.quantity(row.amount, unit: row.unit), pack.amount > .zero {
+                DinnerAmountRow(dinnerPlanText("Usable quantity per pack"), value: dinnerQuantity(pack))
+            } else {
+                Text(dinnerText("Enter a usable pack size to estimate this grocery.")).foregroundStyle(Theme.warning)
+            }
+            if row.source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(dinnerText("Add the store and pack label to use this price.")).foregroundStyle(Theme.warning)
+            } else {
+                Text(verbatim: row.source + " · " + row.observed.formatted(date: .abbreviated, time: .omitted))
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+            }
+        } else {
+            Text(dinnerText("Check the price per pack.")).foregroundStyle(Theme.warning)
+        }
+    }
+
+    private func labeledField(_ label: String, text: Binding<String>, keyboard: UIKeyboardType, rowID: UUID? = nil) -> some View {
+        let focus = (rowID?.uuidString ?? "") + label
+        return WorkingField(label, onTitleTap: { field = focus }) {
+            TextField(label, text: text, prompt: Text(verbatim: ""))
+                .focused($field, equals: focus)
+                .keyboardType(keyboard)
+                .textFieldStyle(WorkingInputStyle())
+        }
+    }
+
 }

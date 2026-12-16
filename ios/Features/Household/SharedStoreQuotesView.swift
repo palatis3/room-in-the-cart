@@ -46,6 +46,7 @@ private struct SharedStoreQuotesContent: View {
     @State private var first = SharedStoreQuoteDraft()
     @State private var second = SharedStoreQuoteDraft()
     @State private var openedSplit: UUID?
+    @State private var suggestedSplit: StoreQuotePage.Pair?
     @State private var splitIssue: String?
     @State private var checkedSplitAccess: UUID?
     private var permitsSplit: Bool {
@@ -259,9 +260,12 @@ private struct SharedStoreQuotesContent: View {
         .disabled(model.busy || !model.live)
         .workingSurface()
         .scrollDismissesKeyboard(.immediately)
+        .sheet(item: $suggestedSplit) { pair in
+            SharedAutomaticSplitSheet(model: model, household: household, pair: pair)
+        }
         .onChange(of: permitsSplit) { _, allowed in
             checkedSplitAccess = nil
-            if !allowed { openedSplit = nil }
+            if !allowed { openedSplit = nil; suggestedSplit = nil }
         }
         .onChange(of: model.review?.id) { previous, id in
             if id != nil { splitIssue = nil; openedSplit = nil }
@@ -319,27 +323,20 @@ private struct SharedStoreQuotesContent: View {
                 Button(StoreQuoteCopy.text("Close split preview")) { openedSplit = nil }
                     .frame(minHeight: 44)
             } else {
-                Button(dinnerText("Compare a chosen two-store split")) {
-                    Task {
-                        openedSplit = nil
-                        splitIssue = nil
-                        guard permitsSplit, model.canPrepare else { return }
-                        let current = await model.recheckSplit(pair)
-                        guard model.live, expandedPairs.contains(pair.id) else { return }
-                        if current && permitsSplit {
-                            openedSplit = pair.id
-                        } else if !current && model.notice == nil {
-                            splitIssue = StoreQuoteCopy.text("The quotes or shopping list changed. Refresh access and open a current comparison.")
-                        }
-                    }
+                Button { openSplit(pair, automatic: true) } label: {
+                    AutomaticSplitLabel()
                 }
-                .frame(minHeight: 44).disabled(!model.canPrepare)
-                .accessibilityIdentifier("sharedQuotes.split." + pair.id.uuidString)
+                .disabled(!model.canPrepare)
+                .accessibilityIdentifier("sharedQuotes.automatic." + pair.id.uuidString)
+                Button(dinnerText("Compare a chosen two-store split")) { openSplit(pair, automatic: false) }
+                    .frame(minHeight: 44).disabled(!model.canPrepare)
+                    .accessibilityIdentifier("sharedQuotes.split." + pair.id.uuidString)
             }
         } else {
             Text(StoreQuoteCopy.text("With a planning seat you can estimate a split between two stops. You can still compare the full list at either store."))
                 .font(.subheadline).foregroundStyle(Theme.secondary)
                 .accessibilityIdentifier("sharedQuotes.splitAccess." + pair.id.uuidString)
+            HouseholdDiscoveryLink(household: household, accessibilityID: "sharedQuotes.splitMembership." + pair.id.uuidString, origin: .stores)
             if let member = membership.model(for: household.membershipSession) {
                 Button(StoreQuoteCopy.text("Check planning access")) {
                     Task {
@@ -354,6 +351,21 @@ private struct SharedStoreQuotesContent: View {
                         : "Planning access is still unavailable. Ask the person who pays for the plan to check your assignment."))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
+            }
+        }
+    }
+    private func openSplit(_ pair: StoreQuotePage.Pair, automatic: Bool) {
+        Task {
+            openedSplit = nil
+            splitIssue = nil
+            guard permitsSplit, model.canPrepare else { return }
+            let current = await model.recheckSplit(pair)
+            guard model.live, expandedPairs.contains(pair.id) else { return }
+            if current && permitsSplit {
+                if automatic { suggestedSplit = pair }
+                else { openedSplit = pair.id }
+            } else if !current && model.notice == nil {
+                splitIssue = StoreQuoteCopy.text("The quotes or shopping list changed. Refresh access and open a current comparison.")
             }
         }
     }

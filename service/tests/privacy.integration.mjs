@@ -1,3 +1,4 @@
+import {seedApprovedDinner} from './restored-meal-permissions-fixture.mjs';
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID,randomBytes} from 'node:crypto';
@@ -122,6 +123,18 @@ test('deleting a purchaser purges billing payloads and seats while retaining onl
  assert.equal((await call(other,'/v1/me/workspaces')).status,200);
  await admin.query("UPDATE ritc.privacy_job SET receipt_until=now()-interval '1 day',marker_until=now()-interval '1 day' WHERE job_id=$1",[input.clientKey]);
  const cleaned=await maintenance.run({batchSize:1});assert.equal(cleaned.jobsPurged,1);assert.equal((await status(input)).status,404);assert.equal((await runtime.query("SELECT ritc.purchase_retired('Sandbox',$1) AS retired",[original])).rows[0].retired,true);
+});
+test('erasing the named planner removes their approved dinner schedule and preserves the shopper seat',async()=>{
+ const f=await fresh(),shopId=await shop(f),planner=await invite(f,await actor());
+ await admin.query('INSERT INTO ritc.billing_account(household_id,purchaser_id,app_account_token) VALUES($1,$2,$3)',[f.h,f.owner.id,randomUUID()]);
+ await admin.query("INSERT INTO ritc.billing_state(household_id,purchaser_id,subscription,verified_at) VALUES($1,$2,'{}',now())",[f.h,f.owner.id]);
+ await admin.query("INSERT INTO ritc.billing_seat VALUES($1,1,$2,'Shopper'),($1,2,$3,'Planner')",[f.h,f.owner.id,planner.id]);
+ const checkDinner=await seedApprovedDinner(admin,{...f,shopId},planner);
+ await checkDinner(admin,false);
+ ok(await call(planner,'/v1/privacy/deletions','POST',request([disposition(f.h)])),202);
+ assert.equal((await maintenance.run({batchSize:1})).completed,1);
+ assert.equal((await admin.query('SELECT FROM ritc.dinner_agreement WHERE household_id=$1',[f.h])).rowCount,0);
+ assert.deepEqual((await admin.query('SELECT member_id FROM ritc.billing_seat WHERE household_id=$1',[f.h])).rows,[{member_id:f.owner.id}]);
 });
 test('foreign household and child identifiers cannot broaden deletion scope',async()=>{
  const a=await fresh(),b=await fresh();let input=request([disposition(a.h,{organizer:'archive'}),disposition(b.h,{organizer:'archive'})]);assert.equal((await call(a.owner,'/v1/privacy/deletions','POST',input)).status,404);

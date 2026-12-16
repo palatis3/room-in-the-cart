@@ -127,7 +127,7 @@ private struct CookLiveViewEntry: View {
     }
 }
 
-enum ContextualDinnerDestination { case library, quotes }
+enum ContextualDinnerDestination { case library, quotes, repairWeek(MealDay) }
 struct ContextualDinnerFeature: View {
     @StateObject private var model: DinnerFeatureModel
     let destination: ContextualDinnerDestination
@@ -135,8 +135,11 @@ struct ContextualDinnerFeature: View {
          access: @escaping DinnerFeatureModel.AccessProvider, phase: @escaping (UUID) -> BasketPhase,
          runtimeChanges: AnyPublisher<Void, Never>, milestoneAccess: @escaping () -> Bool) {
         self.destination = destination
+        let privatePlanning: () -> Bool
+        if case .repairWeek = destination { privatePlanning = milestoneAccess }
+        else { privatePlanning = { false } }
         let model = DinnerFeatureModel(store: ledger, access: access, phase: phase, ideaCatalog: DinnerPatternCatalog.patterns,
-            milestoneAccess: milestoneAccess)
+            basketPrepAccess: privatePlanning, milestoneAccess: milestoneAccess)
         model.observe(ledger.objectWillChange); model.observeRuntime(runtimeChanges)
         _model = StateObject(wrappedValue: model)
     }
@@ -145,6 +148,7 @@ struct ContextualDinnerFeature: View {
             switch destination {
             case .library: DinnerLibraryView(model: model)
             case .quotes: DinnerQuotesView(model: model)
+            case .repairWeek(let start): DinnerWeekRepairView(model: model, start: start, fromPickup: true)
             }
         }.environment(\.timeZone, TimeZone(identifier: model.shop?.basis.timeZoneIdentifier ?? "") ?? .current)
     }

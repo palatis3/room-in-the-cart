@@ -530,7 +530,8 @@ struct ComparisonView: View {
             if let identity = priceIdentity {
                 let scope = PantryDigestScope(origin: priceAccess?.scope.origin ?? identity.actorID, identity: identity)
                 PackPaidPriceEditor(product: model.draft.item, currency: model.draft.currency, packLabel: label.wrappedValue, quantity: quantity,
-                                    unit: unit, price: price, access: priceAccess, current: { priceIdentity == identity }, prefix: prefix)
+                                    unit: unit, price: price, access: priceAccess, current: { priceIdentity == identity }, prefix: prefix,
+                                    comparison: model.draft)
                     .id(scope.owner + scope.origin.uuidString + prefix + model.draft.currency.rawValue)
             }
         } header: {
@@ -1517,6 +1518,7 @@ private struct PackPaidPriceEditor: View {
     let access: PantryDigestAccess?
     let current: @MainActor () -> Bool
     let prefix: String
+    let comparison: ComparisonDraft
     @EnvironmentObject private var pickup: PickupModel
     @State private var model: PantryModel?
     @State private var expanded = false
@@ -1560,6 +1562,12 @@ private struct PackPaidPriceEditor: View {
                 TextField(pantryText("Promotion or membership conditions"), text: $conditions)
                 ShelfTaxPicker(tax: $tax)
                 if let model, access?.authorized() == true {
+                    if comparePrinted, let printed, let scannedOffer, let state = pickup.pantrySnapshot?.state,
+                       let pack = PackCostChange.Pack.shelf(printed.line, offer: scannedOffer, comparePrinted: comparePrinted,
+                                                           store: store, date: seenAt) {
+                        PackCostChangeLink(model: model, items: [pack], expected: state, comparison: comparison,
+                                           scannedPack: prefix == "a" ? .a : .b)
+                    }
                     ShelfPaidPriceView(model: model, offer: comparePrinted ? scannedOffer ?? offer : offer, asOf: seenAt, store: store,
                                        isUnitLabel: comparePrinted && printed?.proposal.priceBasis == .unit)
                         .id(pickup.pantrySnapshot?.state.revision)

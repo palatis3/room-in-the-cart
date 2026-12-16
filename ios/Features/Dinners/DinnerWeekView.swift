@@ -228,11 +228,21 @@ struct DinnerWeekView<SaveStatus: View>: View {
                     } else { pickupChanged }
                 }.accessibilityIdentifier("week.arrival")
             }
+            if let start, model.localIdeaWorkspaceID != nil, model.basketPrepAccess() {
+                DinnerDecisionButton(model: model, title: HouseholdTool.weekRepair.title, identifier: "week.repair",
+                                     systemImage: HouseholdTool.weekRepair.symbol,
+                                     detail: weekRepairText("Move dinners and prep around a change of plans.")) {
+                    DinnerWeekRepairView(model: model, start: start)
+                }.disabled(!model.editable)
+            }
             if model.phaseProvider(shopID) == .draft {
                 DinnerDecisionButton(model: model, title: dinnerText("Repeat last week"), identifier: "week.repeat",
                                      systemImage: "calendar.badge.clock") {
                     DinnerRepeatWeekView(model: model, initialDate: weekStart, useSelectedStart: true)
                 }.disabled(!model.editable)
+            }
+            if let start, model.localIdeaWorkspaceID != nil, model.basketPrepAccess() {
+                DinnerCalendarFitEntry(model: model, start: start)
             }
             Button { destination = .reservation } label: {
                 Label(dinnerText("Protect a lunch or side"), systemImage: "lock")

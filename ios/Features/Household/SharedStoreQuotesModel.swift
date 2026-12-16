@@ -210,6 +210,9 @@ enum SharedStoreQuoteMath {
     static let firstID = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
     static let secondID = UUID(uuidString: "00000000-0000-4000-8000-000000000002")!
     static func compare(_ options: EnteredStoreQuoteOptions, commitments: [StoreQuotePage.Commitment], shopID: UUID) throws -> TwoStoreQuoteResult {
+        try TwoStoreQuoteEngine.evaluateEnteredQuotes(pair(options, commitments: commitments, shopID: shopID))
+    }
+    static func pair(_ options: EnteredStoreQuoteOptions, commitments: [StoreQuotePage.Commitment], shopID: UUID) throws -> TwoStoreQuotePair {
         try options.validate()
         let same = DinnerCommitmentSet(id: shopID, commitments: try commitments.map {
             DinnerCommitment(id: $0.id, name: $0.label, kind: .staple, portions: try Rational(Int64($0.packs)), protected: false)
@@ -226,8 +229,7 @@ enum SharedStoreQuoteMath {
                 observedItemSubtotal: source.itemsMinor.map { Money(minorUnits: Int64($0), currency: currency) }, eligibilityTerms: source.terms.isEmpty ? nil : source.terms,
                 orderMinimum: source.orderMinimum?.reviewedMinimum(currency: currency), supplies: try source.supplies?.map { try $0.reviewedSupply() }, eligibilityReviewed: source.eligibilityConfirmed)
         }
-        let pair = TwoStoreQuotePair(shopID: shopID, baseRevisionID: shopID, basisRevision: 0, first: try option(options.first,id: firstID), second: try option(options.second,id: secondID))
-        return try TwoStoreQuoteEngine.evaluateEnteredQuotes(pair)
+        return TwoStoreQuotePair(shopID: shopID, baseRevisionID: shopID, basisRevision: 0, first: try option(options.first,id: firstID), second: try option(options.second,id: secondID))
     }
 }
 

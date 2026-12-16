@@ -24,7 +24,7 @@ struct DinnerPreviewView: View {
 
     private var savedMeals: [MealOccurrence]? {
         guard let saved, model.accessAvailable, model.editorIdentity == saved.identity,
-              saved.mealIDs.count != 3 || (model.basketPrepAccess() && model.paid && model.budgetVisible),
+              saved.mealIDs.count == 1 || (model.basketPrepAccess() && model.paid && model.budgetVisible),
               let shop = model.shop, model.state.applyReceipts.contains(where: {
                   $0.id == saved.reviewID && $0.appliedBy == saved.identity.actorID &&
                   $0.proposal.shopID == shop.id && $0.revisionID == shop.revisionID
@@ -72,7 +72,7 @@ struct DinnerPreviewView: View {
         model.state.revisionID == preview.proposal.planningRevisionID
     }
 
-    // Only the schedule edit and three-dinner basket stay here for a receipt.
+    // Only the schedule edit and dinner baskets stay here for a receipt.
     // Manual entry owns its own confirmation and checks the committed occurrence.
     private func apply(_ preview: DinnerPreview, receiptFor mealIDs: [UUID]? = nil) {
         Task {
@@ -148,7 +148,7 @@ struct DinnerPreviewView: View {
 
     @ViewBuilder private func receipt(_ result: SavedSchedule, meals: [MealOccurrence], shop: ShoppingLedger) -> some View {
         Section {
-            let confirmation = dinnerText(meals.count == 3 ? "Three dinners added" : "Dinner changes saved.")
+            let confirmation = meals.count == 4 ? weekPlanText("Four dinners added") : dinnerText(meals.count == 3 ? "Three dinners added" : "Dinner changes saved.")
             HStack {
                 Label(confirmation, systemImage: "checkmark.circle.fill")
                     .font(.headline).foregroundStyle(Theme.onSelection)
@@ -256,6 +256,9 @@ struct DinnerPreviewView: View {
                 if model.sharedPreview { Text(dinnerText("Shared changes need an authorized server commit. You can save this proposal on this device.")) }
             }
         }
+        if let review = preview.proposal.weekReview, model.paid, model.budgetVisible {
+            Section { WeekComparisonSummary(review: review) }
+        }
         groceries(preview, shop: shop)
         if let detail = model.currentSwapReview {
             DinnerSwapEvidenceView(review: detail, showPrices: model.budgetVisible, showBasket: model.canReadSwapBasket)
@@ -276,7 +279,7 @@ struct DinnerPreviewView: View {
             DinnerBanner(dinnerText("Review the new week"),
                 detail: dinnerText("These choices change the destination list. Last week’s dinners stay as they were."),
                 pose: .date).listRowInsets(EdgeInsets())
-        } else if proposal.tool == .rotation || proposal.tool == .threeDinnerBasket {
+        } else if proposal.tool == .rotation || proposal.tool.isMealBasket {
             DinnerBanner(dinnerText("Check the nights and groceries"),
                 detail: dinnerText("Confirming adds these dinners and ingredient amounts to your plan. You can still cancel without changing the list."),
                 pose: .date).listRowInsets(EdgeInsets())
@@ -425,7 +428,7 @@ struct DinnerPreviewView: View {
                         Text(dinnerText("A separate row has the same name."))
                     }
                 } else if old == nil, line != nil || members.count > 1,
-                          preview.proposal.tool == .manual || preview.proposal.tool == .threeDinnerBasket {
+                          preview.proposal.tool == .manual || preview.proposal.tool.isMealBasket {
                     Text(dinnerFormat("Amount for this need: %@", amount(source))).monospacedDigit()
                 } else {
                     Text(dinnerFormat("After: %@", amount(source))).fontWeight(.semibold).monospacedDigit()
@@ -459,6 +462,7 @@ struct DinnerPreviewView: View {
 
     private func actionTitle(_ preview: DinnerPreview, meals: [MealOccurrence]) -> String {
         if preview.proposal.tool == .threeDinnerBasket { return dinnerText("Add 3 dinners") }
+        if preview.proposal.tool == .weekComparison { return weekPlanText("Add 4 dinners") }
         guard preview.proposal.changes.count == 1, case .choose = preview.proposal.changes[0],
               preview.proposal.repeatWeek == nil, preview.proposal.batchWeek == nil,
               let meal = meals.first, meals.count == 1 else { return dinnerText("Apply changes once") }
@@ -487,7 +491,7 @@ struct DinnerPreviewView: View {
                 if case .choose(let meal) = change { return meal.occurrenceID }
                 return nil
             }
-            apply(preview, receiptFor: preview.proposal.tool == .threeDinnerBasket && chosen.count == 3 ? chosen : nil)
+            apply(preview, receiptFor: preview.proposal.tool.isMealBasket ? chosen : nil)
         }.buttonStyle(PrimaryAction())
             .disabled(!model.canApply).accessibilityIdentifier("dinnerApply")
     }

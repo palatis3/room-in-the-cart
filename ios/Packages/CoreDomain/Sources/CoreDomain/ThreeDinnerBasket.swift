@@ -49,10 +49,17 @@ public enum ThreeDinnerBasket {
 
     public static func changes(for plan: Plan, days: [MealDay], lunch: Rational, lunchName: String) throws -> [DinnerLedgerChange] {
         guard days.count == 3, plan.meals.count == 3 else { throw DinnerPlanningError.invalid("basketNights") }
-        var destinations = Dictionary(uniqueKeysWithValues: plan.lines.compactMap { line in line.food.existingLine.map { (line.id, $0) } })
-        let identities = Dictionary(uniqueKeysWithValues: plan.lines.flatMap { line in line.food.members.map { ($0, line.id) } })
-        return try zip(plan.meals, days).map { meal, day in
-            var choice = PlannedDinner(acceptedDinnerID: meal.id, template: meal.template, day: day)
+        return try changes(meals: plan.meals.map { ($0.id, $0.id, $0.template) }, lines: plan.lines,
+                           days: days, lunch: lunch, lunchName: lunchName)
+    }
+
+    // Both planners use the very same grocery identities for pricing and applying.
+    static func changes(meals: [(id: UUID, accepted: UUID?, template: MealTemplate)], lines: [Line],
+                        days: [MealDay], lunch: Rational, lunchName: String) throws -> [DinnerLedgerChange] {
+        var destinations = Dictionary(uniqueKeysWithValues: lines.compactMap { line in line.food.existingLine.map { (line.id, $0) } })
+        let identities = Dictionary(uniqueKeysWithValues: lines.flatMap { line in line.food.members.map { ($0, line.id) } })
+        return try zip(meals, days).map { meal, day in
+            var choice = PlannedDinner(acceptedDinnerID: meal.accepted, template: meal.template, day: day)
             if lunch > .zero { choice.lunchHold = ServingGroup(name: lunchName, servings: lunch, isProtected: true) }
             var links: [Int: UUID] = [:]
             for (index, ingredient) in meal.template.ingredients.enumerated() {
@@ -83,25 +90,8 @@ public enum ThreeDinnerBasket {
                   !state.weekNotes.contains(where: { $0.shopID == shop.id && $0.kind == .away && $0.day.hasSameCivilDate(as: day) })
             else { throw DinnerPlanningError.reviewRequired("openNights") }
         }
-        let members = foods.flatMap(\.members)
-        let requirements = recipes.flatMap { meal in meal.template.ingredients.map { Member(meal.id, $0.id) } }
-        let existing = foods.compactMap(\.existingLine)
-        guard Set(foods.map(\.id)).count == foods.count, Set(members).count == members.count, Set(members) == Set(requirements),
-              Set(existing).count == existing.count, Set(existing) == Set(shop.lines.filter { !$0.isTrashed && !$0.isHandled }.map(\.id)),
-              recipes.allSatisfy(state.acceptedDinners.contains) else { throw DinnerPlanningError.reviewRequired("basketInputs") }
-        for food in foods {
-            if let lineID = food.existingLine {
-                guard let line = shop.lines.first(where: { $0.id == lineID }), line.name == food.name,
-                      food.members.isEmpty || !line.isChecked,
-                      food.existingQuantity == (try shop.quantity(forLineID: lineID))
-                else { throw DinnerPlanningError.stalePreview }
-            }
-            if food.offer != nil {
-                guard let date = food.observedAt, date.timeIntervalSinceReferenceDate.isFinite, date <= now,
-                      food.source?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-                else { throw DinnerPlanningError.reviewRequired("packEvidence") }
-            }
-        }
+        guard recipes.allSatisfy(state.acceptedDinners.contains) else { throw DinnerPlanningError.reviewRequired("basketInputs") }
+        try validateFoods(foods, recipes: recipes.map { ($0.id, $0.template) }, shop: shop, now: now)
         let available = try recipes.filter { meal in
             let t = meal.template
             guard !t.ingredients.isEmpty, !exclude.contains(meal.id), MealEligibilityPolicy.evaluate(profile: state.preferences(for: access), template: t).eligible else { return false }
@@ -121,7 +111,8 @@ public enum ThreeDinnerBasket {
                 for third in pools[2] where first.template.id != third.template.id && second.template.id != third.template.id {
                     let meals = [first, second, third]
                     guard visited.insert(Set(meals.map(\.id))).inserted else { continue }
-                    let plan = try price(meals, foods: foods, identity: identity, currency: shop.basis.currency)
+                    let priced = try price(meals.map { ($0.id, $0.template) }, foods: foods, identity: identity, currency: shop.basis.currency)
+                    let plan = Plan(meals: meals, lines: priced.lines, subtotal: priced.subtotal)
                     if let budget, plan.subtotal > budget { continue }
                     top.append(plan)
                     top.sort { a, b in
@@ -137,7 +128,30 @@ public enum ThreeDinnerBasket {
         return top
     }
 
-    private static func price(_ meals: [AcceptedDinner], foods: [Food], identity: [Member: UUID], currency: Currency) throws -> Plan {
+    static func validateFoods(_ foods: [Food], recipes: [(id: UUID, template: MealTemplate)],
+                              shop: ShoppingLedger, now: Date) throws {
+        let members = foods.flatMap(\.members)
+        let requirements = recipes.flatMap { meal in meal.template.ingredients.map { Member(meal.id, $0.id) } }
+        let existing = foods.compactMap(\.existingLine)
+        guard Set(foods.map(\.id)).count == foods.count, Set(members).count == members.count, Set(members) == Set(requirements),
+              Set(existing).count == existing.count, Set(existing) == Set(shop.lines.filter { !$0.isTrashed && !$0.isHandled }.map(\.id)) else { throw DinnerPlanningError.reviewRequired("basketInputs") }
+        for food in foods {
+            if let lineID = food.existingLine {
+                guard let line = shop.lines.first(where: { $0.id == lineID }), line.name == food.name,
+                      food.members.isEmpty || !line.isChecked,
+                      food.existingQuantity == (try shop.quantity(forLineID: lineID))
+                else { throw DinnerPlanningError.stalePreview }
+            }
+            if food.offer != nil {
+                guard let date = food.observedAt, date.timeIntervalSinceReferenceDate.isFinite, date <= now,
+                      food.source?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+                else { throw DinnerPlanningError.reviewRequired("packEvidence") }
+            }
+        }
+    }
+
+    static func price(_ meals: [(id: UUID, template: MealTemplate)], foods: [Food],
+                      identity: [Member: UUID], currency: Currency) throws -> (lines: [Line], subtotal: Money) {
         var recipeQuantities: [UUID: [Quantity?]] = [:]
         var recipeNames: [UUID: [String]] = [:]
         for meal in meals {
@@ -170,6 +184,6 @@ public enum ThreeDinnerBasket {
             }
             lines.append(.init(food: food, recipes: recipeNames[food.id] ?? [], packs: count, cost: cost))
         }
-        return Plan(meals: meals, lines: lines, subtotal: subtotal)
+        return (lines, subtotal)
     }
 }

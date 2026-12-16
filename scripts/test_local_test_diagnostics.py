@@ -35,6 +35,9 @@ class LocalDiagnosticsTests(unittest.TestCase):
                               'printf "%s\\n" "${NATIVE_MESSAGE:-}"\nexit "${NATIVE_EXIT:-0}"',
                 'xcrun': 'printf "%s\\n" "$@" >> "$TRACE"\necho "{}"',
                 'python3': 'printf "%s\\n" "$@" >> "$TRACE"\n'
+                           # The real annotator drains the pipe. Exiting early can give tee
+                           # a broken pipe before the fake xcodebuild writes its first line.
+                           'if [[ "$1" = -u && "$2" = scripts/annotate_xctest_failure.py ]]; then exec cat; fi\n'
                            'if [[ "$1" = scripts/export_ios_test_results.py ]]; then exit "${EXPORT_EXIT:-0}"; fi\n'
                            'if [[ "$1" = scripts/report_ios_test_timing.py ]]; then exit "${TIMING_EXIT:-0}"; fi\n'
                            'if [[ "$1" = scripts/check_ios_test_results.py ]]; then exit "${STRICT_EXIT:-0}"; fi',
@@ -68,6 +71,7 @@ class LocalDiagnosticsTests(unittest.TestCase):
                 self.assertIn('.build/test-run-timing.json', args)
         status, args = self.run_shard(CI='true', GITHUB_ACTIONS='true')
         self.assertEqual(status, 0)
+        self.assertEqual(args.count('scripts/annotate_xctest_failure.py'), 1)
         self.assertEqual(args[args.index('-collect-test-diagnostics') + 1], 'on-failure')
 
     def test_circleci_retains_failed_result_without_waiting_for_sysdiagnose(self):

@@ -5740,6 +5740,771 @@
           }
         }
       }
+    },
+    "A shop has no upper cost yet. Review its whole checkout or reconcile its spending before setting limits.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A shop has no upper cost yet. Review its whole checkout or reconcile its spending before setting limits."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falta el costo máximo de una compra. Revisa el total de esa compra o concilia sus gastos antes de fijar los límites."
+          }
+        }
+      }
+    },
+    "Add a future trip to plan the remaining money.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a future trip to plan the remaining money."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrega una compra futura para repartir el dinero que queda."
+          }
+        }
+      }
+    },
+    "Add a trip": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a trip"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar una compra"
+          }
+        }
+      }
+    },
+    "Assigned shops · %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assigned shops · %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compras asignadas · %lld"
+          }
+        }
+      }
+    },
+    "Check new spending against your saved trips.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check new spending against your saved trips."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compara los gastos recientes con las compras que planeaste."
+          }
+        }
+      }
+    },
+    "Check trip dates and dinner counts. Move past trips or mark them as applied or released. Each trip must be before payday.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check trip dates and dinner counts. Move past trips or mark them as applied or released. Each trip must be before payday."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa las fechas de compra y el número de cenas. Cambia la fecha de las compras pasadas o márcalas como aplicadas o liberadas. Todas deben ser antes del día de pago."
+          }
+        }
+      }
+    },
+    "Dinner nights · %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dinner nights · %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noches con cena · %lld"
+          }
+        }
+      }
+    },
+    "Enter an amount for each protected trip.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter an amount for each protected trip."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingresa una cantidad para cada compra protegida."
+          }
+        }
+      }
+    },
+    "Enter your grocery budget to see suggested limits.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter your grocery budget to see suggested limits."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingresa tu presupuesto de compras para ver los límites sugeridos."
+          }
+        }
+      }
+    },
+    "Groceries until payday": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groceries until payday"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compras hasta el día de pago"
+          }
+        }
+      }
+    },
+    "Grocery budget before spending · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grocery budget before spending · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presupuesto inicial de compras · %@"
+          }
+        }
+      }
+    },
+    "Grocery trip %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grocery trip %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compra %lld"
+          }
+        }
+      }
+    },
+    "Include money for later trips. Leave out any reserve you already set aside outside this plan.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include money for later trips. Leave out any reserve you already set aside outside this plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incluye el dinero para compras futuras. Excluye el dinero que ya apartaste para otros fines."
+          }
+        }
+      }
+    },
+    "Limits follow dinner nights from each trip until the next, ending the day before payday.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limits follow dinner nights from each trip until the next, ending the day before payday."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los límites dependen de las noches con cena entre una compra y la siguiente, hasta el día anterior al pago."
+          }
+        }
+      }
+    },
+    "Limits use the highest expected cost. Holds and pending credits stay separate.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limits use the highest expected cost. Holds and pending credits stay separate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los límites usan el costo máximo previsto. Las retenciones y los abonos pendientes se cuentan por separado."
+          }
+        }
+      }
+    },
+    "Next payday": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next payday"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Próximo día de pago"
+          }
+        }
+      }
+    },
+    "No dinners on the adjustable trips yet. Limits split evenly until you add nights.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No dinners on the adjustable trips yet. Limits split evenly until you add nights."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay cenas para las compras ajustables. El dinero se reparte en partes iguales hasta que agregues noches."
+          }
+        }
+      }
+    },
+    "Only spending recorded against assigned shops counts. After a receipt, apply its saved trip to that shop and refresh.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only spending recorded against assigned shops counts. After a receipt, apply its saved trip to that shop and refresh."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo cuentan los gastos registrados en las compras asignadas. Cuando tengas el recibo, aplica la reserva a esa compra y actualiza los datos."
+          }
+        }
+      }
+    },
+    "Over budget before adjustable trips": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Over budget before adjustable trips"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exceso de presupuesto antes de las compras ajustables"
+          }
+        }
+      }
+    },
+    "Plan details": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan details"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detalles del plan"
+          }
+        }
+      }
+    },
+    "Plan to payday": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan to payday"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planear hasta el día de pago"
+          }
+        }
+      }
+    },
+    "Previous limit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous limit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Límite anterior"
+          }
+        }
+      }
+    },
+    "Previously posted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previously posted"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gasto registrado antes"
+          }
+        }
+      }
+    },
+    "Protect this amount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protect this amount"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apartar esta cantidad"
+          }
+        }
+      }
+    },
+    "Protected limit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected limit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cantidad apartada"
+          }
+        }
+      }
+    },
+    "Reduce a protected amount or adjust the budget before reviewing limits.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduce a protected amount or adjust the budget before reviewing limits."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduce alguna cantidad apartada o ajusta el presupuesto antes de revisar los límites."
+          }
+        }
+      }
+    },
+    "Refresh spending and dinners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh spending and dinners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizar gastos y cenas"
+          }
+        }
+      }
+    },
+    "Refresh spending and dinners for the selected shops.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh spending and dinners for the selected shops."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualiza los gastos y las cenas de las compras seleccionadas."
+          }
+        }
+      }
+    },
+    "Review trip limits": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review trip limits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar los límites de compra"
+          }
+        }
+      }
+    },
+    "Revise trip limits": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revise trip limits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustar los límites de compra"
+          }
+        }
+      }
+    },
+    "Set money aside for later and split the rest by dinner night.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set money aside for later and split the rest by dinner night."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aparta dinero para después y reparte el resto según las noches con cena."
+          }
+        }
+      }
+    },
+    "Spending or dinners changed. Check the revised limits before saving.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spending or dinners changed. Check the revised limits before saving."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los gastos o las cenas cambiaron. Revisa los nuevos límites antes de guardar."
+          }
+        }
+      }
+    },
+    "Suggested limit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggested limit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Límite sugerido"
+          }
+        }
+      }
+    },
+    "This limit is too large. Split the amount across more trips.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This limit is too large. Split the amount across more trips."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El límite es demasiado alto. Reparte la cantidad entre más compras."
+          }
+        }
+      }
+    },
+    "This trip no longer reserves money. Its saved amount and date will stay in the record.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This trip no longer reserves money. Its saved amount and date will stay in the record."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta compra ya no reserva dinero. El registro conservará la cantidad y la fecha guardadas."
+          }
+        }
+      }
+    },
+    "To split after spending and protected trips": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To split after spending and protected trips"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para repartir después de gastos y reservas"
+          }
+        }
+      }
+    },
+    "Trip date": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trip date"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fecha de compra"
+          }
+        }
+      }
+    },
+    "Trip details": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trip details"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detalles de la compra"
+          }
+        }
+      }
+    },
+    "Trip limits": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trip limits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Límites de compra"
+          }
+        }
+      }
+    },
+    "Trip name": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trip name"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre de la compra"
+          }
+        }
+      }
+    },
+    "Trip status": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trip status"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estado de la compra"
+          }
+        }
+      }
+    },
+    "Unallocated after protected trips": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unallocated after protected trips"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin asignar después de las reservas"
+          }
+        }
+      }
+    },
+    "Use scheduled dinners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use scheduled dinners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar las cenas programadas"
+          }
+        }
+      }
+    },
+    "Check the dinner counts below. These shops count toward spending, but their remaining dinner dates couldn’t be verified and are left out.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the dinner counts below. These shops count toward spending, but their remaining dinner dates couldn’t be verified and are left out."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa las noches con cena que aparecen abajo. Los gastos de estas compras están incluidos, pero se excluyeron las cenas pendientes porque no se pudieron verificar sus fechas."
+          }
+        }
+      }
+    },
+    "I checked the remaining dinner nights for each trip": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I checked the remaining dinner nights for each trip"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisé las noches con cena que quedan para cada compra"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

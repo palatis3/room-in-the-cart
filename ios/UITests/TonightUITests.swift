@@ -396,7 +396,7 @@ import XCTest
         reveal(shoppingAction)
         XCTAssertEqual(shoppingAction.label, "Review missing amount for shopping")
         capture("Rice bowls — measured shortage from a three-food pantry")
-        tap(app.buttons["pantryMeals.shortfall." + cornID])
+        tapVisibleRecipeControl(app.buttons["pantryMeals.shortfall." + cornID])
 
         let amount = app.descendants(matching: .any).matching(identifier: "dinner.handoff.amount." + cornID).firstMatch
         reveal(amount)
@@ -416,7 +416,7 @@ import XCTest
         reveal(savedRow)
         XCTAssertEqual(savedRow.label, "View what you added")
         capture("Recipe ingredient reopens its shopping record")
-        tap(savedRow)
+        tapVisibleRecipeControl(savedRow)
         XCTAssertTrue(saved.waitForExistence(timeout: 8))
         XCTAssertFalse(confirm.exists)
         XCTAssertTrue(app.buttons["dinner.handoff.undoAddition"].exists)

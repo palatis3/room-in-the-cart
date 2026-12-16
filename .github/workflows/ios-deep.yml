@@ -206,6 +206,7 @@ jobs:
       STOREKIT_CONFIGURATION: ${{ matrix.locale == 'es' && 'US Spanish app · Spanish (Mexico) offer · USA storefront' || 'US English — local StoreKit' }}
       REQUIRE_CURRENT_STOREKIT: ${{ inputs.require_current_storekit }}
       STOREKIT_IMPORTED_RUNTIME: ''
+      STOREKIT_BOOKING: ${{ matrix.locale }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Require the reviewed Xcode 27.1 toolchain
@@ -279,7 +280,17 @@ jobs:
               with Path(os.environ["GITHUB_ENV"]).open("a") as output:
                   output.write("STOREKIT_IMPORTED_RUNTIME=23C54\n")
           matches, devices = inventory()
-          if not matches and not current and not hosted_compatibility:
+          paired = os.environ.get("STOREKIT_BOOKING") == "en-es"
+          if not matches and not current and paired:
+              # A fresh Bitrise download can cycle through provisional Cryptex
+              # mounts. Import the exact standalone image once for both devices.
+              if os.environ["STOREKIT_LOCALE"] != "en" or os.environ.get("STOREKIT_IMPORTED_RUNTIME"):
+                  raise RuntimeError("The paired StoreKit runtime disappeared between sessions")
+              subprocess.run(["python3", "scripts/prepare_github_storekit_runtime.py", "--fresh-bitrise"], check=True)
+              with Path(os.environ["GITHUB_ENV"]).open("a") as output:
+                  output.write("STOREKIT_IMPORTED_RUNTIME=23C54\n")
+              matches, devices = inventory()
+          elif not matches and not current and not hosted_compatibility:
               subprocess.run(["xcodebuild", "-downloadPlatform", "iOS", "-buildVersion", build,
                               "-architectureVariant", "arm64"], check=True, timeout=1800)
               matches, devices = inventory()
@@ -392,12 +403,14 @@ jobs:
         id: storekit-import-stability
         if: ${{ !cancelled() && env.STOREKIT_IMPORTED_RUNTIME == '23C54' }}
         shell: python
-        run: |
+        run: &storekit-import-stability |
           import json, os, subprocess
           from pathlib import Path
           p = Path('.build/storekit-runtime-import')
+          # Keep the second session's evidence separate even if its check fails.
+          label = 'spanish-' if os.environ.get('STOREKIT_BOOKING') == 'en-es' and os.environ['STOREKIT_LOCALE'] == 'es' else ''
           raw = subprocess.check_output(['xcrun', 'simctl', 'runtime', 'list', '-j'], text=True)
-          (p / 'after-tests.json').write_text(raw)
+          (p / (label + 'after-tests.json')).write_text(raw)
           current = json.loads(raw)
           roots = json.loads((p / 'original-asset-paths.json').read_text())['roots']
           assert not any(row.get('path', '') == root or row.get('path', '').startswith(root + '/') or row.get('parentMountPath') == root for row in current.values() for root in roots), 'Original asset reappeared after tests'
@@ -415,7 +428,7 @@ jobs:
           output = Path('.build') / ('storekit-' + os.environ['STOREKIT_LOCALE'])
           assert not (output / 'launch-failure').exists(), 'Imported StoreKit runtime required recovery'
           assert 'Restarting after unexpected exit' not in (output / 'StoreKit.log').read_text()
-          (p / 'stability-passed.json').write_text(json.dumps({'identifier': after['identifier'], 'mountPath': after['mountPath'], 'recovery': False}) + '\n')
+          (p / (label + 'stability-passed.json')).write_text(json.dumps({'identifier': after['identifier'], 'mountPath': after['mountPath'], 'recovery': False}) + '\n')
       - name: Retain imported StoreKit runtime state and cleanup trace
         if: always()
         timeout-minutes: 3
@@ -504,6 +517,11 @@ jobs:
         if: ${{ !cancelled() && steps.spanish-results.outcome == 'success' }}
         shell: bash
         run: *storekit-verify
+      - name: Require the same stable imported image after the Spanish session
+        id: spanish-import-stability
+        if: ${{ !cancelled() && matrix.locale == 'en-es' && env.STOREKIT_IMPORTED_RUNTIME == '23C54' }}
+        shell: python
+        run: *storekit-import-stability
       - name: Preserve the Spanish StoreKit evidence
         if: ${{ always() && matrix.locale == 'en-es' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -512,6 +530,9 @@ jobs:
           include-hidden-files: true
           path: |
             .build/storekit-es/
+            .build/storekit-runtime-import/spanish-after-tests.json
+            .build/storekit-runtime-import/spanish-stability-passed.json
+            .build/storekit-runtime-import/target.json
             .build/storekit-product-inventory.json
           retention-days: 7
       - name: Remove the simulator created by the Spanish session

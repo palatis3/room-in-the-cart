@@ -20,6 +20,12 @@ import CoreDomain
     }
 }
 @MainActor final class DinnerFeatureModelTests: XCTestCase {
+    func testUnpricedSummaryNamesEachDistinctGroceryOnceInReviewOrder() {
+        XCTAssertEqual(dinnerGroceryNames(["Peppers", "Peppers"]), "Peppers")
+        let names = ["Peppers", "Onions", "Red peppers"]
+        XCTAssertEqual(dinnerGroceryNames(names + names.reversed()), names.formatted(.list(type: .and)))
+    }
+
     func testDinnerStepBodyOnlyRemovesMatchingNumberedPrefixes() {
         XCTAssertEqual(dinnerStepBody("1. Toast the bread.", number: 1), "Toast the bread.")
         XCTAssertEqual(dinnerStepBody("2)  Añade el tomate.", number: 2), "Añade el tomate.")

@@ -4,6 +4,9 @@ import CoreDomain
 
 /// The dedicated offline test build seeds reviewed evidence and a named adult seat.
 @MainActor enum DinnerDecisionUIFixture {
+    static var comparesWeek: Bool { ProcessInfo.processInfo.arguments.contains("--ui-testing-week-plans") }
+    static var freeWeek: Bool { ProcessInfo.processInfo.arguments.contains("--ui-testing-free-week") }
+
     static func workspace(id: UUID) throws -> LedgerWorkspace {
         let now = Date(), shopID = UUID()
         var shop = ShoppingLedger(id: shopID, title: "Mercado", basis: .init(branch: "Main"))
@@ -15,7 +18,18 @@ import CoreDomain
         func quantity(_ n: Int64) throws -> Quantity { try Quantity(amount: Rational(n), unit: .count, originalLiteral: String(n)) }
         let rice = MealTemplate(title: "Arroz", servings: try Rational(boundary ? 4 : 3), ingredients: [.init(name: "Peppers",quantity: try quantity(boundary ? 8 : 6))], servingGroups: [family,lunch])
         let tacos = MealTemplate(title: "Tacos", servings: family.servings, ingredients: [.init(name: "Peppers",quantity: try quantity(4))])
-        for template in [rice,tacos] { try state.accept(.init(id: UUID(), template: template, acceptedAt: now),access: auth,at: now) }
+        var choices = [rice, tacos]
+        if comparesWeek {
+            choices[0].leadTimeMinutes = 15
+            choices[1].leadTimeMinutes = 20
+            choices += [
+                MealTemplate(title: "Lentil soup", ingredients: [.init(name: "Lentils", quantity: try quantity(1))], leadTimeMinutes: 25),
+                MealTemplate(title: "Roast squash", ingredients: [.init(name: "Squash", quantity: try quantity(1))], leadTimeMinutes: 40),
+                MealTemplate(title: "Wraps", ingredients: [.init(name: "Bread", quantity: try quantity(1)),
+                    .init(name: "Lettuce", quantity: try quantity(1))], leadTimeMinutes: 5)
+            ]
+        }
+        for template in choices { try state.accept(.init(id: UUID(), template: template, acceptedAt: now),access: auth,at: now) }
         if ProcessInfo.processInfo.arguments.contains("--ui-testing-three-dinner-seat") {
             let soup = MealTemplate(title: "Bean soup", servings: .one, ingredients: [.init(name: "Beans", quantity: try quantity(1))])
             try state.accept(.init(id: UUID(), template: soup, acceptedAt: now), access: auth, at: now)
@@ -26,6 +40,14 @@ import CoreDomain
             .init(occurrenceID: meal, contributionID: contributionID, groupID: family.id, quantity: try quantity(boundary ? 3 : 1), servings: family.servings),
             .init(occurrenceID: meal, contributionID: contributionID, groupID: lunch.id, quantity: try quantity(5), servings: lunch.servings)
         ],for: meal,ledger: shop,access: auth,at: now)
+        if comparesWeek, ProcessInfo.processInfo.arguments.contains("--ui-testing-dated-week") {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = TimeZone(identifier: shop.basis.timeZoneIdentifier) ?? .current
+            for (offset, dinner) in [(1, choices[3]), (2, choices[4])] {
+                let date = calendar.date(byAdding: .day, value: offset, to: now)
+                _ = try shop.chooseMeal(dinner, on: date, at: now)
+            }
+        }
         var workspace = LedgerWorkspace(shops: [shop],selectedShopID: shop.id,dinnerPlanning: state)
         if boundary || ProcessInfo.processInfo.arguments.contains("--ui-testing-basket-partial") {
             let lineID = shop.lines[0].id
@@ -47,7 +69,7 @@ import CoreDomain
             expiresAt: until, graceExpiresAt: nil, verifiedAt: start, validUntil: until,
             seats: [.init(userID: "shopper", displayName: "Sam", isAdult: true)])
         return DinnerAccessContext(scope: .local(workspaceID: workspace),actorID: "shopper",shopID: shopID,assignedShopperID: "shopper",
-            canPlan: true,canReadBudget: true,hasPaidTools: seat.hasPaidAccess(for: "shopper",now: now),roleRevision: 1,verifiedAt: start,validUntil: until)
+            canPlan: true,canReadBudget: true,hasPaidTools: !freeWeek && seat.hasPaidAccess(for: "shopper",now: now),roleRevision: 1,verifiedAt: start,validUntil: until)
     }
     static func prepareCheckout(_ model: DinnerFeatureModel, pickup: PickupModel) async {
         guard let shop = model.shop, let selection = model.workspace.packSelections.first, let quantity = selection.purchasedQuantity else { return }
@@ -124,7 +146,9 @@ import CoreDomain
         }
         pickup.bindCookLedger(ledger)
         let dinner = DinnerFeatureModel(store: ledger, access: { DinnerDecisionUIFixture.access($0, workspace: id, now: Date()) },
-                                        phase: { _ in .draft }, basketPrepAccess: { ProcessInfo.processInfo.arguments.contains("--ui-testing-three-dinner-seat") })
+                                        phase: { _ in .draft }, basketPrepAccess: {
+                                            DinnerDecisionUIFixture.comparesWeek || ProcessInfo.processInfo.arguments.contains("--ui-testing-three-dinner-seat")
+                                        })
         await DinnerDecisionUIFixture.prepareCheckout(dinner, pickup: pickup)
         model = dinner
     }

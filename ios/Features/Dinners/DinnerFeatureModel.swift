@@ -46,6 +46,8 @@ extension DinnerWorkspaceStore {
     let clock: () -> Date
     private(set) weak var repeatWeekPickup: PickupModel?
     private weak var swapPickup: PickupModel?
+    private weak var weekPickup: PickupModel?
+    private var weekPackSelections: [LedgerPackSelection] = []
     private var swapReview: DinnerSwapReview?
     var currentSwapReview: DinnerSwapReview? {
         guard let swapReview, canReviewPreview, swapReview.preview.proposal.id == preview?.proposal.id else { return nil }
@@ -120,7 +122,7 @@ extension DinnerWorkspaceStore {
     }
     var canReviewPreview: Bool {
         guard let preview, let access = try? access(for: preview.proposal.shopID) else { return false }
-        return canRead(preview.proposal, access: access)
+        return canRead(preview.proposal, access: access) && weekIsCurrent(preview.proposal)
     }
     var savedProposals: [DinnerProposal] {
         guard store.ready, !store.saving, !store.hasPendingSave,
@@ -140,7 +142,7 @@ extension DinnerWorkspaceStore {
         return true
     }
     private func canUseDinnerTools(for proposal: DinnerProposal, access: DinnerAccessContext, freeDinners: [UUID]) -> Bool {
-        if proposal.tool == .threeDinnerBasket {
+        if proposal.tool.isMealBasket {
             return basketPrepAccess() && access.hasPaidTools && access.canReadBudget
         }
         if (proposal.tool == .quoteAdoption || proposal.tool == .pairing) && !access.canReadBudget { return false }
@@ -189,6 +191,38 @@ extension DinnerWorkspaceStore {
             error = nil; notice = nil; return true
         } catch { preview = nil; fail(error); return false }
     }
+    /// Saved pantry dinners and recovered schedules can change independently
+    /// of the local list. Recheck them before display, approval and durable retry.
+    private func weekIsCurrent(_ proposal: DinnerProposal) -> Bool {
+        guard proposal.tool == .weekComparison else { return true }
+        guard let pickup = weekPickup, pickup.ready, !pickup.saving, !pickup.hasPendingSave,
+              pickup.journeys.first(where: { $0.id == proposal.shopID })?.closedAt == nil,
+              phaseProvider(proposal.shopID) == .draft, shop?.revisionID == proposal.baseRevisionID,
+              state.revisionID == proposal.planningRevisionID,
+              workspace.packSelections.filter({ $0.shopID == proposal.shopID }) == weekPackSelections,
+              let current = try? currentMeals(pickup: pickup) else { return false }
+        return proposal.changes.allSatisfy { change in
+            guard case .choose(let meal) = change, let day = meal.day,
+                  meal.acceptedDinnerID != nil || workspace.mealTemplates.contains(meal.template) else { return false }
+            return WeekComparison.canPlan(day, at: clock()) && current.on(day).isEmpty && current.cooked(on: day).isEmpty
+        }
+    }
+
+    func prepareWeek(_ plan: WeekComparison.Plan, pickup: PickupModel) -> Bool {
+        guard editable, basketPrepAccess(), let shop else { return false }
+        do {
+            let value = try plan.preview(lunchName: dinnerPlanText("Reserved lunch"), workspace: workspace,
+                access: access(for: shop.id), phase: phaseProvider(shop.id), at: clock())
+            weekPickup = pickup
+            weekPackSelections = workspace.packSelections.filter { $0.shopID == shop.id }
+            guard weekIsCurrent(value.proposal) else { throw DinnerPlanningError.stalePreview }
+            preview = value
+            error = nil
+            notice = nil
+            return true
+        } catch { fail(error); return false }
+    }
+
     func installRepeatWeek(_ value: DinnerPreview, pantryBasis: DinnerPantrySupply.Basis?, pickup: PickupModel) {
         repeatWeekPickup = pickup
         preview = value
@@ -295,14 +329,14 @@ extension DinnerWorkspaceStore {
     @discardableResult func applyPreview() async -> Bool {
         guard canApply, let reviewed = preview else { fail(DinnerPlanningError.forbidden); return false }
         var authorize = repeatWeekAuthorization(for: reviewed.proposal)
-        if reviewed.proposal.tool == .threeDinnerBasket {
+        if reviewed.proposal.tool.isMealBasket {
             let proposal = reviewed.proposal
             let identity = editorIdentity
             authorize = { [weak self] in
                 guard let self, let identity, self.basketPrepAccess(), self.editorIdentity == identity, self.shop?.id == proposal.shopID,
                       self.phaseProvider(proposal.shopID) == .draft, let access = try? self.access(for: proposal.shopID)
                 else { return false }
-                return access.hasPaidTools && access.canReadBudget && access.actorID == proposal.authorID &&
+                return self.weekIsCurrent(proposal) && access.hasPaidTools && access.canReadBudget && access.actorID == proposal.authorID &&
                     access.actorID == access.assignedShopperID
             }
         }
@@ -321,15 +355,24 @@ extension DinnerWorkspaceStore {
                 return
             }
             _ = try DinnerPlanningEngine.apply(reviewed.proposal, ledger: &workspace.shops[index],
-                state: &workspace.dinnerPlanning, access: access, phase: self.phaseProvider(reviewed.proposal.shopID), at: now)
+                state: &workspace.dinnerPlanning, access: access, phase: self.phaseProvider(reviewed.proposal.shopID), at: now,
+                savedTemplates: workspace.mealTemplates)
         }
         if ok { preview = nil; notice = dinnerText("Dinner changes saved.") }
         return ok
     }
     @discardableResult func savePreviewAsProposal() async -> Bool {
         guard canReviewPreview, let reviewed = preview, !reviewed.proposal.isIsolatedPreview else { return false }
+        var authorize: (@MainActor () -> Bool)?
+        if reviewed.proposal.tool == .weekComparison {
+            let identity = editorIdentity
+            authorize = { [weak self] in
+                guard let self, let identity, self.editorIdentity == identity else { return false }
+                return self.paid && self.basketPrepAccess() && self.budgetVisible && self.weekIsCurrent(reviewed.proposal)
+            }
+        }
         let ok = await mutate(key: "dinner-proposal-\(reviewed.proposal.id)", shopID: reviewed.proposal.shopID,
-            reviewedPantryBasis: reviewedPantryBasis) { workspace, _, access, now in
+            reviewedPantryBasis: reviewedPantryBasis, reauthorize: authorize) { workspace, _, access, now in
             guard self.canUseDinnerTools(for: reviewed.proposal, access: access, freeDinners: workspace.dinnerPlanning.freeReusableDinnerIDs)
             else { throw DinnerPlanningError.forbidden }
             try workspace.dinnerPlanning.saveProposal(reviewed.proposal, access: access, at: now)
@@ -561,7 +604,7 @@ extension DinnerWorkspaceStore {
             error = nil; return true
         } catch { preview = nil; fail(error); return false }
     }
-    private func mutate(key: String, shopID: UUID, reviewedPantryBasis: LedgerCanonicalPackStockEvidence.Basis? = nil,
+    func mutate(key: String, shopID: UUID, reviewedPantryBasis: LedgerCanonicalPackStockEvidence.Basis? = nil,
                         reauthorize: (@MainActor () -> Bool)? = nil,
                         edit: (inout LedgerWorkspace, Int, DinnerAccessContext, Date) throws -> Void) async -> Bool {
         guard editable else { return false }
