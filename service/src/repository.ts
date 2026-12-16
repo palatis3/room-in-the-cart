@@ -221,6 +221,9 @@ export class HouseholdRepository {
       capabilities:[...(!ctx.ownRequestsOnly&&!ctx.viewGrantId&&!helperRole&&ctx.member.kind==='adult'&&shop&&['draft','frozen','placed'].includes(shop.phase)&&
         (isShopper||ctx.member.organizer||ctx.member.can_contribute)&&await adultCheckCapability(ctx,billing)?
           [...(shop.phase==='draft'?['adult_checks']:[]),'cook_step_handoff']:[]),
+        ...(includeSharedContentSafety&&this.options.sharedContentSafety&&this.options.moderationRetentionDays&&
+          shop?.phase==='draft'&&!ctx.ownRequestsOnly&&!ctx.viewGrantId&&!helperRole&&ctx.member.kind==='adult'&&
+          (isShopper||ctx.member.organizer||ctx.member.can_contribute)?['home_item_checks']:[]),
         ...(adultPickup&&shop&&['draft','frozen'].includes(shop.phase)&&this.options.sharedContentSafety&&this.options.moderationRetentionDays
         ?[...(this.options.tripSubstitutions?['trip_substitutions']:[]),...(this.options.sharedPicking?['shared_picking']:[])]:[]),
         ...(adultPickup&&this.options.adultLastCall?['adult_last_call']:[]),

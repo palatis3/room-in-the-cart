@@ -34,8 +34,8 @@ struct LedgerMealsView: View {
                     Button(ledgerText("Start pickup")) { sheet = .newShop }.buttonStyle(PrimaryAction())
                 }
             }.disabled(!model.ready || model.saving || model.hasPendingSave)
-            Section(ledgerText("Your reusable dinner")) {
-                if let template = model.workspace.mealTemplates.first {
+            Section(favoriteText("Favorite dinners")) {
+                ForEach(model.workspace.favoriteTemplates) { template in
                     VStack(alignment: .leading, spacing: 10) {
                         Text(template.title).font(.headline)
                         Text(ledgerFormat("Servings: %@", amountText(template.servings)))
@@ -46,8 +46,9 @@ struct LedgerMealsView: View {
                         .accessibilityIdentifier("ledgerChooseTemplate")
                     Button(ledgerText("Edit usual dinner")) { sheet = .editTemplate(template.id) }
                         .disabled(model.saving || model.hasPendingSave)
-                } else {
-                    Text(ledgerText("Save one familiar dinner to use again. Each chosen dinner is a separate copy."))
+                }
+                if model.workspace.hasRoomForFavorite {
+                    Text(favoriteText("Keep up to three favorites on Free. Each planned dinner is a separate copy."))
                     Button(ledgerText("Save a familiar dinner")) { sheet = .newTemplate }
                         .disabled(!model.ready || model.saving || model.hasPendingSave)
                         .accessibilityIdentifier("ledgerNewTemplate")

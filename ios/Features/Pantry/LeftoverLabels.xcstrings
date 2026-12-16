@@ -1,0 +1,454 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Anyone with the image can read the label. Only this private pantry can use its code.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone with the image can read the label. Only this private pantry can use its code."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cualquiera que tenga la imagen puede leer la etiqueta. El código solo funciona en esta despensa privada."
+          }
+        }
+      }
+    },
+    "Available when labeled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available when labeled"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disponibles al etiquetar"
+          }
+        }
+      }
+    },
+    "Check before serving. Open Leftover labels in My Pantry on this device.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check before serving. Open Leftover labels in My Pantry on this device."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antes de servir, abre Etiquetas de sobras en Mi despensa en este dispositivo."
+          }
+        }
+      }
+    },
+    "Check the remaining portions and reservations in My Pantry before making a label.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the remaining portions and reservations in My Pantry before making a label."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa cuántas porciones quedan y cuáles están reservadas en Mi despensa antes de crear una etiqueta."
+          }
+        }
+      }
+    },
+    "Claim 1 serving": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claim 1 serving"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomar 1 porción"
+          }
+        }
+      }
+    },
+    "Close this label and refresh My Pantry to check the latest count and reservations.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close this label and refresh My Pantry to check the latest count and reservations."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cierra la etiqueta y actualiza Mi despensa para revisar el recuento y las reservas actuales."
+          }
+        }
+      }
+    },
+    "Confirm serving": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm serving"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmar porción"
+          }
+        }
+      }
+    },
+    "Container label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Container label"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etiqueta del recipiente"
+          }
+        }
+      }
+    },
+    "Couldn’t prepare this label. Reopen it to try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t prepare this label. Reopen it to try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo preparar la etiqueta. Vuelve a abrirla para intentarlo de nuevo."
+          }
+        }
+      }
+    },
+    "Count the portions left after cooking to make your first label.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Count the portions left after cooking to make your first label."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuenta las porciones que sobraron al cocinar para crear tu primera etiqueta."
+          }
+        }
+      }
+    },
+    "Create container label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create container label"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear etiqueta para el recipiente"
+          }
+        }
+      }
+    },
+    "Leftover labels": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leftover labels"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etiquetas de sobras"
+          }
+        }
+      }
+    },
+    "Make a label or scan one to claim a serving.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make a label or scan one to claim a serving."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crea una etiqueta o escanéala para tomar una porción."
+          }
+        }
+      }
+    },
+    "My Pantry checks reservations again before subtracting one serving.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Pantry checks reservations again before subtracting one serving."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mi despensa vuelve a revisar las reservas antes de descontar una porción."
+          }
+        }
+      }
+    },
+    "No counted leftovers match that code here. Check the code and the batch in My Pantry.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No counted leftovers match that code here. Check the code and the batch in My Pantry."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay sobras contadas con ese código. Revisa el código y el lote en Mi despensa."
+          }
+        }
+      }
+    },
+    "One serving claimed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One serving claimed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se descontó una porción"
+          }
+        }
+      }
+    },
+    "Only batches with a confirmed count and known reservations appear here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only batches with a confirmed count and known reservations appear here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquí solo aparecen los lotes con el recuento y las reservas confirmados."
+          }
+        }
+      }
+    },
+    "Open label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open label"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir etiqueta"
+          }
+        }
+      }
+    },
+    "Portions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porciones"
+          }
+        }
+      }
+    },
+    "Portions left": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portions left"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porciones restantes"
+          }
+        }
+      }
+    },
+    "Print label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Print label"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imprimir etiqueta"
+          }
+        }
+      }
+    },
+    "Private code": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private code"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código privado"
+          }
+        }
+      }
+    },
+    "Reserved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reserved"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reservadas"
+          }
+        }
+      }
+    },
+    "Return to Pantry tools to review the pending save.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return to Pantry tools to review the pending save."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a Herramientas de la despensa para revisar el cambio pendiente."
+          }
+        }
+      }
+    },
+    "Share label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share label"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir etiqueta"
+          }
+        }
+      }
+    },
+    "Take one serving from this batch?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take one serving from this batch?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Quieres tomar una porción de este lote?"
+          }
+        }
+      }
+    },
+    "There isn’t a whole serving free after reservations.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There isn’t a whole serving free after reservations."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Después de las reservas no queda una porción completa disponible."
+          }
+        }
+      }
+    },
+    "This pantry only": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This pantry only"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo en esta despensa"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -329,22 +329,26 @@ import RecordArchive
         let ledgerRevision: Int64
         let ingredients: [UUID: Food]
         let equipmentConfirmed: Bool
+        let bundled: Bool
     }
 
-    func recountLinks(for recipe: MealTemplate) -> RecountLinks? {
-        guard let input, isBundledRecipe(recipe) else { return nil }
+    func recountLinks(for recipe: MealTemplate, includeSaved: Bool = false) -> RecountLinks? {
+        let bundled = isBundledRecipe(recipe)
+        guard let input, bundled || (includeSaved && recipes.contains(recipe)) else { return nil }
         let products = matches[recipe.id, default: [:]].compactMapValues { id in
             input.foods.first { $0.id == id && $0.productDigest != nil }
         }
         return RecountLinks(recipe: recipe, basis: input.basis, owner: input.feedbackOwner,
-            ledgerRevision: input.ledgerRevision, ingredients: products, equipmentConfirmed: confirmedEquipment.contains(recipe.id))
+            ledgerRevision: input.ledgerRevision, ingredients: products, equipmentConfirmed: confirmedEquipment.contains(recipe.id),
+            bundled: bundled)
     }
 
     func restoreAfterRecount(_ prior: RecountLinks, savedRevision: Int64) throws {
         guard let input, input.basis.originID == prior.basis.originID, input.basis.sourceHeads == prior.basis.sourceHeads,
               input.basis.inventoryRevision == savedRevision, savedRevision > prior.basis.inventoryRevision,
               savedRevision - prior.basis.inventoryRevision == 1, input.ledgerRevision == prior.ledgerRevision,
-              input.feedbackOwner == prior.owner, isBundledRecipe(prior.recipe) else { throw Failure.stale }
+              input.feedbackOwner == prior.owner,
+              prior.bundled ? isBundledRecipe(prior.recipe) : recipes.contains(prior.recipe) else { throw Failure.stale }
         let current = Dictionary(uniqueKeysWithValues: input.foods.map { ($0.id, $0) })
         for (ingredient, old) in prior.ingredients where current[old.id]?.productDigest == old.productDigest {
             guard let food = current[old.id], let line = prior.recipe.ingredients.first(where: { $0.id == ingredient }),
@@ -519,17 +523,15 @@ import RecordArchive
         guard coverage.issues.isEmpty, let amount = coverage.shortfall else { return nil }
         return Quantity(amount: amount, unit: coverage.unit, originalLiteral: amount.description)
     }
-    static func saveReviewedTemplate(_ candidate: MealTemplate, editing source: MealTemplate?, in workspace: inout LedgerWorkspace) throws {
+    static func saveReviewedTemplate(_ candidate: MealTemplate, editing source: MealTemplate?, replacing prior: DinnerFavorite? = nil,
+                                     in workspace: inout LedgerWorkspace) throws {
         try candidate.validate()
         if let source, let index = workspace.mealTemplates.firstIndex(of: source) {
-            guard source.id == candidate.id else { throw Failure.recipeChanged }
+            guard source.id == candidate.id, prior == nil else { throw Failure.recipeChanged }
             workspace.mealTemplates[index] = candidate
         } else {
             if let source, !workspace.dinnerPlanning.acceptedDinners.contains(where: { $0.template == source }) { throw Failure.recipeChanged }
-            // The first slot is the Free reusable recipe. Imported older files
-            // can contain additional templates; replacing Free must retain them.
-            if workspace.mealTemplates.isEmpty { workspace.mealTemplates.append(candidate) }
-            else { workspace.mealTemplates[0] = candidate }
+            try workspace.saveFavoriteTemplate(candidate, replacing: prior)
         }
     }
     static func canChoose(_ review: PantryMealMatcher.Review) -> Bool {

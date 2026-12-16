@@ -113,6 +113,9 @@ struct PantrySetupView: View {
                                 .listRowBackground(Theme.canvas)
                             }
                         }
+                        if startsEmpty && destination == .home {
+                            Section { ThreeFoodsLink() }
+                        }
                         if startsEmpty && destination == .receipts {
                             HistoryPanel(pantryText("No reviewed receipts on this iPhone yet."),
                                          detail: shopText("My Pantry keeps receipts on this iPhone and lets you review food before adding it."),

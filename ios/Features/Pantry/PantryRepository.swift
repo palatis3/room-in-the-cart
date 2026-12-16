@@ -514,11 +514,21 @@ final class PantryRepository {
 
     func discardHistory(foodID: UUID, basis: InventoryState, at now: Date) async throws -> [PantryDiscardRow] {
         let current = try await loadForEditing(at: now)
-        guard current.state == basis else { throw PantryConsumptionFailure.stale }
+        return try await discardHistory(foodIDs: [foodID], in: current, basis: basis)
+    }
+
+    /// Shopping already has a complete pantry read. Resolve all matching products
+    /// together, with the same undo rules and read limits as the history screen.
+    func discardHistory(foodIDs: Set<UUID>, in current: Snapshot, basis: InventoryState) async throws -> [PantryDiscardRow] {
+        try requireAccess()
+        guard current.state == basis, basis.active, basis.workspaceID == originID,
+              try readPending() == nil, try await store.inventoryState() == basis else { throw PantryConsumptionFailure.stale }
         var rows: [PantryDiscardRow] = []
         var undone = Set<UUID>()
         var bytes = 0, count = 0
-        for lot in current.lots where lot.foodID == foodID {
+        for lot in current.lots where foodIDs.contains(lot.foodID) && (lot.discardedTimes ?? 0) > 0 {
+            try Task.checkCancellation()
+            try requireAccess()
             if let archived = try await archivedActions?(lot) {
                 try requireAccess()
                 guard count <= limits.observations - archived.discards.count else { throw InventoryError.capacity }
@@ -535,7 +545,7 @@ final class PantryRepository {
                 }
             }
         }
-        guard try await store.inventoryState() == basis else { throw PantryConsumptionFailure.stale }
+        guard try await store.inventoryState() == basis, try readPending() == nil else { throw PantryConsumptionFailure.stale }
         try requireAccess()
         guard Set(rows.map(\.id)).count == rows.count else { throw Failure.invalidProvenance }
         return rows.filter { !undone.contains($0.id) }.sorted { ($0.date, $0.id.uuidString) > ($1.date, $1.id.uuidString) }

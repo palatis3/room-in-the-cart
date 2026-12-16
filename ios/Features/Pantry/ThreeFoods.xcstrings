@@ -1,0 +1,715 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Add another line": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add another line"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar otra línea"
+          }
+        }
+      }
+    },
+    "Add to list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar a la lista"
+          }
+        }
+      }
+    },
+    "Added to list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added to list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se agregó a la lista"
+          }
+        }
+      }
+    },
+    "Already on this list. Adding another line will keep both amounts.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already on this list. Adding another line will keep both amounts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya está en la lista. Si agregas otra línea, se conservarán ambas cantidades."
+          }
+        }
+      }
+    },
+    "Available": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disponible"
+          }
+        }
+      }
+    },
+    "Based on your three foods only. Check ingredients and any restrictions before cooking.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Based on your three foods only. Check ingredients and any restrictions before cooking."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se consideran tus tres alimentos. Revisa los ingredientes y las restricciones antes de cocinar."
+          }
+        }
+      }
+    },
+    "Check amounts": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check amounts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa las cantidades"
+          }
+        }
+      }
+    },
+    "Check one amount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check one amount"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa una cantidad"
+          }
+        }
+      }
+    },
+    "Tap a food to enter its amount. Nothing goes on your list until you confirm.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap a food to enter its amount. Nothing goes on your list until you confirm."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca un alimento para indicar la cantidad. Nada se agrega a la lista sin tu confirmación."
+          }
+        }
+      }
+    },
+    "Check what’s available": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check what’s available"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar lo disponible"
+          }
+        }
+      }
+    },
+    "Choose a food": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a food"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir un alimento"
+          }
+        }
+      }
+    },
+    "Choose three different foods.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose three different foods."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige tres alimentos distintos."
+          }
+        }
+      }
+    },
+    "Choose three foods for two people. Leave amounts blank if you’re unsure. This won’t change your pantry.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose three foods for two people. Leave amounts blank if you’re unsure. This won’t change your pantry."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige tres alimentos para dos personas. Si no sabes las cantidades, déjalas en blanco. Tu despensa no cambiará."
+          }
+        }
+      }
+    },
+    "Cook now": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cook now"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cocina ahora"
+          }
+        }
+      }
+    },
+    "Couldn’t add this item. Check your list and review again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t add this item. Check your list and review again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo agregar. Comprueba la lista y vuelve a revisar."
+          }
+        }
+      }
+    },
+    "Create list and add item": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create list and add item"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear lista y agregar el producto"
+          }
+        }
+      }
+    },
+    "Dinner for two": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dinner for two"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cena para dos"
+          }
+        }
+      }
+    },
+    "Divide the filling among the warm tortillas and roll them up.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Divide the filling among the warm tortillas and roll them up."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reparte el relleno entre las tortillas calientes y enróllalas."
+          }
+        }
+      }
+    },
+    "Edit my foods": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit my foods"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar mis alimentos"
+          }
+        }
+      }
+    },
+    "Find dinners": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find dinners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar cenas"
+          }
+        }
+      }
+    },
+    "Food": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Food"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alimento"
+          }
+        }
+      }
+    },
+    "Groceries for two": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groceries for two"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compras para dos"
+          }
+        }
+      }
+    },
+    "Held": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Held"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reservado"
+          }
+        }
+      }
+    },
+    "I can use a stovetop": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I can use a stovetop"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedo usar una estufa"
+          }
+        }
+      }
+    },
+    "Ingredients and steps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingredients and steps"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingredientes y pasos"
+          }
+        }
+      }
+    },
+    "No close match yet. Try cooked beans, tortillas and shredded cabbage, or check your amounts and kitchen settings.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No close match yet. Try cooked beans, tortillas and shredded cabbage, or check your amounts and kitchen settings."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay coincidencias cercanas. Prueba con frijoles cocidos, tortillas y col rallada o revisa las cantidades y tus preferencias de cocina."
+          }
+        }
+      }
+    },
+    "No exact match. Keep this food aside or choose the closest recipe ingredient you can confirm.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No exact match. Keep this food aside or choose the closest recipe ingredient you can confirm."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay coincidencias exactas. Deja este alimento aparte o elige un ingrediente que puedas confirmar."
+          }
+        }
+      }
+    },
+    "One item away": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One item away"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te falta un ingrediente"
+          }
+        }
+      }
+    },
+    "Only add this if you’ve checked that it’s missing. Your pantry and dinner plan stay as they are.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only add this if you’ve checked that it’s missing. Your pantry and dinner plan stay as they are."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrégalo solo si confirmaste que te falta. Tu despensa y tu plan de cenas seguirán igual."
+          }
+        }
+      }
+    },
+    "Recent receipts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent receipts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recibos recientes"
+          }
+        }
+      }
+    },
+    "Recipe ingredients": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recipe ingredients"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingredientes de recetas"
+          }
+        }
+      }
+    },
+    "Review missing item": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review missing item"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar lo que falta"
+          }
+        }
+      }
+    },
+    "See what you can cook or what’s missing.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See what you can cook or what’s missing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descubre qué puedes cocinar o qué te falta."
+          }
+        }
+      }
+    },
+    "Spinach": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spinach"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espinacas"
+          }
+        }
+      }
+    },
+    "Spinach and egg wraps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spinach and egg wraps"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tacos de huevo con espinacas"
+          }
+        }
+      }
+    },
+    "Start with three foods": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start with three foods"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empieza con tres alimentos"
+          }
+        }
+      }
+    },
+    "Three foods": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Three foods"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tres alimentos"
+          }
+        }
+      }
+    },
+    "Total": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total"
+          }
+        }
+      }
+    },
+    "Unsure": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsure"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sé"
+          }
+        }
+      }
+    },
+    "Use a number like 1 or 0.5. Held can’t exceed the total.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use a number like 1 or 0.5. Held can’t exceed the total."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa un número como 1 o 0.5. La cantidad reservada no puede superar el total."
+          }
+        }
+      }
+    },
+    "Use what you have today. Include any food you’re saving for later in the total and enter it under Held.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use what you have today. Include any food you’re saving for later in the total and enter it under Held."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa lo que tienes hoy. Incluye en el total lo que guardas para después y anótalo también en «Reservado»."
+          }
+        }
+      }
+    },
+    "What’s in your kitchen?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What’s in your kitchen?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué tienes en la cocina?"
+          }
+        }
+      }
+    },
+    "Wilt the washed spinach in a nonstick skillet.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wilt the washed spinach in a nonstick skillet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saltea las espinacas lavadas en un sartén antiadherente hasta que se ablanden."
+          }
+        }
+      }
+    },
+    "Your current list is locked. This creates a new list and leaves the order unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your current list is locked. This creates a new list and leaves the order unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu lista actual está bloqueada. Se creará una lista nueva sin cambiar el pedido."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

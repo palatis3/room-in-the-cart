@@ -611,6 +611,28 @@ import CoreDomain
         }, phase: { _ in .draft }, clock: { self.now })
         XCTAssertFalse(model.prepare([.choose(PlannedDinner(template: try recipe()))])); XCTAssertFalse(model.accessAvailable)
     }
+    func testAcceptedRecipeCannotDisplaceAFullSetOfPrivateFavorites() async throws {
+        let (store, model) = fixture()
+        let originals = try [recipe(), recipe(), recipe()]
+        for dinner in originals {
+            try TonightMealModel.saveReviewedTemplate(dinner, editing: nil, in: &store.workspace)
+        }
+        var edited = originals[1]
+        edited.revision += 1
+        edited.title = "Updated backup"
+        try TonightMealModel.saveReviewedTemplate(edited, editing: originals[1], in: &store.workspace)
+        let saved = await model.accept(try recipe(), id: UUID(), fallback: false)
+        XCTAssertTrue(saved)
+        let version = try XCTUnwrap(model.state.acceptedDinners.first)
+        XCTAssertFalse(model.choose(version, day: nil))
+        XCTAssertEqual(store.workspace.dinnerFavorites.map(\.template), [originals[0], edited, originals[2]])
+        let switched = await model.selectFavorite(.accepted(version), replacing: .saved(edited))
+        XCTAssertTrue(switched)
+        XCTAssertTrue(model.choose(version, day: nil))
+        XCTAssertTrue(store.workspace.mealTemplates.contains(edited))
+        XCTAssertTrue(store.workspace.shops[0].lines.isEmpty)
+    }
+
     func testIdeaAcceptDoesNotChooseAndFreeSlotSwitchIsExplicit() async throws {
         let (store, model) = fixture()
         let idea = try model.newIdea(seed: 0, exclusions: [], manual: recipe())
@@ -620,9 +642,19 @@ import CoreDomain
         XCTAssertEqual(store.workspace.dinnerPlanning.freeReusableDinnerID, firstID)
         let secondID = UUID(); let saved = await model.accept(try recipe(), id: secondID, fallback: true); XCTAssertTrue(saved)
         let second = try XCTUnwrap(model.state.acceptedDinners.first { $0.id == secondID })
+        XCTAssertTrue(model.choose(second, day: nil))
+        model.cancelPreview()
+        for _ in 0..<2 {
+            let saved = await model.accept(try recipe(), id: UUID(), fallback: false)
+            XCTAssertTrue(saved)
+        }
+        let fourth = model.state.acceptedDinners[3]
+        XCTAssertFalse(model.choose(fourth, day: nil))
+        let switched = await model.selectFavorite(.accepted(fourth), replacing: .accepted(second))
+        XCTAssertTrue(switched)
         XCTAssertFalse(model.choose(second, day: nil))
-        let switched = await model.selectFree(secondID); XCTAssertTrue(switched)
-        XCTAssertTrue(model.choose(second, day: nil)); XCTAssertTrue(store.workspace.shops[0].mealOccurrences.isEmpty)
+        XCTAssertTrue(model.choose(fourth, day: nil))
+        XCTAssertTrue(store.workspace.shops[0].mealOccurrences.isEmpty)
     }
     func testUndatedOccurrenceGetsCivilDateWithoutNewNeeds() async throws {
         let (store, model) = fixture()
@@ -941,9 +973,10 @@ import CoreDomain
                 assignedShopperID: "local", canPlan: true, canReadBudget: true, hasPaidTools: seated,
                 roleRevision: 0, verifiedAt: self.now, validUntil: self.now.addingTimeInterval(3600))
         }, phase: { _ in .draft }, clock: { self.now })
-        let first = UUID(), second = UUID()
+        let first = UUID(), fourth = UUID()
         _ = await model.accept(try recipe(), id: first, fallback: false)
-        _ = await model.accept(try recipe(), id: second, fallback: true)
+        for _ in 0..<2 { _ = await model.accept(try recipe(), id: UUID(), fallback: false) }
+        _ = await model.accept(try recipe(), id: fourth, fallback: true)
         let entry = DinnerRotationEntry(acceptedDinnerID: first, dayOffset: 0)
         let rotation = DinnerRotation(title: "Monday", entries: [entry])
         let saved = await model.saveRotation(rotation)
@@ -961,7 +994,7 @@ import CoreDomain
         model.endDecision(restoring: pending)
         XCTAssertNil(model.preview)
         seated = true
-        let other = try XCTUnwrap(model.state.acceptedDinners.first { $0.id == second })
+        let other = try XCTUnwrap(model.state.acceptedDinners.first { $0.id == fourth })
         XCTAssertTrue(model.choose(other, day: start))
         XCTAssertTrue(model.canApply)
         seated = false

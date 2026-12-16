@@ -127,6 +127,7 @@ public struct PinnedShopCoupon: Codable, Equatable, Sendable {
     public let pickCheck: CouponPackCheck?
     public let checkedAt: Date?
     public internal(set) var receipt: CouponReceiptEvidence?
+    public internal(set) var recovery: CouponRecovery? = nil
     public var missingQualifyingDiscount: Bool {
         guard clipped, let receipt, receipt.discount == .absent else { return false }
         return terms.qualification(on: receipt.day, check: receipt.check) == .qualifies
@@ -137,6 +138,10 @@ public struct PinnedShopCoupon: Codable, Equatable, Sendable {
         try terms.validate()
         try pickCheck?.validate()
         try receipt?.validate()
+        if let recovery {
+            guard missingQualifyingDiscount, let receipt else { throw LedgerError.invalid("couponRecovery") }
+            try recovery.validate(currency: currency, purchase: receipt.day)
+        }
         guard (pickCheck == nil) == (checkedAt == nil),
               checkedAt?.timeIntervalSinceReferenceDate.isFinite != false else { throw LedgerError.invalid("couponCheck") }
     }
@@ -160,6 +165,7 @@ extension ShoppingLedger {
         try updateBudgetLine(lineID, revision: expectedRevision, operation: "clearCouponReceipt") { line in
             guard var coupon = line.pinnedCoupon, coupon.receipt != nil else { throw LedgerError.stalePreview }
             coupon.receipt = nil
+            coupon.recovery = nil
             line.pinnedCoupon = coupon
         }
     }
@@ -175,7 +181,7 @@ extension ShoppingLedger {
             }) else { throw LedgerError.invalid("couponDiscountAlreadyReviewed") }
         }
         try updateBudgetLine(lineID, revision: expectedRevision, operation: "couponReceipt") { line in
-            guard var pin = line.pinnedCoupon,
+            guard var pin = line.pinnedCoupon, pin.recovery == nil || pin.receipt == evidence,
                   pin.receipt == nil || pin.receipt?.receiptID == evidence.receiptID else { throw LedgerError.stalePreview }
             pin.receipt = evidence
             line.pinnedCoupon = pin

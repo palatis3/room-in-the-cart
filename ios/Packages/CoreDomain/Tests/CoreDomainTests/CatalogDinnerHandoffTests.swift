@@ -128,13 +128,51 @@ final class CatalogDinnerHandoffTests: XCTestCase {
         try data.validate()
     }
 
+    func testThirdFavoriteOnNextShopAddsOnlyMissingAmountAndRejectsChangedSelection() throws {
+        let previous = ShoppingLedger(title: "Last week")
+        let rice = MealIngredient(name: "Rice", quantity: .init(amount: .one, unit: .cup, originalLiteral: "1 cup"))
+        let riceID = UUID()
+        let dinner = MealTemplate(title: "Rice and peas", ingredients: [rice, peas])
+        var data = LedgerWorkspace(shops: [previous, shop], selectedShopID: shop.id)
+        for template in [MealTemplate(title: "Tacos"), MealTemplate(title: "Soup"), dinner] {
+            try data.saveFavoriteTemplate(template)
+        }
+        data = try JSONDecoder().decode(LedgerWorkspace.self, from: JSONEncoder().encode(data))
+        let favorite = try XCTUnwrap(data.dinnerFavorites.last)
+        let match = try PantryMealMatcher.review(recipe: favorite.template, reviewedFoods: [rice.id: riceID, peas.id: foodID],
+            globallyFreeLots: [
+                .init(id: UUID(), foodID: riceID, name: "Rice", usable: try XCTUnwrap(rice.quantity), confirmedAt: now),
+                .init(id: UUID(), foodID: foodID, name: "Peas",
+                      usable: .init(amount: try Rational(3, 4), unit: .cup, originalLiteral: "3/4 cup"), confirmedAt: now)
+            ], unresolvedFoods: [], profile: nil)
+        let plan = try RecipeShoppingPlan(original: dinner, saved: true, match: match, basis: basis)
+        XCTAssertEqual(plan.missing.map(\.id), [peas.id])
+        let review = try SavedDinnerReview(recipe: dinner, action: .groceries([peas.id]), workspace: data, access: access(),
+                                           phase: .draft, at: now, shopping: plan)
+        var changed = data
+        try changed.saveFavoriteTemplate(MealTemplate(title: "Bread"), replacing: favorite)
+        XCTAssertThrowsError(try review.apply(to: &changed, access: access(), phase: .draft, at: now, pantryBasis: basis))
+        XCTAssertTrue(changed.shops[1].lines.isEmpty)
+        XCTAssertThrowsError(try review.apply(to: &data, access: access(), phase: .draft, at: now))
+        for _ in 0..<2 {
+            try review.apply(to: &data, access: access(), phase: .draft, at: now, pantryBasis: basis)
+        }
+        XCTAssertEqual(data.shops[0], previous)
+        XCTAssertTrue(data.shops[1].mealOccurrences.isEmpty)
+        XCTAssertEqual(data.shops[1].lines.map(\.name), ["Peas"])
+        XCTAssertEqual(data.shops[1].contributions.first?.quantity?.amount, try Rational(1, 4))
+        try data.validate()
+    }
+
     func testRetainedPaidTemplatesAndAcceptedDinnersCannotBePlannedAfterDowngrade() throws {
         let freeRecipe = MealTemplate(title: "My Free dinner", ingredients: [peas])
         let acceptedID = UUID()
         var templates = workspace
-        templates.mealTemplates = [freeRecipe, recipe]
+        templates.mealTemplates = [freeRecipe, MealTemplate(title: "Dinner 2"), MealTemplate(title: "Dinner 3"), recipe]
         var library = workspace
-        try library.dinnerPlanning.accept(.init(id: UUID(), template: freeRecipe, acceptedAt: now), access: access(), at: now)
+        for template in templates.mealTemplates.prefix(3) {
+            try library.dinnerPlanning.accept(.init(id: UUID(), template: template, acceptedAt: now), access: access(), at: now)
+        }
         try library.dinnerPlanning.accept(.init(id: acceptedID, template: recipe, acceptedAt: now), access: access(paid: true), at: now)
         let match = try match()
         for (initial, expectedAcceptedID) in [(templates, nil), (library, Optional(acceptedID))] {
@@ -158,7 +196,7 @@ final class CatalogDinnerHandoffTests: XCTestCase {
             XCTAssertEqual(data.shops[0].mealOccurrences.count, 1)
             try data.validate()
         }
-        try library.dinnerPlanning.selectFreeReusableDinner(acceptedID, access: access(), at: now)
+        try library.selectDinnerFavorite(.accepted(library.dinnerPlanning.acceptedDinners[3]), replacing: library.dinnerFavorites[0], access: access(), at: now)
         let freePreview = try TonightDinnerSelection.prepare(match: match, destination: shop, createsPickup: false,
             workspace: library, access: access(), phase: .draft, now: now)
         try freePreview.apply(to: &library, access: access(), phase: .draft, now: now)

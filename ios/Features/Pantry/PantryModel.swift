@@ -158,6 +158,19 @@ final class PantryModel: ObservableObject, PantryErasureObserver {
         return rows
     }
 
+    func permitsLeftoverLabels(in origin: UUID) -> Bool {
+        phase == .ready && snapshot?.state.workspaceID == origin && (try? repository.requireAccess()) != nil
+    }
+
+    func leftoverLabels() async throws -> [LeftoverLabel] {
+        guard canEdit, let snapshot else { throw PantryConsumptionFailure.stale }
+        let token = generation
+        let labels = try await repository.leftoverLabels(in: snapshot)
+        try requireConsumptionAccess()
+        guard token == generation, canEdit, self.snapshot?.state == snapshot.state else { throw PantryConsumptionFailure.stale }
+        return labels
+    }
+
     func saveConsumption(_ consumption: PantryConsumptionReview) async throws {
         let entry = consumption.entry
         guard canEdit, let basis = snapshot?.state, basis.workspaceID == entry.command.originID,
@@ -660,6 +673,13 @@ final class PantryModel: ObservableObject, PantryErasureObserver {
         let token = generation
         let rows = try await repository.discardHistory(foodID: foodID, basis: basis, at: clock())
         guard canEdit, snapshot?.state == basis, token == generation else { throw PantryConsumptionFailure.stale }
+        return rows
+    }
+
+    func shoppingDiscards(foodIDs: Set<UUID>, in current: PantryRepository.Snapshot) async throws -> [PantryDiscardRow] {
+        let token = generation
+        let rows = try await repository.discardHistory(foodIDs: foodIDs, in: current, basis: current.state)
+        guard token == generation, !draftPresentationErased else { throw PantryConsumptionFailure.stale }
         return rows
     }
 

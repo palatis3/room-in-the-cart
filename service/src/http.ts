@@ -1,5 +1,6 @@
 import {readSharedWeekCosts} from './shared-week-costs.js';
 import {cookingStepRoute} from './cooking-step.js';
+import {homeItemChecks} from './home-item-checks.js';
 import {adultChecksRoute} from './adult-checks.js';
 import {savedWeekRoute} from './saved-week-changes.js';
 import {readRepeatWeek,startRepeatWeek,stopRepeatWeek,repeatWeekStart,repeatWeekStop} from './shared-repeat-week.js';
@@ -670,6 +671,8 @@ export function createHTTPServer(options:HTTPOptions) {
           if(tail==='/shopper-assignment'&&method==='GET')return repository.shopperAssignment(ctx,shopId);
           if(tail==='/cooking-step' && (method==='GET' || method==='POST'))
             return cookingStepRoute(repository,options.billing,ctx,shopId.toLowerCase(),method,payload);
+          if(tail==='/home-item-checks' && (method==='GET' || method==='POST'))
+            return homeItemChecks(repository,ctx,shopId.toLowerCase(),method,payload);
           if(tail==='/adult-checks' && (method==='GET' || method==='POST'))
             return adultChecksRoute(repository,options.billing,ctx,shopId.toLowerCase(),method,payload,url.searchParams.get('replyProtocol')==='2');
           if(tail==='/meal-plan/ideas'&&method==='GET')return mealIdeas.read(ctx,shopId);

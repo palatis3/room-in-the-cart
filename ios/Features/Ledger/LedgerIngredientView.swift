@@ -131,6 +131,7 @@ struct LedgerIngredientView: View {
     var body: some View {
         ScrollViewReader { reader in
             content(reader)
+                .discardReminders(model: model, shopID: shopID)
         }
     }
 
@@ -143,9 +144,32 @@ struct LedgerIngredientView: View {
                 let typedItemBatches = shop.typedItemBatchIDs
                 let primaryQuantitySource = shop.ordinaryQuantitySource(for: line, contributions: contributions,
                                                                    typedItemBatches: shop.directEntryBatchIDs)
+                // Use the same single-item distinction as the source label. Imported
+                // list rows keep their original wording beside the source quantity.
+                let originalName: String? = primaryQuantitySource.flatMap { source in
+                    if case .imported(let batchID) = source.source, !typedItemBatches.contains(batchID) { return nil }
+                    guard source.originalText != line.name, QuickGrocery.plainName(source.originalText) != nil else { return nil }
+                    return source.originalText
+                }
                 Section {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(verbatim: line.name).marketJournalTitle(.title2)
+                        if let originalName {
+                            let caption = Text(ledgerText("Original wording")).foregroundStyle(Theme.secondary)
+                            let value = Text(verbatim: originalName).fontWeight(.semibold)
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 6) {
+                                    caption
+                                    Text(verbatim: "·").accessibilityHidden(true)
+                                    value
+                                }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    caption
+                                    value
+                                }
+                            }
+                            .font(.subheadline)
+                        }
                         if let amount = shop.shoppingRowQuantity(for: line) {
                             Text(verbatim: amount).font(.headline).monospacedDigit()
                                 .accessibilityIdentifier("ledgerIngredientTotal")
@@ -155,6 +179,7 @@ struct LedgerIngredientView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .shopPaper()
                     .listRowInsets(EdgeInsets())
+                    GroceryDiscardReminder(line: line)
                     if contributions.count > 1 {
                         Button {
                             reader.scrollTo("ledger.sourceBreakdown", anchor: .top)
@@ -221,6 +246,10 @@ struct LedgerIngredientView: View {
                         .disabled(model.saving || model.hasPendingSave).accessibilityIdentifier("ledgerPackChoice")
                     }
                 }
+                if !model.isRecoveredCopy {
+                    HomeItemCheckLink(item: line.name)
+                    StapleProductLink(name: line.name)
+                }
                 PrivatePackagePhotoLink(model: model, shop: shop, line: line)
                 NavigationLink(ledgerText("Staple for future pickups")) { StapleApprovalView(ledger: model, shop: shop, line: line) }
                 TripItemSettingsLink(model: model, shop: shop, line: line)
@@ -238,7 +267,9 @@ struct LedgerIngredientView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             JournalSourceLabel(kind: contribution.source.journalMark, title: source).font(.headline)
                             Text(contribution.sourceQuantityLabel).monospacedDigit()
-                            Text(verbatim: contribution.originalText).font(.footnote).foregroundStyle(Theme.secondary)
+                            if originalName == nil {
+                                Text(verbatim: contribution.originalText).font(.footnote).foregroundStyle(Theme.secondary)
+                            }
                             if let pack = contribution.originalPack { LedgerPackLabelFacts(pack: pack) }
                             let displayedNote = ledgerEditableNote(contribution)
                             if !displayedNote.isEmpty {

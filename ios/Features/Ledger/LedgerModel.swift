@@ -17,6 +17,7 @@ struct LedgerMealEditContext {
     let shopID: UUID?
     let template: MealTemplate?
     let chooseNow: Bool
+    let favorites: [DinnerFavorite]
 }
 
 struct LedgerMealSaveReview {
@@ -382,7 +383,7 @@ private enum LedgerDeletionJournal {
 
     func mealEditContext(template: MealTemplate?, chooseNow: Bool) -> LedgerMealEditContext {
         LedgerMealEditContext(workspaceID: sourceWorkspaceID, shopID: workspace.selectedShopID,
-                              template: template, chooseNow: chooseNow)
+                              template: template, chooseNow: chooseNow, favorites: workspace.dinnerFavorites)
     }
 
     func saveReviewedMeal(_ review: LedgerMealSaveReview) async -> Bool {
@@ -405,8 +406,10 @@ private enum LedgerDeletionJournal {
                 workspace.mealTemplates[index] = candidate
             } else {
                 if workspace.mealTemplates.contains(candidate) { return }
-                guard workspace.mealTemplates.isEmpty else { throw LedgerModelError.mealTemplateChanged }
-                workspace.mealTemplates.append(candidate)
+                guard workspace.dinnerFavorites == context.favorites, workspace.hasRoomForFavorite else {
+                    throw LedgerModelError.mealTemplateChanged
+                }
+                try workspace.saveFavoriteTemplate(candidate)
             }
         }
     }

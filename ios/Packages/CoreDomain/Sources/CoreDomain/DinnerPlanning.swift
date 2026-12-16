@@ -342,7 +342,13 @@ public struct DinnerPlanningState: Codable, Equatable, Sendable {
 
     public private(set) var revisionID: UUID
     public private(set) var acceptedDinners: [AcceptedDinner]
+    public static let freeReusableDinnerLimit = 3
+    /// Preserve the original key and omit the extension for older, single-choice backups.
     public private(set) var freeReusableDinnerID: UUID?
+    public private(set) var additionalFreeReusableDinnerIDs: [UUID]?
+    public var freeReusableDinnerIDs: [UUID] {
+        [freeReusableDinnerID].compactMap { $0 } + (additionalFreeReusableDinnerIDs ?? [])
+    }
     public private(set) var rotations: [DinnerRotation]
     public private(set) var portionBindings: [DinnerPortionBinding]
     public private(set) var protectedDays: [DinnerProtectedDay]
@@ -377,7 +383,16 @@ public struct DinnerPlanningState: Codable, Equatable, Sendable {
         try dinnerUnique(acceptedDinners.map(\.id)); try dinnerUnique(rotations.map(\.id)); try dinnerUnique(portionBindings.map(\.id))
         try dinnerUnique(weekNotes.map(\.id)); try dinnerUnique(ideas.map(\.id)); try dinnerUnique(ideas.map(\.requestID))
         try dinnerUnique(proposals.map(\.id)); try dinnerUnique(applyReceipts.map(\.id)); try dinnerUnique(quotePairs.map(\.id))
-        if let id = freeReusableDinnerID, !acceptedDinners.contains(where: { $0.id == id }) { throw DinnerPlanningError.notFound(id) }
+        if let additionalFreeReusableDinnerIDs {
+            guard freeReusableDinnerID != nil, !additionalFreeReusableDinnerIDs.isEmpty,
+                  additionalFreeReusableDinnerIDs.count < Self.freeReusableDinnerLimit else {
+                throw DinnerPlanningError.invalid("freeReusableDinnerIDs")
+            }
+        }
+        try dinnerUnique(freeReusableDinnerIDs)
+        for id in freeReusableDinnerIDs where !acceptedDinners.contains(where: { $0.id == id }) {
+            throw DinnerPlanningError.notFound(id)
+        }
         for dinner in acceptedDinners { try dinner.template.validate(); try dinnerDate(dinner.acceptedAt) }
         var versions = Set<String>()
         for dinner in acceptedDinners {
@@ -508,7 +523,7 @@ public struct DinnerPlanningState: Codable, Equatable, Sendable {
     }
     private enum CodingKeys: String, CodingKey {
         case recordedPrepTasks = "prepTasks"
-        case privateMealPreferences, revisionID, acceptedDinners, freeReusableDinnerID, rotations, portionBindings, protectedDays, weekNotes, ideas, proposals, applyReceipts, quotePairs
+        case privateMealPreferences, revisionID, acceptedDinners, freeReusableDinnerID, additionalFreeReusableDinnerIDs, rotations, portionBindings, protectedDays, weekNotes, ideas, proposals, applyReceipts, quotePairs
     }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -516,6 +531,7 @@ public struct DinnerPlanningState: Codable, Equatable, Sendable {
         revisionID = try c.decode(UUID.self, forKey: .revisionID)
         acceptedDinners = try c.decode([AcceptedDinner].self, forKey: .acceptedDinners)
         freeReusableDinnerID = try c.decodeIfPresent(UUID.self, forKey: .freeReusableDinnerID)
+        additionalFreeReusableDinnerIDs = try c.decodeIfPresent([UUID].self, forKey: .additionalFreeReusableDinnerIDs)
         rotations = try c.decode([DinnerRotation].self, forKey: .rotations)
         portionBindings = try c.decode([DinnerPortionBinding].self, forKey: .portionBindings)
         protectedDays = try c.decode([DinnerProtectedDay].self, forKey: .protectedDays)
@@ -527,17 +543,20 @@ public struct DinnerPlanningState: Codable, Equatable, Sendable {
         privateMealPreferences = try c.decodeIfPresent(MealPreferenceProfile.self, forKey: .privateMealPreferences)
         try validate()
     }
-    public mutating func accept(_ dinner: AcceptedDinner, access: DinnerAccessContext, at now: Date) throws {
+    public mutating func accept(_ dinner: AcceptedDinner, access: DinnerAccessContext, at now: Date, addToFavorites: Bool = true) throws {
         try access.validate(shopID: access.shopID, at: now)
         if let old = acceptedDinners.first(where: { $0.id == dinner.id }) { guard old == dinner else { throw DinnerPlanningError.operationConflict }; return }
         var next = self; next.acceptedDinners.append(dinner)
-        if next.freeReusableDinnerID == nil { next.freeReusableDinnerID = dinner.id }
+        if addToFavorites, freeReusableDinnerIDs.count < Self.freeReusableDinnerLimit {
+            next.setFavoriteIDs(freeReusableDinnerIDs + [dinner.id])
+        }
         try next.validate(); next.revisionID = UUID(); self = next
     }
-    public mutating func selectFreeReusableDinner(_ id: UUID, access: DinnerAccessContext, at now: Date) throws {
-        try access.validate(shopID: access.shopID, at: now)
-        guard acceptedDinners.contains(where: { $0.id == id }) else { throw DinnerPlanningError.notFound(id) }
-        if freeReusableDinnerID != id { freeReusableDinnerID = id; revisionID = UUID() }
+    mutating func setFavoriteIDs(_ ids: [UUID]) {
+        guard ids != freeReusableDinnerIDs else { return }
+        freeReusableDinnerID = ids.first
+        additionalFreeReusableDinnerIDs = ids.count > 1 ? Array(ids.dropFirst()) : nil
+        revisionID = UUID()
     }
     public mutating func saveRotation(_ rotation: DinnerRotation, access: DinnerAccessContext, at now: Date) throws {
         try access.validate(shopID: access.shopID, at: now); guard access.hasPaidTools else { throw DinnerPlanningError.paidAccessRequired }
@@ -573,7 +592,7 @@ public struct DinnerPlanningState: Codable, Equatable, Sendable {
         } else { next.ideas.append(draft) }
         try next.validate(); next.revisionID = UUID(); self = next
     }
-    public mutating func acceptIdea(_ draft: DinnerIdeaDraft, acceptedID: UUID, access: DinnerAccessContext, at now: Date) throws -> AcceptedDinner {
+    public mutating func acceptIdea(_ draft: DinnerIdeaDraft, acceptedID: UUID, access: DinnerAccessContext, at now: Date, addToFavorites: Bool = true) throws -> AcceptedDinner {
         try access.validate(shopID: access.shopID, at: now)
         var acceptedTemplate = draft.template
         acceptedTemplate.exclusions = Array(Set(acceptedTemplate.exclusions + draft.hardExclusions)).sorted()
@@ -587,7 +606,7 @@ public struct DinnerPlanningState: Codable, Equatable, Sendable {
         }
         guard DinnerIdeaEngine.review(draft).canAccept else { throw DinnerPlanningError.reviewRequired("idea") }
         let dinner = AcceptedDinner(id: acceptedID, template: acceptedTemplate, acceptedAt: now, sourceIdeaID: draft.id)
-        var next = self; try next.saveIdea(draft, access: access, at: now); try next.accept(dinner, access: access, at: now); self = next
+        var next = self; try next.saveIdea(draft, access: access, at: now); try next.accept(dinner, access: access, at: now, addToFavorites: addToFavorites); self = next
         return dinner
     }
     public mutating func setServeSchedule(_ value: DinnerServeSchedule?, replacing previous: DinnerServeSchedule?,
@@ -797,7 +816,7 @@ public enum DinnerPlanningEngine {
             if let acceptedID = meal.acceptedDinnerID {
                 guard proposal.batchWeek != nil || state.acceptedDinners.contains(where: { $0.id == acceptedID && $0.template == meal.template }) else { throw DinnerPlanningError.reviewRequired("acceptedVersion") }
                 if !access.hasPaidTools && !proposal.isIsolatedPreview {
-                    guard chosen.count == 1, state.freeReusableDinnerID == acceptedID else { throw DinnerPlanningError.paidAccessRequired }
+                    guard chosen.count == 1, state.freeReusableDinnerIDs.contains(acceptedID) else { throw DinnerPlanningError.paidAccessRequired }
                 }
             } else if proposal.tool != .manual { throw DinnerPlanningError.reviewRequired("acceptedDinner") }
         }

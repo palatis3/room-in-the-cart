@@ -155,6 +155,7 @@ struct GroceryWindow: View {
                     }
                 }
             }
+            .modifier(StapleProductsRuntime())
             .environmentObject(model)
             .environmentObject(ledger).environmentObject(pickup)
             .environmentObject(household).environment(\.cookingHandoffHousehold, household).environmentObject(access)
@@ -201,6 +202,7 @@ struct GroceryWindow: View {
                     DeviceSurfacesDestination(composition: surfaces, destination: destination,
                                               ledger: ledger, pickup: pickup, household: household)
                 }.environment(\.pickupLedger, ledger)
+                    .modifier(StapleProductsRuntime())
                     .environment(\.guardianChildCoordinator, guardianChild)
                     .environmentObject(model)
                     .environmentObject(ledger).environmentObject(pickup)

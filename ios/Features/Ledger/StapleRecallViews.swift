@@ -31,6 +31,7 @@ struct StapleApprovalView: View {
                 } footer: {
                     Text(ledgerText("Remembering a staple keeps its purpose and store. You decide again how much to buy on a later trip."))
                 }
+                if !ledger.isRecoveredCopy { StapleProductLink(name: line.name) }
                 Button(ledgerText("Remember this staple")) { save(purpose) }
                     .buttonStyle(PrimaryAction())
                     .disabled(purpose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || purpose.count > 512 ||
@@ -89,6 +90,7 @@ struct StapleRecallView: View {
                         ShopHeading(title, pose: .basket)
                     }
                     LedgerQuickGroceryEntry(model: ledger).shopPaper()
+                    if !ledger.isRecoveredCopy { PinnedProductsLink() }
                     if !ledger.workspace.shoppingLists.kits.isEmpty {
                         Button { showsKits = true } label: {
                             JournalActionLabel(shoppingText("Shopping kits"), systemImage: "basket")
@@ -124,6 +126,7 @@ struct StapleRecallView: View {
                 let items = ledger.workspace.priorStaples(for: targetID)
                 ShopHeading(privateListLabel(target, among: ledger.workspace.shops),
                             detail: ledgerText("Review staples you saved on this iPhone. Only this list changes when you add or skip an item."))
+                if !ledger.isRecoveredCopy { PinnedProductsLink() }
                 Section(tripText("Previous trips")) {
                     Picker(ledgerText("Remembered store"), selection: $store) {
                         Text(ledgerText("All remembered stores")).tag("")
@@ -245,6 +248,7 @@ private struct StapleReviewSheet: View {
                 LabeledContent(ledgerText("Purpose"), value:item.approval.purpose)
                 LabeledContent(ledgerText("Remembered store"), value:item.approval.branch)
             }
+            if !ledger.isRecoveredCopy { StapleProductLink(name: item.line.name) }
             if let target = ledger.shop, target.id == item.targetID {
                 LabeledContent(tripText("For this trip"), value: privateListLabel(target, among: ledger.workspace.shops))
             }

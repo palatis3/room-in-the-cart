@@ -47,3 +47,22 @@ node service/scripts/trip-simulator.mjs
 ```
 
 The helper creates a fresh local database, enrolls Mia and Alex, and seeds an unanswered oat milk request and two basket rows. It listens on the Mac's loopback interface. The simulator's debug actor selector reads `/fixture/shopper` or `/fixture/requester` on port 48761. Their signed requests use the standard API on port 48762. Accounts expire after four hours. Press Ctrl-C to stop the service and remove its temporary database. Restart for a fresh household.
+
+## Private item checks on Free
+
+Apply [migration 095](migrations/095_home_item_checks.sql) and roll out the service before the iOS client. The server advertises `home_item_checks` on draft shops when [shared content safety](API-CONTENT-SAFETY.md) is configured with `SHARED_CONTENT_SAFETY_ENABLED=true`, approved `MODERATION_OPERATOR_APPROVAL` and `MODERATION_RETENTION_DAYS`. Clients send `X-Shared-Content-Safety: 1`. The feature works independently of planning seats and the two trip switches. The existing paid `adult_checks` endpoint keeps its seat requirement.
+
+Use `GET /home-item-checks` to open the inbox. Only the assigned shopper receives a list of eligible household adults. Recipients must be active organizers or adult contributors. A recipient sees only questions addressed to them. The client refreshes while the page is open and clears private questions at the returned `validUntil` deadline, at most a minute away. There is no background delivery or notification.
+
+Send the following actions by `POST /home-item-checks`. Each action returns the caller’s updated inbox.
+
+| Action | Input and effect |
+| --- | --- |
+| `ask` | The shopper sends a new UUID `id`, the reviewed `recipientId` and `recipientLabel`, `item` (one line, up to 120 UTF-16 units), `reviewed=true`, and the current `authorityEpoch` and `validUntil`. Only the item name goes to the chosen adult. The server rejects duplicate open requests for the same item. It counts up to 24 unexpired records visible to the assigned shopper in the current shop and authority epoch. Withdrawn records count until expiry. Moderation can hide records, and transferring shopper authority starts a new count. |
+| `answer` | The recipient sends the question `id`, an immutable `answer` of `enough`, `low` or `unsure`, and optionally `count` from 0 to 9999. The service stamps the reply time. |
+| `decide` | Only the shopper sees the `buy` or `skip` decision, bound to `id`, `answer` and the exact `answeredAt`. This records the choice separately from basket and stock edits. |
+| `withdraw` | Either participant can erase the question and its reply and decision by `id`. A replay marker remains until expiry. |
+
+Questions expire two hours after sending. Leaving draft, changing shopper authority, blocking a participant or revoking access retires the content. The existing bounded authentication maintenance pass clears expired rows. Use the existing moderation action with source `{kind:"homeItem",id,revision:1,field:"item"}` to report wording or block the sender.
+
+For a local verification, run the service integration fixture with a fresh disposable PostgreSQL database as described in [operations](OPERATIONS.md). The Free cases run in `tests/decision-history.integration.mjs`. Run `swift test --package-path ios/Packages/HouseholdClient --filter HouseholdClientTests.testHomeCheck` from the checkout root for the native transport checks.

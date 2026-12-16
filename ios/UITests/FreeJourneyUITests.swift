@@ -392,8 +392,7 @@ import XCTest
         }
         let home = app.switches["adultHomeSummary.tonight"]
         launch(reset: true)
-        // Keep the first recipe in the accepted dinner library. The private
-        // Tonight editor has one Free reusable slot for the second recipe.
+        // Keep one accepted favorite and one private recipe in the same Free library.
         tap(app.tabBars.buttons["Dinners"])
         tap(app.buttons["dinnerStartPickup"])
         fill("Weeknight pickup", into: "ledgerShopName")
@@ -530,6 +529,85 @@ import XCTest
         openPopulatedPantryTonight()
         reveal(home)
         XCTAssertEqual(home.value as? String, "1")
+    }
+
+    func testSpanishThreeFoodsKeepsUnknownAmountsOffTheListAtLargestText() {
+        launch(reset: true, spanish: true, region: "MX", contentSize: .accessibilityExtraExtraExtraLarge)
+        tap(app.pantryTab)
+        tap(app.buttons["three.start"])
+        for (index, name) in ["Huevos", "Tortillas", "Espinacas"].enumerated() {
+            let field = app.textFields["three.food.\(index)"]
+            let center = CGVector(dx: 0.5, dy: 0.5)
+            reveal(field, requiredHit: center)
+            // Keep the entire field visible before tapping at accessibility sizes.
+            if field.frame.midY > app.frame.height * 0.65 {
+                scrollContent(upward: true, positioningDistance: app.frame.height * 0.27)
+            }
+            field.coordinate(withNormalizedOffset: center).tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            field.typeText(name)
+            tap(app.buttons["Listo"].firstMatch)
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        }
+        let find = app.buttons["three.find"]
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        reveal(find, requiredHit: center)
+        XCTAssertTrue(find.isEnabled)
+        capture("Find dinners below the largest text fields")
+        find.coordinate(withNormalizedOffset: center).tap()
+        XCTAssertTrue(find.waitForNonExistence(timeout: 5))
+        reveal(app.buttons["three.checkAmount"].firstMatch)
+        for name in ["Huevos", "Tortillas", "Espinacas"] {
+            reveal(app.buttons.matching(identifier: "three.checkAmount").matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch)
+        }
+        XCTAssertFalse(app.buttons["three.review"].exists)
+        capture("Check unknown amounts in Spanish at largest text")
+        tap(app.buttons.matching(identifier: "three.checkAmount").matching(NSPredicate(format: "label CONTAINS %@", "Huevos")).firstMatch)
+        let total = app.textFields["three.amount.0.1"]
+        XCTAssertTrue(total.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textFields["three.food.1"].exists)
+        capture("Check just the eggs")
+        tap(total)
+        total.typeText("6")
+        tap(app.buttons["three.countDone"])
+        XCTAssertTrue(app.buttons["three.countDone"].waitForNonExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["three.review"].exists)
+    }
+
+    func testThreeFoodsStartBeforeSetupAndReviewOnlyTheMissingIngredient() {
+        launch(reset: true)
+        tap(app.tabBars.buttons["Pantry"])
+        tap(app.buttons["three.start"])
+        reveal(app.textFields["three.food.0"])
+        capture("Three foods before setup")
+        for (index, name) in ["Cooked beans", "Tortillas", "Shredded cabbage"].enumerated() {
+            let food = app.textFields["three.food.\(index)"]
+            reveal(food)
+            food.tap()
+            food.typeText(name)
+            tap(app.buttons["Done"].firstMatch)
+            let field = app.textFields["three.amount.\(index).1"]
+            reveal(field)
+            field.tap()
+            field.typeText(index == 1 ? "4" : "1")
+            tap(app.buttons["Done"].firstMatch)
+        }
+        let stove = app.switches["I can use a stovetop"]
+        reveal(stove)
+        stove.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertEqual(stove.value as? String, "1")
+        capture("Three foods and available amounts")
+        tap(app.buttons["three.find"])
+        XCTAssertTrue(app.staticTexts["Bean and cabbage wraps"].waitForExistence(timeout: 6))
+        capture("Three foods with dinner and backup")
+        tap(app.buttons["three.review"].firstMatch)
+        XCTAssertTrue(app.buttons["three.add"].waitForExistence(timeout: 6))
+        capture("Three foods review one grocery")
+        tap(app.buttons["three.add"])
+        XCTAssertTrue(app.buttons["three.add"].waitForNonExistence(timeout: 8))
+        tap(app.tabBars.buttons["Shop"])
+        reveal(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Corn kernels")).firstMatch)
+        capture("Three foods reached the working shopping list")
     }
 
     func testColdPantryLotSeparatesOneOuterPackageFromUnknownUsableContents() {
@@ -1695,6 +1773,7 @@ import XCTest
         XCTAssertTrue(check.waitForExistence(timeout: 10))
         XCTAssertTrue(check.label.contains("Your check date"), check.label)
         XCTAssertTrue(check.isHittable)
+        XCTAssertTrue(app.buttons["pantry.recheck"].isHittable)
         XCTAssertTrue(lot.isHittable, "Show the first inventory row alongside the reviewed date.")
         let add = app.buttons["pantry.add"]
         XCTAssertTrue(add.isHittable)
@@ -6171,19 +6250,36 @@ import XCTest
         XCTAssertTrue(commit.waitForNonExistence(timeout: 10))
 
         let search = app.textFields["ledgerSearch"]
+        let clearSearch = app.buttons["ledgerClearSearch"]
+        func submitSearch(_ text: String, replacing: Bool = false) {
+            if replacing {
+                // Clear already returns focus to search. Tapping it again can race the keyboard.
+                tap(clearSearch)
+                XCTAssertTrue(clearSearch.waitForNonExistence(timeout: 5))
+            } else {
+                tap(search)
+            }
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            // Each key changes the visible results. Let the live filter render the
+            // final prefix before Return dismisses the keyboard and scrolls the list.
+            var query = ""
+            for character in text {
+                query.append(character)
+                search.typeText(String(character))
+                XCTAssertEqual(search.value as? String, query)
+            }
+            search.typeText("\n")
+            XCTAssertEqual(search.value as? String, text)
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        }
         reveal(app.buttons["ledgerHistory"])
         let first = app.fullListGrocery(labeled: "Inspect Wrap a")
         XCTAssertFalse(first.exists && first.isHittable)
-        tap(search)
-        search.typeText("Wrap a\n")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        submitSearch("Wrap a")
         XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 8))
         XCTAssertTrue(app.collectionViews.firstMatch.frame.contains(first.frame),
                       "Submitting from Pickup details must put the matching grocery inside the list viewport.")
-        tap(app.buttons["ledgerClearSearch"])
-        tap(search); search.typeText("Wrap\n")
-        XCTAssertEqual(search.value as? String, "Wrap")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        submitSearch("Wrap", replacing: true)
         let row = app.fullListGrocery(labeled: "Inspect Wrap n")
         XCTAssertFalse(row.exists && row.isHittable, "The anchor must start beyond the filtered viewport")
         reveal(row)
@@ -6217,21 +6313,7 @@ import XCTest
 
         // Search the complete list for the cancelled row; absence from a lazy
         // offscreen accessibility tree alone would not prove cancellation.
-        let clearSearch = app.buttons["ledgerClearSearch"]
-        tap(clearSearch)
-        XCTAssertTrue(clearSearch.waitForNonExistence(timeout: 5))
-        tap(search)
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        // Each key changes the visible results. Verify the rendered prefix
-        // before sending another key into the live filter.
-        var query = ""
-        for character in "cancelled" {
-            query.append(character)
-            search.typeText(String(character))
-            XCTAssertEqual(search.value as? String, query)
-        }
-        search.typeText("\n")
-        XCTAssertEqual(search.value as? String, "cancelled")
+        submitSearch("cancelled", replacing: true)
         let empty = app.staticTexts["No active items match your search."]
         XCTAssertTrue(empty.wait(for: \.isHittable, toEqual: true, timeout: 8))
         XCTAssertTrue(app.collectionViews.firstMatch.frame.contains(empty.frame))
@@ -6421,12 +6503,19 @@ import XCTest
         tapVisibleFormRow(note)
         XCTAssertTrue(app.navigationBars["Nota del día"].waitForExistence(timeout: 8))
         tap(app.navigationBars["Nota del día"].buttons.firstMatch)
-        // The accessible date grid can put the week controls above the lazy list's visible rows.
-        let nextWeek = element("dinner.weekNext")
-        reveal(nextWeek, initiallyUpward: false)
-        nextWeek.tap()
+        // Scrolling to the arrows can unmount the day row even if the week never changed.
+        // Tap clear of the navigation bar and verify the range in both directions.
+        let nextWeek = app.buttons["dinner.weekNext"]
+        reveal(nextWeek, initiallyUpward: false, requiredHit: CGVector(dx: 0.5, dy: 0.5))
+        let range = element("dinner.weekRange")
+        let originalRange = range.label
+        XCTAssertFalse(originalRange.isEmpty)
+        tapVisibleFormRow(nextWeek)
+        XCTAssertTrue(app.buttons["dinner.weekToday"].waitForExistence(timeout: 5))
+        XCTAssertNotEqual(range.label, originalRange)
         XCTAssertTrue(add.waitForNonExistence(timeout: 5))
-        tap(element("dinner.weekPrevious"))
+        tapVisibleFormRow(app.buttons["dinner.weekPrevious"])
+        XCTAssertTrue(range.wait(for: \.label, toEqual: originalRange, timeout: 5))
         XCTAssertTrue(grid.isSelected)
         let shortcut = app.buttons["dinner.jumpDay." + dayID.dropFirst("dinnerDayAdd-".count)]
         reveal(shortcut)
@@ -6470,8 +6559,7 @@ import XCTest
         XCTAssertTrue(app.staticTexts["dinner.firstSaveConfirmation"].waitForExistence(timeout: 8),
                       "The private Dinners library must carry first-save access through both navigation links.")
         tap(app.buttons["Done"])
-        let makeFree = app.buttons["Use as Free reusable dinner"].firstMatch
-        if makeFree.waitForExistence(timeout: 4) { tap(makeFree) }
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "dinner.favorite.shop.")).firstMatch.waitForExistence(timeout: 8))
         reopenDinners()
         tap(app.buttons["dinner.threeNightBasket"])
         tap(app.buttons["dinner.basket.manual"])

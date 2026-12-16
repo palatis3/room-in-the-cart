@@ -98,10 +98,7 @@ struct PantryPortionControls: View {
             Text(pantryText("Enter more than zero and no more than the recorded amount."))
                 .font(.subheadline).foregroundStyle(Theme.error)
         }
-        WorkingField(pantryText("Reason (optional)")) {
-            TextField("", text: $reason, axis: .vertical).lineLimit(1...4).textFieldStyle(WorkingInputStyle())
-                .accessibilityIdentifier("pantry.discardReason")
-        }
+        PantryDiscardReasonField(reason: $reason)
         if reason.utf8.count > 256 {
             Text(pantryText("Shorten the reason to continue.")).font(.subheadline).foregroundStyle(Theme.error)
         }

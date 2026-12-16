@@ -462,9 +462,11 @@ private func roleDescription(for member: HouseholdMember) -> String? {
 private struct HelperDraftItem: Identifiable, Equatable {
     let id = UUID()
     var label = ""; var amount = ""; var unit = ""; var action = ""
+    var productSession: StapleProductSession?
 }
 struct HouseholdHelperComposer: View {
     @ObservedObject var model: HouseholdLifecycleModel
+    @Environment(\.stapleProducts) private var products
     @State private var shopLabel = ""
     @State private var language = "en"
     @State private var mode = "read"
@@ -504,6 +506,14 @@ struct HouseholdHelperComposer: View {
                     }
                 }
                 Section {
+                    StapleProductInstructionMenu(model: model, language: language) { instruction in
+                        guard items.count < 200, let session = products.session else { return }
+                        let draft = HelperDraftItem(label: instruction.label, action: instruction.action, productSession: session)
+                        if items.count == 1, items[0].label.isEmpty, items[0].action.isEmpty,
+                           items[0].amount.isEmpty, items[0].unit.isEmpty {
+                            items[0] = draft
+                        } else { items.append(draft) }
+                    }.disabled(items.count >= 200)
                     Button(ht("Add an instruction")) { items.append(.init()) }.disabled(items.count >= 200)
                     Button(ht("Review shared fields")) { review() }.buttonStyle(PrimaryAction())
                     if let inputNotice { Text(inputNotice).listRowBackground(DinnerTint.honey) }
@@ -534,6 +544,14 @@ struct HouseholdHelperComposer: View {
         .onChange(of: model.expiryHours) { _, _ in invalidate() }
         .onChange(of: model.scope) { _, _ in
             invalidate(); shopLabel = ""; items = [HelperDraftItem()]
+        }
+        .onChange(of: products.session) { _, current in
+            // The household settings stack can outlive the unlocked private ledger.
+            let remaining = items.filter { $0.productSession == nil || $0.productSession == current }
+            if remaining.count != items.count {
+                invalidate()
+                items = remaining.isEmpty ? [HelperDraftItem()] : remaining
+            }
         }
     }
     private func instructionField(_ title: String, text: Binding<String>) -> some View {
@@ -572,7 +590,13 @@ struct HouseholdHelperView: View {
                         LabeledContent(ht("Last updated"), value: householdTime(view.asOf))
                             .accessibilityIdentifier("helper.instructions.asOf")
                         LabeledContent(ht("Access expires"), value: householdExpiry(view.expiresAt))
-                        ForEach(Array(view.items.enumerated()), id: \.offset) { _, item in helperInstruction(item) }
+                        ForEach(Array(view.items.enumerated()), id: \.offset) { index, item in
+                            helperInstruction(item)
+                            if view.canPropose, model.pendingProposal == nil {
+                                StapleProductMismatch(model: model, view: view, index: index)
+                                    .id([view.grantId, String(view.revision), String(index)].joined(separator: "/"))
+                            }
+                        }
                         if view.canReportContent == true {
                             SharedSafetyButton(channel: model.sharedSafetyChannel(for: view.grantId), fields: SharedMessageField.instruction(view))
                         }

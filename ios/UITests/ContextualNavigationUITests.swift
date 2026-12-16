@@ -914,7 +914,7 @@ import UIKit
         tap(app.buttons["Create fresh next-shop draft"])
         tap(element("nextShop.reuseDinner"))
         XCTAssertTrue(app.navigationBars["Dinner library"].waitForExistence(timeout: 10))
-        assertText("One accepted dinner can be your Free reusable dinner")
+        assertText("Keep up to three favorite dinners on Free")
         assertText("No accepted dinners yet.")
         XCTAssertTrue(element("ledgerNewTemplate").exists)
         capture("Next-shop-direct-Free-dinner-library")

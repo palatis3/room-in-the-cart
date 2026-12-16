@@ -1,3 +1,4 @@
+import {homeItemCheckTests} from './home-item-checks.wire.mjs';
 import {fakeSignedTransactionInfo} from './billing-fixture.mjs';
 import {adultCheckTests} from './adult-checks.wire.mjs';
 import test, {before,after} from 'node:test';
@@ -297,3 +298,4 @@ test('structured promotion binds an explicitly reviewed note version, organizer,
 });
 
 adultCheckTests({fixture,request,ok,admin,runtime,subscriptions,repository});
+homeItemCheckTests({fixture,request,ok,admin,repository});

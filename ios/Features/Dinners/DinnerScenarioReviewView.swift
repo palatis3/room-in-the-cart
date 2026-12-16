@@ -337,12 +337,12 @@ private struct DinnerScenarioChoicesView: View {
                         DinnerAmountRow(ingredient.name, value: dinnerQuantity(ingredient.quantity))
                             .accessibilityLabel(dinnerFormat("%@ · %@", ingredient.name, dinnerQuantity(ingredient.quantity)))
                     }
-                    if !model.paid && model.state.freeReusableDinnerID != dinner.id {
-                        Button(dinnerText("Use as Free reusable dinner")) { Task { _ = await model.selectFree(dinner.id) } }
+                    if !model.paid && !model.state.freeReusableDinnerIDs.contains(dinner.id) {
+                        MakeDinnerFavorite(model: model, dinner: .accepted(dinner))
                     }
                     Button(dinnerText("Choose for this pickup")) { showPreview = model.choose(dinner, day: nil) }
                         .buttonStyle(PrimaryAction(journal: true))
-                        .disabled(!model.editable || (!model.paid && model.state.freeReusableDinnerID != dinner.id))
+                        .disabled(!model.editable || (!model.paid && !model.state.freeReusableDinnerIDs.contains(dinner.id)))
                 } header: {
                     Text(verbatim: dinner.template.title).marketJournalTitle(.title3)
                 }

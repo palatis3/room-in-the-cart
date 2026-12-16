@@ -40,6 +40,8 @@ struct RecordedPackReceiptLink: Codable, Equatable, Identifiable {
         let owner: String
         var packs: [ConfirmedPantryPack]
         var links: [RecordedPackReceiptLink]? = nil
+        // Food ID → supporting lot. Do not copy a discard reason into preferences.
+        var hiddenDiscardFoods: [UUID: UUID]? = nil
     }
     private let root: URL
     @Published private(set) var generation = UUID()
@@ -49,6 +51,21 @@ struct RecordedPackReceiptLink: Codable, Equatable, Identifiable {
         root.appendingPathComponent(scope.origin.uuidString, isDirectory: true).appendingPathComponent(scope.owner + ".json")
     }
     func recent(_ scope: PantryDigestScope) throws -> [ConfirmedPantryPack] { try document(scope).packs }
+
+    func discardPreferences(_ scope: PantryDigestScope) throws -> (packs: [ConfirmedPantryPack], hidden: Set<UUID>) {
+        let saved = try document(scope)
+        return (saved.packs, Set((saved.hiddenDiscardFoods ?? [:]).keys))
+    }
+
+    func hideDiscardReminder(foodID: UUID, lotID: UUID, access: PantryDigestAccess) throws {
+        guard access.authorized() else { throw PantryDigestFailure.changed }
+        var saved = try document(access.scope)
+        var hidden = saved.hiddenDiscardFoods ?? [:]
+        guard hidden[foodID] == nil else { return }
+        hidden[foodID] = lotID
+        saved.hiddenDiscardFoods = hidden
+        try write(saved, to: url(access.scope))
+    }
 
     private func document(_ scope: PantryDigestScope) throws -> Document {
         let path = url(scope)
@@ -107,7 +124,7 @@ struct RecordedPackReceiptLink: Codable, Equatable, Identifiable {
     }
     private func write(_ doc: Document, to url: URL) throws {
         guard doc.packs.count <= 1000 else { throw PantryDigestFailure.capacity }
-        if doc.packs.isEmpty && (doc.links?.isEmpty ?? true) {
+        if doc.packs.isEmpty && (doc.links?.isEmpty ?? true) && (doc.hiddenDiscardFoods?.isEmpty ?? true) {
             if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
         } else {
             let data = try JSONEncoder().encode(doc)
@@ -135,13 +152,15 @@ struct RecordedPackReceiptLink: Codable, Equatable, Identifiable {
                 for pack in prior.packs {
                     if let lot = pack.evidenceLotID, try await !stillHasLot(lot) { removed.insert(lot) }
                 }
-                for lot in Set((prior.links ?? []).map(\.lotID)) {
+                let linked = Set((prior.links ?? []).map(\.lotID))
+                for lot in linked.union((prior.hiddenDiscardFoods ?? [:]).values) {
                     if try await !stillHasLot(lot) { removed.insert(lot) }
                 }
                 guard !removed.isEmpty else { continue }
                 var current = try read(path)
                 current.packs.removeAll { $0.evidenceLotID.map(removed.contains) == true }
                 current.links?.removeAll { removed.contains($0.lotID) }
+                current.hiddenDiscardFoods = current.hiddenDiscardFoods?.filter { !removed.contains($0.value) }
                 try write(current, to: path)
             }
         }

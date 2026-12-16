@@ -132,14 +132,14 @@ extension DinnerWorkspaceStore {
         let namespace: String
         switch access.scope { case .local(let id): namespace = "local:\(id.uuidString)"; case .household(let id): namespace = "household:\(id)" }
         guard namespace == proposal.namespace,
-              canUseDinnerTools(for: proposal, access: access, freeDinner: state.freeReusableDinnerID),
+              canUseDinnerTools(for: proposal, access: access, freeDinners: state.freeReusableDinnerIDs),
               proposal.preferenceRevision == state.preferences(for: access)?.revision else { return false }
         if let repeated = proposal.repeatWeek {
             guard let identity = editorIdentity, canReadRepeatSources(repeated.sourceShopIDs, identity: identity) else { return false }
         }
         return true
     }
-    private func canUseDinnerTools(for proposal: DinnerProposal, access: DinnerAccessContext, freeDinner: UUID?) -> Bool {
+    private func canUseDinnerTools(for proposal: DinnerProposal, access: DinnerAccessContext, freeDinners: [UUID]) -> Bool {
         if proposal.tool == .threeDinnerBasket {
             return basketPrepAccess() && access.hasPaidTools && access.canReadBudget
         }
@@ -153,7 +153,7 @@ extension DinnerWorkspaceStore {
         }
         return chosen.allSatisfy { meal in
             guard let id = meal.acceptedDinnerID else { return true }
-            return chosen.count == 1 && id == freeDinner
+            return chosen.count == 1 && freeDinners.contains(id)
         }
     }
     var canApply: Bool {
@@ -330,7 +330,7 @@ extension DinnerWorkspaceStore {
         guard canReviewPreview, let reviewed = preview, !reviewed.proposal.isIsolatedPreview else { return false }
         let ok = await mutate(key: "dinner-proposal-\(reviewed.proposal.id)", shopID: reviewed.proposal.shopID,
             reviewedPantryBasis: reviewedPantryBasis) { workspace, _, access, now in
-            guard self.canUseDinnerTools(for: reviewed.proposal, access: access, freeDinner: workspace.dinnerPlanning.freeReusableDinnerID)
+            guard self.canUseDinnerTools(for: reviewed.proposal, access: access, freeDinners: workspace.dinnerPlanning.freeReusableDinnerIDs)
             else { throw DinnerPlanningError.forbidden }
             try workspace.dinnerPlanning.saveProposal(reviewed.proposal, access: access, at: now)
         }
@@ -345,24 +345,25 @@ extension DinnerWorkspaceStore {
 
     @discardableResult func accept(_ template: MealTemplate, id: UUID, fallback: Bool,
                                    onFirstSave: ((FirstDinnerSave) -> Void)? = nil) async -> Bool {
-        await saveAcceptance(id: id, key: "dinner-accept-\(id)", onFirstSave: onFirstSave) { state, access, now in
+        await saveAcceptance(id: id, key: "dinner-accept-\(id)", onFirstSave: onFirstSave) { state, access, now, addToFavorites in
             if let existing = state.acceptedDinners.first(where: { $0.id == id }) {
                 guard existing.template == template, existing.acceptedFallback == fallback else { throw DinnerPlanningError.operationConflict }
                 return
             }
-            try state.accept(AcceptedDinner(id: id, template: template, acceptedAt: now, acceptedFallback: fallback), access: access, at: now)
+            try state.accept(AcceptedDinner(id: id, template: template, acceptedAt: now, acceptedFallback: fallback), access: access, at: now, addToFavorites: addToFavorites)
         }
     }
 
     private func saveAcceptance(id: UUID, key: String, onFirstSave: ((FirstDinnerSave) -> Void)?,
-                                edit: (inout DinnerPlanningState, DinnerAccessContext, Date) throws -> Void) async -> Bool {
+                                edit: (inout DinnerPlanningState, DinnerAccessContext, Date, Bool) throws -> Void) async -> Bool {
         guard let editor = editorIdentity else { return false }
         var firstSave: FirstDinnerSave?
         let saved = await mutate(key: key, shopID: editor.shopID) { workspace, _, access, now in
             guard editor.scope == access.scope, editor.actorID == access.actorID,
                   workspace.selectedShopID == editor.shopID else { throw DinnerPlanningError.forbidden }
             let wasEmpty = workspace.dinnerPlanning.acceptedDinners.isEmpty && workspace.mealTemplates.isEmpty
-            try edit(&workspace.dinnerPlanning, access, now)
+            let addToFavorites = workspace.hasRoomForFavorite
+            try edit(&workspace.dinnerPlanning, access, now, addToFavorites)
             if case .local(let origin) = access.scope, workspace.firstDinnerFeedbackOrigin == origin {
                 if wasEmpty, workspace.dinnerPlanning.acceptedDinners.first?.id == id {
                     firstSave = FirstDinnerSave(editor: editor, acceptedID: id, planningRevision: workspace.dinnerPlanning.revisionID)
@@ -379,10 +380,11 @@ extension DinnerWorkspaceStore {
     @discardableResult func choose(_ dinner: AcceptedDinner, day: MealDay?) -> Bool {
         prepare([.choose(PlannedDinner(acceptedDinnerID: dinner.id, template: dinner.template, day: day))], tool: .reusableDinner)
     }
-    @discardableResult func selectFree(_ id: UUID) async -> Bool {
-        guard let shop else { return false }
-        return await mutate(key: "dinner-free-\(id)", shopID: shop.id) { workspace, _, access, now in
-            try workspace.dinnerPlanning.selectFreeReusableDinner(id, access: access, at: now)
+    @discardableResult func selectFavorite(_ favorite: DinnerFavorite, replacing old: DinnerFavorite? = nil) async -> Bool {
+        guard let editor = editorIdentity else { return false }
+        return await mutate(key: "dinner-free-\(favorite.id)", shopID: editor.shopID) { workspace, _, access, now in
+            guard editor.scope == access.scope, editor.actorID == access.actorID else { throw DinnerPlanningError.forbidden }
+            try workspace.selectDinnerFavorite(favorite, replacing: old, access: access, at: now)
         }
     }
     @discardableResult func saveNote(_ note: DinnerWeekNote, replacing original: DinnerWeekNote? = nil,
@@ -515,8 +517,8 @@ extension DinnerWorkspaceStore {
     }
     @discardableResult func acceptIdea(_ draft: DinnerIdeaDraft, acceptedID: UUID,
                                        onFirstSave: ((FirstDinnerSave) -> Void)? = nil) async -> Bool {
-        await saveAcceptance(id: acceptedID, key: "dinner-idea-accept-\(draft.id)", onFirstSave: onFirstSave) { state, access, now in
-            _ = try state.acceptIdea(draft, acceptedID: acceptedID, access: access, at: now)
+        await saveAcceptance(id: acceptedID, key: "dinner-idea-accept-\(draft.id)", onFirstSave: onFirstSave) { state, access, now, addToFavorites in
+            _ = try state.acceptIdea(draft, acceptedID: acceptedID, access: access, at: now, addToFavorites: addToFavorites)
         }
     }
     /// Scenario inputs must come from an explicit ingredient/stock/pack review.

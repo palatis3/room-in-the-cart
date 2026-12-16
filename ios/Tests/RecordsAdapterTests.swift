@@ -1102,7 +1102,7 @@ final class RecordsAdapterTests: XCTestCase {
         XCTAssertEqual(model.recipeReport?.duplicateCount, 1)
     }
 
-    @MainActor func testCookbookFilingSavesOnlyPrivateRecordsAndFreeCanReuseOneChosenDinner() async throws {
+    @MainActor func testCookbookFilingAndDinnerFavoritesUseSeparateAllowances() async throws {
         let directory = try temporaryDirectory()
         let registry = try RecoveryRegistry(url: directory.appendingPathComponent("cookbook.json"))
         let model = RecordsToolsModel(registry: registry, snapshot: { .init() },
@@ -1136,10 +1136,10 @@ final class RecordsAdapterTests: XCTestCase {
                 tool: .reusableDinner, ledger: ledger, state: planning, access: access, phase: .draft, at: now)
         }
         try reuse(first)
-        XCTAssertThrowsError(try reuse(second))
-        try planning.selectFreeReusableDinner(second.id, access: access, at: now)
         try reuse(second)
-        XCTAssertThrowsError(try reuse(first))
+        let library = try XCTUnwrap(RecordsNativeCodec.ledgerLibrary(LedgerWorkspace(dinnerPlanning: planning)))
+        XCTAssertEqual(library.dinnerPlanning.freeReusableDinnerIDs, [first.id, second.id])
+        XCTAssertEqual(library.ledgerDocumentVersion, 2)
         await model.importFile(url, recipes: true)
         XCTAssertNil(model.review)
         let repeated = try await registry.refreshList()
@@ -1819,11 +1819,16 @@ final class RecordsAdapterTests: XCTestCase {
         XCTAssertEqual(library.dinnerPlanning.acceptedDinners, planning.acceptedDinners)
         XCTAssertEqual(library.dinnerPlanning.rotations, [rotation])
         XCTAssertTrue(library.shops.isEmpty); XCTAssertTrue(library.dinnerPlanning.proposals.isEmpty)
-        let bytes = try RecordsNativeCodec.canonical(LedgerFixture(formatVersion: 1, workspace: scoped))
+        XCTAssertEqual(scoped.dinnerPlanning.freeReusableDinnerIDs, [first.id, second.id])
+        XCTAssertEqual(scoped.ledgerDocumentVersion, 2)
+        let mislabeled = try RecordsNativeCodec.canonical(LedgerFixture(formatVersion: 1, workspace: scoped))
+        XCTAssertThrowsError(try RecordsNativeCodec.ledger(mislabeled))
+        let bytes = try RecordsNativeCodec.canonical(LedgerFixture(formatVersion: scoped.ledgerDocumentVersion, workspace: scoped))
         let record = ArchiveRecord(id: selected.id.uuidString, origin: "ledger/" + origin.uuidString, revision: ArchiveCodec.digest(bytes), kind: .ledger,
             title: selected.title, savedAtMilliseconds: 100_000, nativePayload: bytes)
         XCTAssertNoThrow(try RecordsNativeCodec.validate(record))
         let restored = try RecordsNativeCodec.ledger(bytes)
+        XCTAssertEqual(restored.dinnerPlanning.freeReusableDinnerIDs, [first.id, second.id])
         var restoredShop = restored.shops[0], restoredPlanning = restored.dinnerPlanning
         XCTAssertThrowsError(try DinnerPlanningEngine.apply(pending.proposal, ledger: &restoredShop, state: &restoredPlanning,
             access: access(selected.id, workspace: UUID()), phase: .draft, at: now)) { XCTAssertEqual($0 as? DinnerPlanningError, .forbidden) }

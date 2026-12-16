@@ -6,6 +6,7 @@ public struct AdultShopRequestSession: Equatable, Sendable {
     let generation: UUID
     let cookStepHandoff: Bool
     let adultChecks: Bool
+    let homeItemChecks: Bool
     let lastCall: Bool
     let reference: Bool
     let substitutions: Bool
@@ -95,7 +96,8 @@ extension HouseholdService {
               bootstrap.shopId.flatMap(UUID.init(uuidString:)).map({ $0 == shopID }) ?? true, ["organizer","shopper","contributor"].contains(bootstrap.role),
               UUID(uuidString: bootstrap.household.id) == device.householdID,
               UUID(uuidString: bootstrap.memberId) == device.memberID else { throw ClientError.accessEnded }
-        return .init(device: device, shopID: shopID, generation: generation, cookStepHandoff: bootstrap.capabilities.contains("cook_step_handoff"), adultChecks: bootstrap.capabilities.contains("adult_checks"), lastCall: bootstrap.capabilities.contains("adult_last_call"),
+        return .init(device: device, shopID: shopID, generation: generation, cookStepHandoff: bootstrap.capabilities.contains("cook_step_handoff"), adultChecks: bootstrap.capabilities.contains("adult_checks"),
+                     homeItemChecks: bootstrap.supportsSharedContentSafety && bootstrap.capabilities.contains("home_item_checks"), lastCall: bootstrap.capabilities.contains("adult_last_call"),
                      reference: bootstrap.capabilities.contains("adult_product_reference"),
                      substitutions: bootstrap.capabilities.contains("trip_substitutions"), picking: bootstrap.capabilities.contains("shared_picking"),
                      shopper: bootstrap.role == "shopper",

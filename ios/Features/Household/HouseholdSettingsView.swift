@@ -347,6 +347,7 @@ struct HouseholdSettingsView: View {
                     }
                     Section {
                         SharedPickingLink(household: model)
+                        HomeCheckEntry(household: model)
                         HouseholdCheckLink(household: model)
                         CookingStepHandoffLink(household: model)
                         if projection.canSelectShop == true || projection.selectionRequired == true {

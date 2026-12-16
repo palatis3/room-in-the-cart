@@ -428,6 +428,8 @@ struct PickupCookView: View {
     @State private var preparedText = ""
     @State private var preparedShopID: UUID?
     @State private var noteID: UUID?
+    private enum SavedRow: Hashable { case status(UUID), share(UUID), recipient(UUID) }
+    @State private var pendingSavedCopy: UUID?
     @State private var draftID = UUID()
     @State private var editingSavedID: UUID?
     @State private var sharing: HandoffCopy?
@@ -483,7 +485,7 @@ struct PickupCookView: View {
                     : "This is an earlier copy. Prepare a new one for current instructions."))
                     .font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .id("pickup.savedActions")
+                    .id(SavedRow.status(noteID))
                 CookSavedCopyShareButton(copy: copy) {
                     guard access.unlocked, scenePhase == .active, self.noteID == copy.versionID,
                           language == copy.language, text == copy.fullText,
@@ -492,10 +494,10 @@ struct PickupCookView: View {
                           language == copy.language, text == copy.fullText else { return }
                     sharing = copy
                 }
-                .id(noteID)
+                .id(SavedRow.share(noteID))
                 HandoffPrintButton(copy: copy, allowed: access.unlocked && text == copy.fullText && model.isCurrent(copy))
                 PickupRecipientSection(model: model, channel: .cook, versionID: noteID, language: language)
-                    .id(noteID)
+                    .id(SavedRow.recipient(noteID))
             }
             if let notes = model.journey?.notes, !notes.isEmpty {
                 Section(pTr("Saved cook notes")) {
@@ -511,11 +513,7 @@ struct PickupCookView: View {
                 if noteID == nil && !text.isEmpty && !editorFocused {
                     Button(pTr("Save dated copy")) {
                         Task {
-                            guard await saveNote(), let saved = noteID else { return }
-                            DispatchQueue.main.async {
-                                guard scenePhase == .active, noteID == saved else { return }
-                                scroll.scrollTo("pickup.savedActions", anchor: .top)
-                            }
+                            if await saveNote() { pendingSavedCopy = noteID }
                         }
                     }
                     .buttonStyle(PrimaryAction())
@@ -523,6 +521,14 @@ struct PickupCookView: View {
                     .padding(.horizontal, 16).padding(.vertical, 8)
                     .background(Theme.canvas)
                 }
+            }
+            // The saved rows replace the draft's pinned action. Scroll only once
+            // the form has rendered that change, and only for this save.
+            .onChange(of: pendingSavedCopy) { _, saved in
+                guard let saved else { return }
+                pendingSavedCopy = nil
+                guard scenePhase == .active, noteID == saved else { return }
+                scroll.scrollTo(SavedRow.status(saved), anchor: .top)
             }
             .keyboardDoneAction(visible: editorFocused, title: tr("Done"), identifier: "pickup.cook.keyboardDone") {
                 editorFocused = false

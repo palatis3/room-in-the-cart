@@ -522,6 +522,8 @@ private struct CookCompletionSavedView: View {
             Section(cookCompletionText("Confirmed leftovers")) {
                 ForEach(draft.leftovers) { output in
                     LabeledContent(output.name, value: output.portions.description + " · " + pantryLocationName(output.location))
+                    CookLeftoverLabelButton(pickup: pickup, origin: draft.inventoryID, lotID: output.id,
+                        authorized: { model.hasAccess && !model.busy })
                 }
                 if draft.leftovers.isEmpty { Text(cookCompletionText("No leftovers recorded.")) }
             }

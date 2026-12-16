@@ -27,14 +27,16 @@ public enum DinnerPlanningSource: Equatable, Sendable {
         }
         let planning = workspace.dinnerPlanning
         let accepted = planning.acceptedDinners.filter { $0.template == recipe }
-        if let free = accepted.first(where: { $0.id == planning.freeReusableDinnerID }) {
+        if let free = accepted.first(where: { planning.freeReusableDinnerIDs.contains($0.id) }) {
             self = .acceptedDinner(free.id)
+        } else if workspace.favoriteTemplates.contains(recipe) {
+            self = .savedTemplate
         } else if let retained = accepted.first {
             guard hasPaidTools else { throw DinnerPlanningError.paidAccessRequired }
             self = .acceptedDinner(retained.id)
         } else {
             guard workspace.mealTemplates.contains(recipe) else { throw DinnerPlanningError.stalePreview }
-            guard workspace.mealTemplates.first == recipe || hasPaidTools else { throw DinnerPlanningError.paidAccessRequired }
+            guard hasPaidTools else { throw DinnerPlanningError.paidAccessRequired }
             self = .savedTemplate
         }
     }

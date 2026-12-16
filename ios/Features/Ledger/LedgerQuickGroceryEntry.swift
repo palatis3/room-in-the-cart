@@ -503,6 +503,7 @@ private struct QuickGroceryField: View {
                     showsListLink: confirmedBatch == nil && !showsBrandedLink, authorize: authorize,
                     didCheck: { feedbackTick += 1 })
                     .id(shop.id)
+                    .discardReminders(model: model, shopID: shop.id)
                     .preference(key: ShopListLinkProvided.self, value: available ? shop.id : nil)
                 // Checking a grocery advances the revision and dismisses an earlier
                 // add receipt. While shopping, keep it below the preview's tap targets.

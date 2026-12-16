@@ -19,6 +19,7 @@ private struct RecordsPlanningProjection: Codable {
     let revisionID: UUID
     let acceptedDinners: [AcceptedDinner]
     let freeReusableDinnerID: UUID?
+    let additionalFreeReusableDinnerIDs: [UUID]?
     let rotations: [DinnerRotation]
     let portionBindings: [DinnerPortionBinding]
     let protectedDays: [DinnerProtectedDay]
@@ -44,7 +45,9 @@ private struct RecordsPlanningProjection: Codable {
                 }
             }
             acceptedDinners = accepted
-            freeReusableDinnerID = state.freeReusableDinnerID.flatMap { id in accepted.contains(where: { $0.id == id }) ? id : nil }
+            let favorites = state.freeReusableDinnerIDs.filter { id in accepted.contains(where: { $0.id == id }) }
+            freeReusableDinnerID = favorites.first
+            additionalFreeReusableDinnerIDs = favorites.count > 1 ? Array(favorites.dropFirst()) : nil
             rotations = []
             let occurrenceIDs = Set(shop.mealOccurrences.map(\.id))
             portionBindings = state.portionBindings.filter { occurrenceIDs.contains($0.occurrenceID) }
@@ -57,6 +60,7 @@ private struct RecordsPlanningProjection: Codable {
             quotePairs = state.quotePairs.filter { $0.shopID == shop.id }
         } else {
             acceptedDinners = state.acceptedDinners; freeReusableDinnerID = state.freeReusableDinnerID
+            additionalFreeReusableDinnerIDs = state.additionalFreeReusableDinnerIDs
             rotations = state.rotations; ideas = state.ideas
             prepTasks = nil; portionBindings = []; protectedDays = []; weekNotes = []; proposals = []; applyReceipts = []; quotePairs = []
         }
@@ -325,7 +329,7 @@ struct RecordsToolsEntryView: View {
                     case let .pickup(model): PickupHomeView(model: model).environment(\.pickupLedger, nil)
                     case let .pantry(session): RecordsRecoveredPantryView(session: session)
                     case let .recipe(recipe):
-                        RecordsRecipeAdoptionView(recipe: recipe, ledger: composition.ledger, dinnerModel: dinnerModel,
+                        RecordsRecipeAdoptionView(recipe: recipe, copyID: destination.id, ledger: composition.ledger, dinnerModel: dinnerModel,
                             cooking: composition.cookingContext(copy: destination.id, recipe: recipe))
                     case let .sharedRecord(record, text):
                         ScrollView {
@@ -1230,6 +1234,7 @@ private struct RecordsLedgerDeletionView: View {
 
 private struct RecordsRecipeAdoptionView: View {
     let recipe: ImportedRecipe
+    let copyID: String
     @ObservedObject var ledger: LedgerModel
     let dinnerModel: DinnerFeatureModel?
     let cooking: CookingSessionContext?
@@ -1250,6 +1255,9 @@ private struct RecordsRecipeAdoptionView: View {
                 }
             }
             .padding(.vertical, 4)
+            if dinnerModel != nil {
+                ImportedRecipeShoppingLink(recipe: recipe, ledger: ledger, copyID: copyID)
+            }
             if let cooking {
                 NavigationLink(recordsText("Cook this recipe")) {
                     CookingSessionView(title: recipe.title, steps: recipe.cookingSteps, ingredients: recipe.ingredients,

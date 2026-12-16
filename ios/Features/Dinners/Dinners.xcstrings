@@ -79,11 +79,10 @@
     "Cook twice for the week": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Cook twice for the week"}}, "es": {"stringUnit": {"state": "translated", "value": "Cocina dos veces para toda la semana"}}}},
     "Choose two cooking days, then count dinners and lunches for each day. Check both batches before adding groceries.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Choose two cooking days, then count dinners and lunches for each day. Check both batches before adding groceries."}}, "es": {"stringUnit": {"state": "translated", "value": "Elige dos días para cocinar y cuenta las porciones para cada cena y almuerzo. Revisa las dos preparaciones antes de agregar los ingredientes."}}}},
     "Confirming adds the two cooking sessions and their ingredient amounts. Record what you actually cooked later.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Confirming adds the two cooking sessions and their ingredient amounts. Record what you actually cooked later."}}, "es": {"stringUnit": {"state": "translated", "value": "Al confirmar, agregas las dos sesiones de cocina y las cantidades de ingredientes. Después podrás registrar cuánto cocinaste."}}}},
-    "Free includes quick reuse of the first recipe you saved here. For other recipes, choose Plan for a day and review the amounts.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Free includes quick reuse of the first recipe you saved here. For other recipes, choose Plan for a day and review the amounts."}}, "es": {"stringUnit": {"state": "translated", "value": "Con el plan gratuito puedes reutilizar directamente la primera receta que guardaste aquí. Para las demás, selecciona Elegir un día para cocinar y revisa las cantidades."}}}},
     "Reuse any accepted dinner": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Reuse any accepted dinner"}}, "es": {"stringUnit": {"state": "translated", "value": "Reutiliza cualquier cena aceptada"}}}},
-    "Choose one dinner to reuse": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Choose one dinner to reuse"}}, "es": {"stringUnit": {"state": "translated", "value": "Elige una cena para reutilizar"}}}},
-    "Your Free choice is the one you can still reuse if your planning seat ends.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Your Free choice is the one you can still reuse if your planning seat ends."}}, "es": {"stringUnit": {"state": "translated", "value": "Si pierdes tu lugar de planificación, podrás seguir reutilizando la cena que elegiste para el plan gratuito."}}}},
-    "Switch your Free choice anytime. Your other recipes, planned dinners and shopping list stay as they are.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Switch your Free choice anytime. Your other recipes, planned dinners and shopping list stay as they are."}}, "es": {"stringUnit": {"state": "translated", "value": "Cambia tu elección del plan gratuito cuando quieras. Tus otras recetas, las cenas programadas y la lista de compras se conservan."}}}},
+    "Keep three favorite dinners": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Keep three favorite dinners"}}, "es": {"stringUnit": {"state": "translated", "value": "Elige tres cenas favoritas"}}}},
+    "You can still reuse three favorites if your planning seat ends.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "You can still reuse three favorites if your planning seat ends."}}, "es": {"stringUnit": {"state": "translated", "value": "Si pierdes tu lugar de planificación, podrás seguir usando tres cenas favoritas."}}}},
+    "Switch favorites anytime. Your recipes, planned dinners and shopping list stay the same.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Switch favorites anytime. Your recipes, planned dinners and shopping list stay the same."}}, "es": {"stringUnit": {"state": "translated", "value": "Cambia tus cenas favoritas cuando quieras. Se conservan tus recetas, cenas planeadas y lista de compras."}}}},
     "Pick open nights and review one grocery list.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Pick open nights and review one grocery list."}}, "es": {"stringUnit": {"state": "translated", "value": "Elige noches libres y revisa una sola lista de compras."}}}},
     "Add one dinner at a time. You can use the same grocery list for all of them.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Add one dinner at a time. You can use the same grocery list for all of them."}}, "es": {"stringUnit": {"state": "translated", "value": "Agrega una cena a la vez. Puedes usar la misma lista de compras para todas."}}}},
     "Plan one dinner or try a two-dinner example.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Plan one dinner or try a two-dinner example."}}, "es": {"stringUnit": {"state": "translated", "value": "Planea una cena o prueba el ejemplo de dos cenas."}}}},
@@ -917,7 +916,7 @@
     "Edit day note": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Edit day note"}}, "es": {"stringUnit": {"state": "translated", "value": "Editar nota del día"}}}},
     "Find this meal in All chosen dinners. Your reusable recipes stayed the same.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Find this meal in All chosen dinners. Your reusable recipes stayed the same."}}, "es": {"stringUnit": {"state": "translated", "value": "Busca esta cena en Todas las cenas elegidas. Tus recetas reutilizables no cambiaron."}}}},
     "Find this recipe in Dinner library. Your calendar stayed the same.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Find this recipe in Dinner library. Your calendar stayed the same."}}, "es": {"stringUnit": {"state": "translated", "value": "Busca esta receta en Biblioteca de cenas. Tu calendario no cambió."}}}},
-    "Find your Free reusable dinner in Dinner library. You can plan a night there.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Find your Free reusable dinner in Dinner library. You can plan a night there."}}, "es": {"stringUnit": {"state": "translated", "value": "Busca tu cena reutilizable del plan gratuito en Biblioteca de cenas. Ahí puedes elegir una fecha."}}}},
+    "Find this favorite in Dinner library to plan a night or check missing ingredients.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Find this favorite in Dinner library to plan a night or check missing ingredients."}}, "es": {"stringUnit": {"state": "translated", "value": "Busca esta favorita en Biblioteca de cenas para elegir un día o consultar los ingredientes que faltan."}}}},
     "For this week": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "For this week"}}, "es": {"stringUnit": {"state": "translated", "value": "Para esta semana"}}}},
     "Ideas from your pantry": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Ideas from your pantry"}}, "es": {"stringUnit": {"state": "translated", "value": "Ideas con lo que tienes en la despensa"}}}},
     "Ingredient %lld": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Ingredient %lld"}}, "es": {"stringUnit": {"state": "translated", "value": "Ingrediente %lld"}}}},
@@ -3264,23 +3263,6 @@
         }
       }
     },
-    "Replace Free reusable dinner": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Replace Free reusable dinner"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reemplazar la cena reutilizable del plan gratuito"
-          }
-        }
-      }
-    },
     "%@ and %@": {
       "localizations": {
         "en": {
@@ -3604,18 +3586,18 @@
         }
       }
     },
-    "Accepted dinners and Free reusable dinner": {
+    "Shop from a favorite dinner": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Accepted dinners and Free reusable dinner"
+            "value": "Shop from a favorite dinner"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cenas aceptadas y cena reutilizable del plan gratuito"
+            "value": "Comprar para una cena favorita"
           }
         }
       }
@@ -4888,18 +4870,18 @@
         }
       }
     },
-    "Choose this recipe as your Free reusable dinner or use an active planning seat.": {
+    "Add this recipe to your favorites or use an active planning seat.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose this recipe as your Free reusable dinner or use an active planning seat."
+            "value": "Add this recipe to your favorites or use an active planning seat."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elige esta receta como cena reutilizable del plan gratuito o usa tu lugar de planificación vigente."
+            "value": "Agrega esta receta a tus favoritas o usa un lugar de planificación vigente."
           }
         }
       }
@@ -8790,18 +8772,18 @@
         }
       }
     },
-    "One accepted dinner can be your Free reusable dinner. Changing this selection does not change dinners already chosen.": {
+    "Keep up to three favorite dinners on Free. Switching favorites leaves planned dinners unchanged.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "One accepted dinner can be your Free reusable dinner. Changing this selection does not change dinners already chosen."
+            "value": "Keep up to three favorite dinners on Free. Switching favorites leaves planned dinners unchanged."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una cena aceptada puede ser tu cena reutilizable del plan gratuito. Cambiar esta selección no modifica las cenas ya elegidas."
+            "value": "Elige hasta tres cenas favoritas en el plan gratuito. Cambiarlas no modifica las cenas planeadas."
           }
         }
       }
@@ -11152,18 +11134,18 @@
         }
       }
     },
-    "Review a recipe for the selected servings in the dinner library. You can choose one accepted dinner as your Free reusable dinner.": {
+    "Review a recipe for the selected servings in the dinner library. Free includes three favorites.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Review a recipe for the selected servings in the dinner library. You can choose one accepted dinner as your Free reusable dinner."
+            "value": "Review a recipe for the selected servings in the dinner library. Free includes three favorites."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Revisa en la biblioteca una receta con las porciones seleccionadas. Puedes elegir una cena aceptada como cena reutilizable del plan gratuito."
+            "value": "Revisa una receta para las porciones elegidas en la biblioteca de cenas. El plan gratuito incluye tres favoritas."
           }
         }
       }
@@ -14198,22 +14180,6 @@
         }
       }
     },
-    "Use as Free reusable dinner": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use as Free reusable dinner"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usar como cena reutilizable del plan gratuito"
-          }
-        }
-      }
-    },
     "Use existing quantity": {
       "localizations": {
         "en": {
@@ -14569,18 +14535,18 @@
         }
       }
     },
-    "Your Free reusable dinner": {
+    "Favorite dinner": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your Free reusable dinner"
+            "value": "Favorite dinner"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tu cena reutilizable del plan gratuito"
+            "value": "Cena favorita"
           }
         }
       }

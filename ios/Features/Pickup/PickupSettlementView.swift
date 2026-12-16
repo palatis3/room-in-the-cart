@@ -635,7 +635,7 @@ private struct PickupNextShopDraft: View {
                 }
                 .accessibilityLabel(pTr("Open next shopping list"))
                 .accessibilityIdentifier("pickupOpenCreatedNextList")
-                NavigationLink(dinnerText("Accepted dinners and Free reusable dinner")) {
+                NavigationLink(dinnerText("Shop from a favorite dinner")) {
                     NextShopDinnerContextEntry(pickup: model, ledger: ledger, journeyID: journeyID)
                 }.accessibilityIdentifier("nextShop.reuseDinner")
                 NavigationLink(ledgerText("Review prior staples")) {

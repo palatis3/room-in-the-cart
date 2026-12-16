@@ -70,7 +70,7 @@ struct MembershipFreeTools: View {
             Text(mtr("Included with Free")).marketJournalTitle(.title3)
                 .accessibilityIdentifier("membership.freeInclusions")
             benefit(mtr("Send a copy of a list with at least one grocery. Later edits stay private."), symbol: "square.and.arrow.up")
-            benefit(mtr("Plan dinners by hand, save one dinner and compare two store quotes you enter."), symbol: "fork.knife")
+            benefit(mtr("Plan dinners by hand, save three favorites and compare two store quotes you enter."), symbol: "fork.knife")
             benefit(mtr("You can keep and export your own records."), symbol: "doc.text")
         }
         .dinnerPaper(DinnerTint.sage)

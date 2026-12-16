@@ -285,8 +285,8 @@ struct DinnerTemplateEditor: View {
                                 .accessibilityFocused($savedResultFocused)
                                 .accessibilityIdentifier(showsFirstSaveMark ? "dinner.firstSaveConfirmation" : "dinner.savedConfirmation")
                             if !savedAsDraft {
-                                Text(dinnerText(model.state.freeReusableDinnerID == acceptedID
-                                    ? "Find your Free reusable dinner in Dinner library. You can plan a night there."
+                                Text(dinnerText(model.state.freeReusableDinnerIDs.contains(acceptedID)
+                                    ? "Find this favorite in Dinner library to plan a night or check missing ingredients."
                                     : "Find this recipe in Dinner library. Your calendar stayed the same."))
                                     .font(.subheadline).foregroundStyle(Theme.secondary)
                             }
@@ -1038,7 +1038,7 @@ struct DinnerLibraryView: View {
                 Label(dinnerText("Save a familiar dinner"), systemImage: "plus")
                     .font(.headline).foregroundStyle(Theme.action).frame(minHeight: 44)
             }.accessibilityIdentifier("ledgerNewTemplate")
-            Text(dinnerText("One accepted dinner can be your Free reusable dinner. Changing this selection does not change dinners already chosen."))
+            Text(dinnerText("Keep up to three favorite dinners on Free. Switching favorites leaves planned dinners unchanged."))
                 .font(.subheadline).foregroundStyle(Theme.secondary)
         }
         if let liveLedger, model.store === liveLedger {
@@ -1060,13 +1060,13 @@ struct DinnerLibraryView: View {
                     PrivateRecipeSearchField(query: $query)
                     if identity != nil { Toggle(tonightText("Show Cook soon only"), isOn: $pinnedOnly) }
                 }
+                if !filtering, let liveLedger, let identity, let shop = model.shop {
+                    FavoriteDinnerShoppingLinks(ledger: liveLedger, identity: identity, shopID: shop.id)
+                }
                 if !earlier.isEmpty {
                     Section {
-                        if !model.paid && earlier.contains(where: { $0.id != model.workspace.mealTemplates.first?.id }) {
-                            Text(dinnerText("Free includes quick reuse of the first recipe you saved here. For other recipes, choose Plan for a day and review the amounts."))
-                                .font(.subheadline).foregroundStyle(Theme.secondary)
-                        }
                         ForEach(earlier) { template in
+                            let isFavorite = model.workspace.favoriteTemplates.contains(template)
                             NavigationLink { DinnerTemplateEditor(model: model, purpose: .reusable, initial: template) } label: {
                                 Text(verbatim: template.title).marketJournalTitle(.title2)
                                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -1074,13 +1074,14 @@ struct DinnerLibraryView: View {
                             if identity != nil {
                                 DinnerServingNote(template: template)
                                 if let evidence = template.sourceEvidence { RecipeSourceDisclosure(evidence: evidence) }
+                                if !isFavorite { MakeDinnerFavorite(model: model, dinner: .saved(template)) }
                                 SavedDinnerHandoffLink(recipe: template)
-                                    .disabled(!model.paid && template.id != model.workspace.mealTemplates.first?.id)
+                                    .disabled(!model.paid && !isFavorite)
                                 pin(.reviewed(template.id))
                             }
                             NavigationLink(tonightText("Plan for a day")) {
                                 DinnerTemplateEditor(model: model, purpose: .manual, initial: template, planForDay: true)
-                            }
+                            }.disabled(!model.paid && !isFavorite)
                         }
                     } header: {
                         DinnerSectionTitle(dinnerText("My recipes"), symbol: "book")
@@ -1099,13 +1100,13 @@ struct DinnerLibraryView: View {
                             DinnerReuseExplanation(hasSeat: model.paid)
                         }
                         ForEach(accepted) { dinner in
-                            let isFreeReusable = model.state.freeReusableDinnerID == dinner.id
+                            let isFreeReusable = model.state.freeReusableDinnerIDs.contains(dinner.id)
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(verbatim: dinner.template.title).marketJournalTitle(.title2)
                                 DinnerServingNote(template: dinner.template)
                                 if dinner.acceptedFallback { Text(dinnerText("Accepted fallback")) }
                                 if isFreeReusable {
-                                    Label(dinnerText("Your Free reusable dinner"), systemImage: "checkmark.circle.fill")
+                                    Label(dinnerText("Favorite dinner"), systemImage: "checkmark.circle.fill")
                                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onSelection)
                                         .padding(.horizontal, 9).padding(.vertical, 5)
                                         .background(Theme.selection, in: RoundedRectangle(cornerRadius: 9))
@@ -1122,13 +1123,13 @@ struct DinnerLibraryView: View {
                                 }
                             }
                             if !isFreeReusable {
-                                Button(dinnerText("Use as Free reusable dinner")) { Task { _ = await model.selectFree(dinner.id) } }
+                                MakeDinnerFavorite(model: model, dinner: .accepted(dinner))
                             }
                             if let liveLedger, identity != nil, isFreeReusable || model.paid {
                                 NavigationLink(recordsText("Cook this recipe")) {
                                     ReusableDinnerCookingEntry(ledger: liveLedger, recipe: dinner.template, acceptedID: dinner.id) {
                                         model.store === liveLedger && model.basketPrepAccess() &&
-                                            (model.state.freeReusableDinnerID == dinner.id || model.paid)
+                                            (model.state.freeReusableDinnerIDs.contains(dinner.id) || model.paid)
                                     }
                                 }
                             }
@@ -1182,7 +1183,7 @@ struct DinnerLibraryView: View {
             }.listRowBackground(Theme.surface)
         }.navigationTitle(dinnerText("Dinner library")).dinnerAccess(model, keepsOrigin: true).disabled(!model.editable)
             .onChange(of: model.paid) { _, paid in
-                if !paid && planning?.id != model.state.freeReusableDinnerID { planning = nil }
+                if !paid, let id = planning?.id, !model.state.freeReusableDinnerIDs.contains(id) { planning = nil }
             }
             .task(id: sourceScope) {
                 query = ""; pinnedOnly = false; planning = nil
@@ -1202,10 +1203,10 @@ struct DinnerLibraryView: View {
 struct DinnerReuseExplanation: View {
     let hasSeat: Bool
     var body: some View {
-        WorkingRecordHeading(dinnerText(hasSeat ? "Reuse any accepted dinner" : "Choose one dinner to reuse"),
+        WorkingRecordHeading(dinnerText(hasSeat ? "Reuse any accepted dinner" : "Keep three favorite dinners"),
             detail: dinnerText(hasSeat
-                ? "Your Free choice is the one you can still reuse if your planning seat ends."
-                : "Switch your Free choice anytime. Your other recipes, planned dinners and shopping list stay as they are."),
+                ? "You can still reuse three favorites if your planning seat ends."
+                : "Switch favorites anytime. Your recipes, planned dinners and shopping list stay the same."),
             systemImage: "book.closed")
     }
 }

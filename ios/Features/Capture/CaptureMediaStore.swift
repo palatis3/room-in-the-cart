@@ -278,12 +278,14 @@ actor CaptureMediaStore {
         try withLock {
             try write(Data(), to: workspaceMarker(workspaceID))
             try savePackagePhotos([], in: workspaceID)
+            try writeStapleProducts([], in: workspaceID)
             let places = try savedPlacesURL(workspaceID)
             if FileManager.default.fileExists(atPath: places.path) { try FileManager.default.removeItem(at: places) }
             let directory = try workspaceDirectory(workspaceID)
             if FileManager.default.fileExists(atPath: directory.path) { try ensureNotLink(directory); try FileManager.default.removeItem(at: directory) }
         }
         await notifyPackagePhotosChanged()
+        await notifyStapleProductsChanged(workspaceID)
     }
     func erasePickupRecord(workspaceID: UUID, recordID: UUID) async throws {
         try withLock {
@@ -473,4 +475,88 @@ extension CaptureMediaStore {
     }
 
     static let savedPlaceChanged = Notification.Name("RoomInTheCart.privateShoppingPlaceChanged")
+}
+
+// Like the row-photo index, these thumbnails live outside source records and
+// exports. Removing the workspace retires both the file and any open editor.
+extension CaptureMediaStore {
+    static let stapleProductsChanged = Notification.Name("RoomInTheCart.stapleProductsChanged")
+    private static let stapleByteLimit = 8_000_000
+
+    private func stapleURL(_ workspace: UUID) throws -> URL {
+        try root().appendingPathComponent("staple-products-" + hash(workspace.uuidString))
+    }
+
+    private func readStapleProducts(_ workspace: UUID) throws -> [StapleProduct] {
+        guard !FileManager.default.fileExists(atPath: try workspaceMarker(workspace).path) else { throw ScanFailure.retired }
+        let url = try stapleURL(workspace)
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        try ensureNotLink(url)
+        let info = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard info.isRegularFile == true, (info.fileSize ?? .max) <= Self.stapleByteLimit else { throw ScanFailure.storage }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let data = try handle.read(upToCount: Self.stapleByteLimit + 1) ?? Data()
+        guard data.count <= Self.stapleByteLimit else { throw ScanFailure.tooLarge }
+        let pins = try JSONDecoder().decode([StapleProduct].self, from: data)
+        guard pins.count <= 512 else { throw ScanFailure.tooLarge }
+        var keys = Set<String>()
+        for pin in pins {
+            guard pin.scope.workspace == workspace, pin.scope.owner.count == 64,
+                  keys.insert(pin.scope.owner + StapleProduct.key(pin.name)).inserted else { throw ScanFailure.storage }
+            try pin.validate()
+        }
+        return pins
+    }
+
+    private func writeStapleProducts(_ pins: [StapleProduct], in workspace: UUID) throws {
+        let url = try stapleURL(workspace)
+        if pins.isEmpty {
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            return
+        }
+        let data = try JSONEncoder().encode(pins)
+        guard pins.count <= 512, data.count <= Self.stapleByteLimit else { throw ScanFailure.tooLarge }
+        try write(data, to: url)
+    }
+
+    func stapleProducts(in scope: StapleProduct.Scope, authorize: @MainActor @Sendable () -> Bool) async throws -> [StapleProduct] {
+        guard await authorize() else { throw ScanFailure.stale }
+        let pins = try withLock { try readStapleProducts(scope.workspace).filter { $0.scope == scope } }
+        guard await authorize() else { throw ScanFailure.stale }
+        return pins
+    }
+
+    func changeStapleProduct(_ product: StapleProduct?, replacing previous: StapleProduct?,
+                             authorize: @MainActor @Sendable () -> Bool) async throws {
+        guard let item = product ?? previous, await authorize() else { throw ScanFailure.stale }
+        try product?.validate()
+        let scope = item.scope
+        let key = StapleProduct.key(item.name)
+        func matches(_ pin: StapleProduct) -> Bool { pin.scope == scope && StapleProduct.key(pin.name) == key }
+        try withLock {
+            var rows = try readStapleProducts(scope.workspace)
+            guard rows.first(where: matches) == previous else { throw ScanFailure.stale }
+            rows.removeAll(where: matches)
+            if let product { rows.append(product) }
+            try writeStapleProducts(rows, in: scope.workspace)
+        }
+        guard await authorize() else {
+            // Never resurrect a retired workspace or replace a newer decision.
+            try withLock {
+                var rows = try readStapleProducts(scope.workspace)
+                guard rows.first(where: matches) == product else { return }
+                rows.removeAll(where: matches)
+                if let previous { rows.append(previous) }
+                try writeStapleProducts(rows, in: scope.workspace)
+            }
+            await notifyStapleProductsChanged(scope.workspace)
+            throw ScanFailure.stale
+        }
+        await notifyStapleProductsChanged(scope.workspace)
+    }
+
+    @MainActor private func notifyStapleProductsChanged(_ workspace: UUID) {
+        NotificationCenter.default.post(name: Self.stapleProductsChanged, object: workspace)
+    }
 }

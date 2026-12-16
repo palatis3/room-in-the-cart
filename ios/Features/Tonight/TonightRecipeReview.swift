@@ -16,7 +16,7 @@ func dinnerStepBody(_ instruction: String, number: Int) -> String {
 }
 
 /// Explicitly approves numeric facts from a source. The original imported text
-/// remains in Records; this saves the existing Free reusable dinner slot.
+/// remains in Records. Reusable dinners have their own allowance.
 struct TonightRecipeReview: View {
     @ObservedObject var ledger: LedgerModel
     let source: TonightMealModel.Source?
@@ -31,6 +31,9 @@ struct TonightRecipeReview: View {
     let currentIdentity: @MainActor () -> CapturePrivateIdentity?
     var matchSavedRecipe: ((MealTemplate) -> Void)? = nil
     var canCookSaved: (() -> Bool)? = nil
+    var pendingImport: (@MainActor () -> Bool)? = nil
+    var opensShopping = false
+    @State private var addedGroceries = false
     @Environment(\.dismiss) private var dismiss
     @State private var identity: CapturePrivateIdentity?
     @State private var origin: UUID?
@@ -50,6 +53,7 @@ struct TonightRecipeReview: View {
     @State private var candidate: MealTemplate?
     @State private var editingReviewedField: String?
     @State private var savedRecipe: MealTemplate?
+    @State private var replacingFavoriteID: String?
     @State private var savedDinnerDestination: SavedDinnerHandoffLink.Destination?
     @State private var showRestrictions = false
     @AccessibilityFocusState private var savedHeadingFocused: Bool
@@ -130,9 +134,12 @@ struct TonightRecipeReview: View {
         source == nil && template?.recipeSteps?.contains(where: \.hasReviewedDetails) != true
     }
 
-    private var replacedRecipe: MealTemplate? {
-        guard let original, template.map(original.mealTemplates.contains) != true else { return nil }
-        return original.mealTemplates.first
+    private var needsFavoriteSwap: Bool {
+        guard let original, template.map(original.mealTemplates.contains) != true else { return false }
+        return !original.hasRoomForFavorite
+    }
+    private var replacingFavorite: DinnerFavorite? {
+        original?.dinnerFavorites.first { $0.id == replacingFavoriteID }
     }
     private var screenTitle: String {
         if savedRecipe != nil { return tonightText("Recipe saved") }
@@ -235,11 +242,13 @@ struct TonightRecipeReview: View {
                 Button(tonightText("Keep editing"), role: .cancel) {}
                 Button(editingExistingRecipe ? dinnerText("Discard changes") : tonightText("Discard recipe"),
                        role: .destructive) { dismiss() }
+            } message: {
+                if addedGroceries { Text(recipeShopText("Groceries you added will stay on your list.")) }
             }
             .toolbar {
                 if savedRecipe == nil || !authorized {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(tonightText("Cancel"), action: cancel)
+                        Button(addedGroceries ? ledgerText("Done") : tonightText("Cancel"), action: cancel)
                             .disabled(busy)
                             .accessibilityIdentifier("tonight.recipe.cancel")
                     }
@@ -271,6 +280,10 @@ struct TonightRecipeReview: View {
                     servings = source.recipe.suggestedServings?.description ?? ""
                     initialSourceRows = source.recipe.ingredients.map(ImportedRecipe.ingredientDraft)
                     ingredients = initialSourceRows.map(Ingredient.init)
+                    if opensShopping, !servings.isEmpty, !ingredients.isEmpty,
+                       ingredients.allSatisfy({ $0.positiveQuantity != nil }) {
+                        review(scroll)
+                    }
                 } else if startsWithExample {
                     title = tonightText("Tomato pasta")
                     ingredients = [tonightText("Pasta"), tonightText("Tomatoes")].map { name in
@@ -307,12 +320,19 @@ struct TonightRecipeReview: View {
                 }
                 .accessibilityIdentifier("tonight.recipe.returnToMatches")
             }
-            SavedDinnerHandoffLink.actions { savedDinnerDestination = $0 }
-            if let canCookSaved, canCookSaved(), ledger.workspace.mealTemplates.first == savedRecipe,
+            if addedGroceries {
+                Label(recipeShopText("Recipe saved. Your groceries are on the list."), systemImage: "basket.fill")
+                    .foregroundStyle(Theme.action)
+                Button(dinnerText("Plan this dinner")) { savedDinnerDestination = .plan }
+                    .buttonStyle(PrimaryAction()).accessibilityIdentifier("dinner.planSaved")
+            } else {
+                SavedDinnerHandoffLink.actions { savedDinnerDestination = $0 }
+            }
+            if let canCookSaved, canCookSaved(), ledger.workspace.favoriteTemplates.contains(savedRecipe),
                savedRecipe.recipeSteps?.isEmpty == false {
                 NavigationLink {
                     ReusableDinnerCookingEntry(ledger: ledger, recipe: savedRecipe) {
-                        authorized && canCookSaved() && ledger.workspace.mealTemplates.first == savedRecipe
+                        authorized && canCookSaved() && ledger.workspace.favoriteTemplates.contains(savedRecipe)
                     }
                 } label: {
                     WorkingRouteLabel(recordsText("Cook this recipe"), systemImage: "frying.pan")
@@ -350,6 +370,22 @@ struct TonightRecipeReview: View {
         } header: {
             DinnerSectionTitle(ledgerText("Ingredients"), symbol: "list.bullet")
         }
+        if (pasteEntry || source != nil) && template == nil {
+            RecipeShoppingReview(recipe: candidate, ledger: ledger, authorize: {
+                authorized && pendingImport?() != false && self.candidate == candidate
+            }, verifySource: {
+                if let source, pendingImport == nil {
+                    let current = try await TonightRecipeLibrary.read(authorize: { authorized })
+                    guard current.contains(source) else { throw TonightMealModel.Failure.recipeChanged }
+                }
+            }, didAdd: { workspace in
+                guard authorized, original?.mealTemplates == workspace.mealTemplates,
+                      original?.dinnerPlanning == workspace.dinnerPlanning else { return }
+                original = workspace
+                addedGroceries = true
+            })
+            .id(candidate.id)
+        }
         if candidate.sourceEvidence != nil || candidate.recipeSteps?.isEmpty == false {
             Section {
                 if let instructions = candidate.recipeSteps?.map(\.instruction).joined(separator: "\n"), !instructions.isEmpty {
@@ -369,20 +405,42 @@ struct TonightRecipeReview: View {
                 if let evidence = candidate.sourceEvidence { RecipeSourceDisclosure(evidence: evidence) }
             }
         }
+        if pendingImport != nil {
+            Section {
+                Text(recipeShopText("Your original stays in the import review. Save it there to keep a copy."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                if !addedGroceries {
+                    Button(ledgerText("Done")) { dismiss() }
+                        .disabled(ledger.hasPendingSave || ledger.saving)
+                }
+            }
+        } else {
+            favoriteActions(candidate)
+        }
+    }
+
+    @ViewBuilder private func favoriteActions(_ candidate: MealTemplate) -> some View {
         Section {
             if let template, original?.mealTemplates.contains(template) == true {
                 Text(tonightText("Saving updates this recipe in your library."))
-            } else if let replacedRecipe {
-                let message = String(format: tonightText("Saving replaces “%@” as your Free reusable dinner. Previously chosen dinners and imported recipes keep their saved details."), replacedRecipe.title)
-                Label(message, systemImage: "arrow.triangle.2.circlepath")
-                    .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                    .dinnerPaper(DinnerTint.honey).listRowInsets(EdgeInsets())
+            } else if needsFavoriteSwap, let original {
+                Text(favoriteText("Choose a favorite to replace. The previous recipe stays in your library."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                Picker(favoriteText("Replace favorite"), selection: $replacingFavoriteID) {
+                    Text(favoriteText("Choose a dinner")).tag(String?.none)
+                    ForEach(original.dinnerFavorites) { dinner in
+                        Text(verbatim: dinner.template.title).tag(Optional(dinner.id))
+                    }
+                }.accessibilityIdentifier("dinner.favorite.replace")
             } else {
-                Text(tonightText("Saving creates your Free reusable dinner. It does not start a pickup or add groceries."))
+                Text(favoriteText("Save as one of three favorites. Your shopping list stays the same."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
             }
-            Button(tonightText(replacedRecipe == nil ? "Save reviewed recipe" : "Replace recipe")) { Task { await save(candidate) } }.buttonStyle(PrimaryAction())
-                .disabled(busy || ledger.hasPendingSave).accessibilityIdentifier("tonight.recipe.save")
+            Button(needsFavoriteSwap ? favoriteText("Save and switch favorite") : tonightText("Save reviewed recipe")) {
+                Task { await save(candidate) }
+            }.buttonStyle(PrimaryAction())
+                .disabled(busy || ledger.hasPendingSave || (needsFavoriteSwap && replacingFavorite == nil))
+                .accessibilityIdentifier("tonight.recipe.save")
             Button(tonightText("Keep editing")) { self.candidate = nil }.disabled(busy)
         }
     }
@@ -411,6 +469,11 @@ struct TonightRecipeReview: View {
                 .modifier(WorkingInputBorder(isFocused: focusedInput == "pastedSource"))
                 .accessibilityLabel(dinnerText("Recipe text"))
                 .accessibilityIdentifier("dinner.recipe.sourceText")
+            if let pastedText, pastedText != sourceText {
+                DisclosureGroup(captureText("Original recipe source")) {
+                    Text(verbatim: pastedText).textSelection(.enabled)
+                }
+            }
             if focusedInput != "pastedSource" { reviewPasteButton(scroll) }
         }
     }
@@ -806,8 +869,11 @@ struct TonightRecipeReview: View {
     private func proposeFamilyRecipe(_ scroll: ScrollViewProxy) {
         guard authorized else { return }
         do {
-            let evidence = try RecipeSourceEvidence(captureID: UUID(), originalText: sourceText,
-                kind: pastedText == sourceText ? .pasted : .typed)
+            let captureID = UUID()
+            let originalPaste = pastedText.flatMap {
+                try? RecipeSourceEvidence(captureID: captureID, originalText: $0, kind: .pasted)
+            }
+            let evidence = try originalPaste ?? RecipeSourceEvidence(captureID: captureID, originalText: sourceText, kind: .typed)
             let draft = try RecipeOCRParser.draft(sourceText, familyNote: true)
             guard draft.ingredientLines.count <= 200 else { throw ScanFailure.invalidText }
             familySource = evidence
@@ -884,9 +950,7 @@ struct TonightRecipeReview: View {
                     notes: prior?.notes ?? "", exclusions: prior?.exclusions ?? [], originalWording: ingredient.originalWording,
                     checkedWithoutAmount: ingredient.checkedWithoutAmount))
             }
-            // Editing the current Free recipe preserves its identity. Reviewing
-            // an accepted recipe creates a new Free copy; its original stays in
-            // the accepted library and previous ledger revisions.
+            // Keep the identity of an edited saved recipe. Accepted versions are immutable.
             let editingFree = template.flatMap { selected in original?.mealTemplates.first(where: { $0 == selected }) }
             var result = MealTemplate(id: editingFree?.id ?? UUID(), title: title, servings: servings,
                 ingredients: rows, notes: template?.notes ?? source.map { [$0.recipe.yieldText, $0.recipe.notes].filter { !$0.isEmpty }.joined(separator: "\n") } ?? "",
@@ -918,7 +982,7 @@ struct TonightRecipeReview: View {
         } catch { self.error = tonightText("Enter a title, positive servings and ingredient amounts, and valid reviewed details.") }
     }
     @MainActor private func save(_ candidate: MealTemplate) async {
-        guard authorized, let original, !busy else { return }
+        guard pendingImport == nil, authorized, let original, !busy else { return }
         busy = true; defer { busy = false }
         do {
             if let source {
@@ -932,7 +996,7 @@ struct TonightRecipeReview: View {
             let ok = await ledger.change(key: "tonight-recipe-\(candidate.id)-\(candidate.revision)", reviewedPantryBasis: nil,
                 authorize: { authorized }) { workspace in
                 guard workspace == original else { throw TonightMealModel.Failure.stale }
-                try TonightMealModel.saveReviewedTemplate(candidate, editing: template, in: &workspace)
+                try TonightMealModel.saveReviewedTemplate(candidate, editing: template, replacing: replacingFavorite, in: &workspace)
                 if let source, let owner = identity?.mealFeedbackOwner {
                     let sourcePin = CookSoonPin(owner: owner, recipe: .imported(source.id))
                     if workspace.cookSoonPins.contains(sourcePin) {

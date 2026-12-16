@@ -2008,23 +2008,6 @@
         }
       }
     },
-    "Saving creates your Free reusable dinner. It does not start a pickup or add groceries.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saving creates your Free reusable dinner. It does not start a pickup or add groceries."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Guardar crea tu cena reutilizable del plan gratuito. No inicia una recogida ni añade compras."
-          }
-        }
-      }
-    },
     "Saving updates this recipe in your library.": {
       "extractionState": "manual",
       "localizations": {
@@ -2038,23 +2021,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Al guardar, se actualiza esta receta en tu biblioteca."
-          }
-        }
-      }
-    },
-    "Saving replaces “%@” as your Free reusable dinner. Previously chosen dinners and imported recipes keep their saved details.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saving replaces “%@” as your Free reusable dinner. Previously chosen dinners and imported recipes keep their saved details."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Si guardas la receta, reemplazará a «%@» como cena reutilizable del plan gratuito. Las cenas elegidas anteriormente y las recetas importadas conservarán sus datos guardados."
           }
         }
       }
@@ -2569,19 +2535,19 @@
         }
       }
     },
-    "Free reusable dinner": {
+    "Favorite dinner": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Free reusable dinner"
+            "value": "Favorite dinner"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cena reutilizable del plan gratuito"
+            "value": "Cena favorita"
           }
         }
       }

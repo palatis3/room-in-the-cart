@@ -1347,6 +1347,11 @@ public actor HouseholdService {
         if childAdoptionBinding != nil, action.source.kind != .clarification { throw ClientError.accessEnded }
         let reportingShop: String?
         switch action.source.kind {
+        case .homeItem:
+            guard scope.capabilities.contains("home_item_checks"), scope.grantId == nil,
+                  ["contributor", "organizer"].contains(scope.role), let shop = scope.shopId.flatMap(UUID.init(uuidString:))
+            else { throw ClientError.accessEnded }
+            reportingShop = shop.uuidString.lowercased()
         case .mealChange, .fallbackRecipe:
             guard scope.role == "shopper", scope.grantId == nil, let shop = scope.shopId.flatMap(UUID.init(uuidString:))
             else { throw ClientError.accessEnded }

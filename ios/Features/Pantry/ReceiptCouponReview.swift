@@ -68,15 +68,21 @@ struct SavedCouponReceipt {
     }
 }
 
-private func couponLines(in shop: ShoppingLedger, pickupID: UUID?) -> [ShoppingLine] {
-    guard pickupID == nil || pickupID == shop.id else { return [] }
-    return shop.lines.filter { !$0.isTrashed && !$0.isHandled && $0.pinnedCoupon != nil }
-}
-
 struct ReceiptCouponReviewLink: View {
     enum Source {
         case draftTerms
         case purchase(PantryModel, ReviewedReceiptHeader)
+
+        func couponLines(in shop: ShoppingLedger, pickupID: UUID?) -> [ShoppingLine] {
+            guard pickupID == nil || pickupID == shop.id else { return [] }
+            return shop.lines.filter { line in
+                guard !line.isTrashed, let coupon = line.pinnedCoupon else { return false }
+                if !line.isHandled { return true }
+                // After handling a grocery, only its own purchase can open the missing discount.
+                guard case .purchase(_, let header) = self else { return false }
+                return coupon.missingQualifyingDiscount && coupon.receipt?.receiptID == header.id
+            }
+        }
     }
     let source: Source
     let pickupID: UUID?
@@ -98,13 +104,13 @@ struct ReceiptCouponReviewLink: View {
            child?.presented != true, household.projection?.grantId == nil,
            CapturePrivateIdentity.current(access: access, household: household) != nil,
            ledger.ready, !ledger.hasPendingLedgerDeletion,
-           ledger.workspace.shops.contains(where: { !couponLines(in: $0, pickupID: pickupID).isEmpty }) {
+           ledger.workspace.shops.contains(where: { !source.couponLines(in: $0, pickupID: pickupID).isEmpty }) {
             Button {
                 reviewing = true
             } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     PantryRouteLabel(shelfText(readOnly ? "Pinned coupon terms" : "Review pinned coupons"), systemImage: "tag")
-                    if readOnly, let first = ledger.workspace.shops.lazy.compactMap({ couponLines(in: $0, pickupID: pickupID).first }).first,
+                    if readOnly, let first = ledger.workspace.shops.lazy.compactMap({ source.couponLines(in: $0, pickupID: pickupID).first }).first,
                        let pin = first.pinnedCoupon {
                         Text(verbatim: first.name).font(.headline)
                         Text(couponTermsLabel(pin.terms) + " · " + shelfFormat("Valid through %@", ledgerMealDay(pin.terms.validThrough)))
@@ -156,27 +162,18 @@ private struct ReceiptCouponList: View {
                         if saved.products.isEmpty {
                             Text(shelfText("This purchase has no saved item line to check against a coupon."))
                                 .font(.callout).foregroundStyle(Theme.secondary)
-                        } else if !model.workspace.shops.contains(where: { saved.permits(shop: $0) && !couponLines(in: $0, pickupID: pickupID).isEmpty }) {
+                        } else if !model.workspace.shops.contains(where: { saved.permits(shop: $0) && !source.couponLines(in: $0, pickupID: pickupID).isEmpty }) {
                             Text(shelfText("No pinned coupons match this purchase’s shopping list and currency."))
                                 .font(.callout).foregroundStyle(Theme.secondary)
                         }
                     } else { ProgressView() }
                 }
                 ForEach(model.workspace.shops) { shop in
-                    let lines = couponLines(in: shop, pickupID: pickupID)
+                    let lines = source.couponLines(in: shop, pickupID: pickupID)
                     if !lines.isEmpty, saved?.permits(shop: shop) != false {
                         Section {
                             ForEach(lines) { line in
-                                if let pin = line.pinnedCoupon {
-                                    if case .purchase(let pantry, _) = source, let saved,
-                                       !saved.products.isEmpty || pin.receipt != nil {
-                                        NavigationLink {
-                                            ReceiptCouponEditor(model: model, shop: shop, line: line, coupon: pin,
-                                                                pantry: pantry, saved: saved, authorize: authorized)
-                                        } label: { terms(line, pin) }
-                                        .accessibilityIdentifier("receipt.couponItem." + line.id.uuidString.lowercased())
-                                    } else { terms(line, pin) }
-                                }
+                                if let pin = line.pinnedCoupon { couponRow(shop, line, pin) }
                             }
                         } header: {
                             HistoryHeading([shop.title, shop.currentStop.name].filter { !$0.isEmpty }.joined(separator: " · "),
@@ -191,6 +188,20 @@ private struct ReceiptCouponList: View {
         .privacySensitive()
         .task { await load() }
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button(ledgerText("Done")) { dismiss() } } }
+    }
+
+    @ViewBuilder private func couponRow(_ shop: ShoppingLedger, _ line: ShoppingLine, _ pin: PinnedShopCoupon) -> some View {
+        if !line.isHandled, case .purchase(let pantry, _) = source, let saved,
+           !saved.products.isEmpty || pin.receipt != nil {
+            NavigationLink {
+                ReceiptCouponEditor(model: model, shop: shop, line: line, coupon: pin,
+                                    pantry: pantry, saved: saved, authorize: authorized)
+            } label: { terms(line, pin) }
+            .accessibilityIdentifier("receipt.couponItem." + line.id.uuidString.lowercased())
+        } else { terms(line, pin) }
+        if let saved, pin.missingQualifyingDiscount, pin.receipt?.receiptID == saved.header.id {
+            CouponRecoveryLink(model: model, shopID: shop.id, line: line, authorize: authorized)
+        }
     }
 
     private func terms(_ line: ShoppingLine, _ pin: PinnedShopCoupon) -> some View {
@@ -298,6 +309,10 @@ private struct ReceiptCouponEditor: View {
                 Section { ReviewedReceiptHeading(header: saved.header) }
                 if let previous = coupon.receipt, previous.receiptID != saved.header.id {
                     Text(shelfText("This coupon is linked to another purchase. Clear its receipt link to review this purchase."))
+                } else if coupon.recovery != nil {
+                    CouponReceiptResult(coupon: coupon)
+                    Text(couponText("To correct the receipt evidence, clear the link first."))
+                        .font(.footnote).foregroundStyle(Theme.secondary)
                 } else {
                     if saved.header.purchaseDay == nil, coupon.receipt?.receiptID != saved.header.id {
                         let zone = TimeZone(identifier: coupon.terms.validThrough.timeZoneIdentifier) ?? .current

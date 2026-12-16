@@ -2,6 +2,7 @@ import {loadAcceptedFallbacks} from './shared-fallback-registry.js';
 import {SharedMealChanges} from './shared-meal-changes.js';
 import {SharedMealIdeas} from './shared-meal-ideas.js';
 import {MealMoves} from './meal-moves.js';
+import {homeItemWording} from './home-item-checks.js';
 import {cookingStepWording} from './cooking-step.js';
 import type {BillingService} from './billing/service.js';
 import {tripSubstitution} from './trip-substitutions.js';
@@ -22,6 +23,7 @@ const source=z.discriminatedUnion('kind',[
   z.object({...reference,kind:z.literal('suggestion'),field:z.literal('correction')}).strict(),
   z.object({...reference,kind:z.literal('substitution'),field:z.literal('alternative')}).strict(),
   z.object({...reference,kind:z.literal('pickingRow'),field:z.literal('label')}).strict(),
+  z.object({...reference,kind:z.literal('homeItem'),field:z.literal('item')}).strict(),
   z.object({...reference,kind:z.literal('cookStep'),field:z.literal('text')}).strict(),
   z.object({...reference,kind:z.literal('mealChange'),field:z.literal('reason')}).strict(),
   z.object({...reference,kind:z.literal('fallbackRecipe'),field:z.enum(['title','notes'])}).strict(),
@@ -70,6 +72,7 @@ async function currentWording(repo:HouseholdRepository,ctx:Context,ref:Source,bi
     if(!page.shopper||!idea?.canReportContent)throw unavailable();
     return {author:idea.actorId,first:1,revision:idea.revision,text:idea.draft.title};
   }
+  if(ref.kind==='homeItem')return homeItemWording(repo,ctx,ref.id);
   if(ref.kind==='cookStep')return cookingStepWording(repo,billing,ctx,ref.id);
   if(ref.kind==='pickingRow')return pickingWording(repo,ctx,ref.id);
   if(ref.kind==='substitution'){

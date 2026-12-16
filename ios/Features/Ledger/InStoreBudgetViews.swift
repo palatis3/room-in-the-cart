@@ -122,6 +122,9 @@ private struct InStoreBudgetItem: View {
                         CouponTermsSummary(coupon: pin)
                         if pin.receipt != nil {
                             CouponReceiptResult(coupon: pin)
+                            if pin.missingQualifyingDiscount {
+                                CouponRecoveryLink(model: model, shopID: shop.id, line: line, authorize: authorize)
+                            }
                             ClearCouponReceiptButton(model: model, shopID: shop.id, lineID: line.id,
                                                      revision: shop.revisionID, authorize: authorize)
                         }
@@ -287,7 +290,12 @@ struct ClearCouponReceiptButton: View {
             }
             Button(ledgerText("Cancel"), role: .cancel) { }
         } message: {
-            Text(shelfText("The coupon stays pinned. You can link it to another saved purchase."))
+            if model.workspace.shops.first(where: { $0.id == shopID })?.lines
+                .first(where: { $0.id == lineID })?.pinnedCoupon?.recovery != nil {
+                Text(couponText("Clearing this link also removes the store note, follow-up and any recorded credit. The coupon stays pinned."))
+            } else {
+                Text(shelfText("The coupon stays pinned. You can link it to another saved purchase."))
+            }
         }
     }
 }

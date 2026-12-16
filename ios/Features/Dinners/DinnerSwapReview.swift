@@ -120,7 +120,7 @@ struct DinnerSwapReview {
         return state.acceptedDinners.filter { !alreadyChosen.contains($0.template.id) }.map { accepted in
             let template = accepted.template
             let issue: DinnerSwapOption.Issue?
-            if !context.access.hasPaidTools && state.freeReusableDinnerID != accepted.id { issue = .paidAccessRequired }
+            if !context.access.hasPaidTools && !state.freeReusableDinnerIDs.contains(accepted.id) { issue = .paidAccessRequired }
             else if group?.isProtected == true { issue = .protectedTarget }
             else if groupID == nil && !original.servingGroups.isEmpty { issue = .targetNeedsGroup }
             else if groupID == nil && linked { issue = .linkedTarget }

@@ -75,7 +75,7 @@ struct CatalogRecipeBookmarkButton: View {
                     }.buttonStyle(.borderless)
                         .accessibilityAddTraits(saved ? [.isSelected] : [])
                         .accessibilityValue(Text(verbatim: recipe.title))
-                        .accessibilityHint(saved ? bookmarkText("Remove this idea from Bookmarked ideas.") : bookmarkText("Keep the original recipe privately without planning a dinner or using your Free recipe slot."))
+                        .accessibilityHint(saved ? bookmarkText("Remove this idea from Bookmarked ideas.") : bookmarkText("Keep the original recipe privately without planning a dinner or using a favorite."))
                         .accessibilityIdentifier("dinner.bookmark." + recipe.id.uuidString)
                         .disabled(saving || access.ledger.saving || access.ledger.hasPendingSave)
                         .confirmationDialog(bookmarkText("Remove this bookmark?"), isPresented: Binding(
@@ -214,7 +214,7 @@ private struct SavedCatalogRecipesView: View {
                             WorkingRouteLabel(bookmarkText("Browse dinner ideas"), systemImage: "fork.knife")
                         }
                     } footer: {
-                        Text(bookmarkText("A bookmark leaves your Free recipe, dinner dates and shopping list unchanged."))
+                        Text(bookmarkText("A bookmark leaves your favorites, dinner dates and shopping list unchanged."))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if access.ledger.hasPendingSave || access.ledger.error != nil {
