@@ -319,7 +319,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hogar compara los recibos revisados de los últimos 30 días con tu despensa y tus planes de comidas. Tú eliges qué agregar a la lista."
+            "value": "Con el plan anual del hogar puedes comparar los recibos revisados de los últimos 30 días con tu despensa y tus planes de comidas. Tú eliges qué agregar a la lista."
           }
         }
       }
@@ -336,7 +336,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hogar · Encuentra los básicos que compras juntos y revisa qué toca reponer."
+            "value": "Plan anual del hogar · Revisa qué productos básicos sueles comprar juntos y cuáles toca reponer."
           }
         }
       }

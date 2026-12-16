@@ -70,7 +70,7 @@ struct DinnerAgreementView: View {
         .navigationDestination(for: SetupRoute.self) { route in
             if inScope {
                 switch route {
-                case .membership: MembershipEntryView(household: household, origin: .household)
+                case .membership: MembershipEntryView(household: household, origin: .tool(.agreement))
                 case .access: SharedMealMovesView(household: household)
                 case .shop: HouseholdShopView(model: household)
                 }

@@ -2,7 +2,7 @@ import CoreDomain
 import LocalStore
 import SwiftUI
 
-private func recurringText(_ key: String, _ arguments: CVarArg...) -> String {
+func recurringText(_ key: String, _ arguments: CVarArg...) -> String {
     let copy = String(localized: String.LocalizationValue(key), table: "RecurringShop")
     return arguments.isEmpty ? copy : String(format: copy, locale: .current, arguments: arguments)
 }

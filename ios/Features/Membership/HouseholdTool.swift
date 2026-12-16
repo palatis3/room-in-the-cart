@@ -45,12 +45,12 @@ enum HouseholdTool: String, CaseIterable {
         case .weekPlans: mtr("Compare two plans for the week")
         case .weekRepair: mtr("Repair this week")
         case .busyWeek: mtr("Fit dinner into busy nights")
-        case .agreement: mtr("Agree on dinners")
-        case .cartReview: mtr("Trim the cart")
+        case .agreement: agreementText("Agree on dinners")
+        case .cartReview: shelfText("Trim the cart")
         case .stores: mtr("Is another stop worth it?")
-        case .packChange: mtr("Check pack changes")
-        case .recurringShop: mtr("Recurring shop")
-        case .payday: mtr("Plan to payday")
+        case .packChange: packChangeText("Check pack changes")
+        case .recurringShop: recurringText("Recurring shop")
+        case .payday: HistoryCopy.text("Plan to payday")
         }
     }
 

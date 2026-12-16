@@ -1732,7 +1732,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Household compara los precios más bajos y los artículos que pueden esperar. Tú decides qué conservar."
+            "value": "Con el plan anual del hogar puedes comparar precios más bajos y decidir qué artículos dejar para otra compra."
           }
         }
       }
@@ -2395,7 +2395,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Household · Busca el mínimo de cambios para respetar tu límite."
+            "value": "Plan anual del hogar · Ajusta tu compra al límite con el menor número de cambios."
           }
         }
       }

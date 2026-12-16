@@ -4893,23 +4893,6 @@
         }
       }
     },
-    "Agree on dinners": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agree on dinners"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pónganse de acuerdo para cenar"
-          }
-        }
-      }
-    },
     "Decide who can cook each night. Private votes stay on the device.": {
       "extractionState": "manual",
       "localizations": {
@@ -4957,23 +4940,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Volver a las cenas compartidas"
-          }
-        }
-      }
-    },
-    "Trim the cart": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trim the cart"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajusta el carrito"
           }
         }
       }
@@ -5097,23 +5063,6 @@
         }
       }
     },
-    "Check pack changes": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check pack changes"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Revisar cambios de tamaño"
-          }
-        }
-      }
-    },
     "Compare the price per usable unit with a past purchase, even when the sticker price looks the same.": {
       "extractionState": "manual",
       "localizations": {
@@ -5165,23 +5114,6 @@
         }
       }
     },
-    "Recurring shop": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recurring shop"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compra recurrente"
-          }
-        }
-      }
-    },
     "Review what you buy together and skip what you still have at home.": {
       "extractionState": "manual",
       "localizations": {
@@ -5194,7 +5126,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Revisa qué sueles comprar junto y omite lo que todavía tienes en casa."
+            "value": "Revisa qué productos sueles comprar juntos y omite los que todavía tienes en casa."
           }
         }
       }
@@ -5229,23 +5161,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Volver a las compras"
-          }
-        }
-      }
-    },
-    "Plan to payday": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plan to payday"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Planifica hasta el día de pago"
           }
         }
       }
