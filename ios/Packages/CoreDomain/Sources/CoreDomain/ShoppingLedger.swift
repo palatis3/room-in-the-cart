@@ -587,8 +587,8 @@ public struct LedgerWorkspace: Codable, Equatable, Sendable {
     /// Choose the format after scoping an export so plain, older-compatible copies stay v1.
     public var ledgerDocumentVersion: Int {
         if dinnerPlanning.additionalFreeReusableDinnerIDs != nil { return 2 }
-        if !dinnerPlanning.serveSchedules.isEmpty || dinnerPlanning.proposals.contains(where: { $0.batchWeek != nil }) ||
-            dinnerPlanning.applyReceipts.contains(where: { $0.costBaseline != nil || $0.proposal.batchWeek != nil }) ||
+        if !dinnerPlanning.serveSchedules.isEmpty || dinnerPlanning.proposals.contains(where: { $0.batchWeek != nil || $0.weekReview != nil }) ||
+            dinnerPlanning.applyReceipts.contains(where: { $0.costBaseline != nil || $0.proposal.batchWeek != nil || $0.proposal.weekReview != nil }) ||
             listLayout.departmentDirectory?.stores.values.contains(where: { $0.learnsAisles != nil }) == true {
             return 2
         }
@@ -1248,6 +1248,20 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
             }
         }
     }
+    /// All reviewed picks share a single revision. Each retains its own usual
+    /// in-store Undo, including the old physical amount and price evidence.
+    public mutating func applyCartBudgetPlan(_ plan: CartBudgetPlan, at: Date = Date()) throws {
+        try plan.validate(in: self)
+        try mutate("cartBudget", at: at) { next in
+            let stop = next.currentStop.id
+            try plan.apply(to: &next.lines, stop: stop, basis: next.basisRevision, at: at)
+            let after = next.pickedCartSubtotal
+            let removed = plan.changes.filter { $0.option == .later }.count
+            guard after.total == plan.after, after.picked == plan.source.subtotal.picked - removed,
+                  after.priced == plan.source.subtotal.priced - removed else { throw LedgerError.stalePreview }
+        }
+    }
+
     mutating func updateBudgetLine(_ id: UUID, revision: UUID, operation: String,
                                    _ update: (inout ShoppingLine) throws -> Void) throws {
         guard revisionID == revision else { throw LedgerError.stalePreview }
@@ -1752,7 +1766,9 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
         let result = try action(&next)
         guard next.basis.currency == basis.currency else { throw LedgerError.invalid("tripCurrency") }
         try next.reconcileTripNeeds(previous: self)
-        if operation != "pickedPrice" && operation != "undoTripPick" { next.discardChangedPickPrices(previous: self) }
+        if operation != "pickedPrice" && operation != "undoTripPick" && operation != "cartBudget" {
+            next.discardChangedPickPrices(previous: self)
+        }
         next.revision = try increment(next.revision)
         let parent = next.revisions.last?.id
         next.revisionID = proposedRevisionID ?? UUID()

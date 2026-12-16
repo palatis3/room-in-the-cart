@@ -47,8 +47,9 @@ public struct DinnerAccessContext: Equatable, Sendable {
 }
 
 public enum DinnerPlanningTool: String, Codable, Sendable {
-    case manual, reusableDinner, rotation, pairing, guests, recovery, quoteAdoption, threeDinnerBasket
-    public var requiresPaidAccess: Bool { [.rotation, .pairing, .guests, .recovery, .threeDinnerBasket].contains(self) }
+    case manual, reusableDinner, rotation, pairing, guests, recovery, quoteAdoption, threeDinnerBasket, weekComparison
+    public var isMealBasket: Bool { self == .threeDinnerBasket || self == .weekComparison }
+    public var requiresPaidAccess: Bool { [.rotation, .pairing, .guests, .recovery, .threeDinnerBasket, .weekComparison].contains(self) }
 }
 
 public struct AcceptedDinner: Codable, Equatable, Sendable, Identifiable {
@@ -248,6 +249,7 @@ public struct DinnerQuoteSelection: Codable, Equatable, Sendable {
     public init(pairID: UUID, optionID: UUID) { self.pairID = pairID; self.optionID = optionID }
 }
 public struct DinnerProposal: Codable, Equatable, Sendable, Identifiable {
+    public fileprivate(set) var weekReview: WeekComparison.Review? = nil
     public internal(set) var batchWeek: BatchCookingWeek? = nil
     public fileprivate(set) var swapOriginalID: UUID? = nil
     public internal(set) var repeatWeek: RepeatWeek.Plan? = nil
@@ -426,6 +428,10 @@ public struct DinnerPlanningState: Codable, Equatable, Sendable {
         for pair in quotePairs { try pair.validate() }
     }
     static func validate(_ proposal: DinnerProposal) throws {
+        guard (proposal.tool == .weekComparison) == (proposal.weekReview != nil) else {
+            throw DinnerPlanningError.invalid("weekComparison")
+        }
+        try proposal.weekReview?.validate(proposal)
         if let week = proposal.batchWeek { try week.validate(proposal: proposal) }
         if proposal.swapOriginalID != nil { _ = try DinnerSwapEffect.shape(proposal) }
         try dinnerDate(proposal.createdAt); try dinnerText(proposal.authorID); try dinnerText(proposal.namespace)
@@ -462,8 +468,8 @@ public struct DinnerPlanningState: Codable, Equatable, Sendable {
                     guard proposal.changes.count == 1, proposal.repeatWeek == nil, proposal.swapOriginalID == nil,
                           [.manual, .reusableDinner].contains(proposal.tool) else { throw DinnerPlanningError.invalid("plannedServings") }
                 }
-                if dinner.lunchHold != nil, proposal.tool != .threeDinnerBasket { throw DinnerPlanningError.invalid("basketPlan") }
-                if dinner.omittedIngredientIDs != nil || (dinner.reviewedGroceryLines != nil && proposal.tool != .threeDinnerBasket) {
+                if dinner.lunchHold != nil, !proposal.tool.isMealBasket { throw DinnerPlanningError.invalid("basketPlan") }
+                if dinner.omittedIngredientIDs != nil || (dinner.reviewedGroceryLines != nil && !proposal.tool.isMealBasket) {
                     guard proposal.changes.count == 1, proposal.namespace.hasPrefix("local:"), proposal.repeatWeek == nil,
                           proposal.swapOriginalID == nil, [.manual, .reusableDinner].contains(proposal.tool)
                     else { throw DinnerPlanningError.invalid("recipeGroceryChoices") }
@@ -678,7 +684,14 @@ public struct DinnerPlanningState: Codable, Equatable, Sendable {
         self = next
     }
     public mutating func saveProposal(_ proposal: DinnerProposal, access: DinnerAccessContext, at now: Date) throws {
-        try access.validate(shopID: proposal.shopID, at: now)
+        try access.validate(shopID: proposal.shopID, at: now, budget: proposal.tool == .weekComparison)
+        if proposal.tool == .weekComparison {
+            guard case .local = access.scope, access.hasPaidTools else { throw DinnerPlanningError.forbidden }
+            guard proposal.changes.allSatisfy({ change in
+                guard case .choose(let meal) = change, let day = meal.day else { return false }
+                return WeekComparison.canPlan(day, at: now)
+            }) else { throw DinnerPlanningError.stalePreview }
+        }
         guard proposal.namespace == access.namespace, proposal.authorID == access.actorID else { throw DinnerPlanningError.forbidden }
         try Self.validate(proposal)
         if let old = proposals.first(where: { $0.id == proposal.id }) { guard old == proposal else { throw DinnerPlanningError.operationConflict }; return }
@@ -743,8 +756,9 @@ public enum DinnerPlanningEngine {
 
     static func makePreview(id: UUID, changes: [DinnerLedgerChange], tool: DinnerPlanningTool, ledger: ShoppingLedger, state: DinnerPlanningState,
                             access: DinnerAccessContext, phase: BasketPhase, at now: Date, isolated: Bool, quoteSelection: DinnerQuoteSelection?,
-                            repeatWeek: RepeatWeek.Plan?, staples: [RepeatWeek.PreparedStaple], revisionID: UUID, swapOriginalID: UUID? = nil, batchWeek: BatchCookingWeek? = nil) throws -> DinnerPreview {
-        try access.validate(shopID: ledger.id, at: now, budget: tool == .quoteAdoption || tool == .threeDinnerBasket)
+                            repeatWeek: RepeatWeek.Plan?, staples: [RepeatWeek.PreparedStaple], revisionID: UUID, swapOriginalID: UUID? = nil, batchWeek: BatchCookingWeek? = nil,
+                            weekReview: WeekComparison.Review? = nil, savedTemplates: [MealTemplate] = []) throws -> DinnerPreview {
+        try access.validate(shopID: ledger.id, at: now, budget: tool == .quoteAdoption || tool.isMealBasket)
         if tool.requiresPaidAccess && !access.hasPaidTools && !isolated { throw DinnerPlanningError.paidAccessRequired }
         try state.validate(); try ledger.validate()
         var proposal = DinnerProposal(id: id, shopID: ledger.id, baseRevisionID: ledger.revisionID,
@@ -755,11 +769,12 @@ public enum DinnerPlanningEngine {
             guard phase == .draft, case .local = access.scope else { throw DinnerPlanningError.lockedBasket }
             try DinnerSwapEffect.validateSlot(proposal, ledger: ledger, state: state)
         }
+        proposal.weekReview = weekReview
         proposal.batchWeek = batchWeek
         proposal.repeatWeek = repeatWeek
         proposal.preferenceRevision = state.preferences(for: access)?.revision
         try DinnerPlanningState.validate(proposal)
-        try validateChosen(proposal, ledger: ledger, state: state, access: access)
+        try validateChosen(proposal, ledger: ledger, state: state, access: access, savedTemplates: savedTemplates, at: now)
         try validateProtectedAdjustments(proposal, ledger: ledger, state: state)
         var projected = ledger; try projected.applyDinnerChanges(changes, expectedRevisionID: ledger.revisionID,
             revisionID: proposal.proposedRevisionID, operationID: proposal.id, at: now, repeatWeek: proposal.repeatWeek, staples: staples)
@@ -770,7 +785,8 @@ public enum DinnerPlanningEngine {
             projectedContributions: projected.contributions, budgetBasis: access.canReadBudget ? projected.basis : nil, changedContributionIDs: changedSources,
             changedOccurrenceIDs: changedMeals, needsPurchaseAmendment: phase != .draft && (!staples.isEmpty || !changes.allSatisfy(\.isCalendarOnly)))
     }
-    static func validateChosen(_ proposal: DinnerProposal, ledger: ShoppingLedger, state: DinnerPlanningState, access: DinnerAccessContext) throws {
+    static func validateChosen(_ proposal: DinnerProposal, ledger: ShoppingLedger, state: DinnerPlanningState,
+                               access: DinnerAccessContext, savedTemplates: [MealTemplate], at now: Date) throws {
         if let week = proposal.batchWeek {
             try week.validateSources(proposal: proposal, ledger: ledger, state: state, access: access)
         }
@@ -794,19 +810,22 @@ public enum DinnerPlanningEngine {
             guard proposed == expected else { throw DinnerPlanningError.reviewRequired("quoteBasis") }
         }
         let chosen = proposal.changes.compactMap { change -> PlannedDinner? in if case .choose(let meal) = change { return meal }; return nil }
-        if proposal.tool == .threeDinnerBasket {
-            guard case .local = access.scope, access.canReadBudget, chosen.count == 3, proposal.changes.count == 3,
-                  Set(chosen.map(\.template.id)).count == 3, Set(chosen.compactMap { $0.day?.iso8601 }).count == 3
+        if proposal.tool.isMealBasket {
+            let count = proposal.tool == .weekComparison ? 4 : 3
+            guard case .local = access.scope, access.canReadBudget, chosen.count == count, proposal.changes.count == count,
+                  proposal.tool == .weekComparison || Set(chosen.map(\.template.id)).count == count,
+                  Set(chosen.compactMap { $0.day?.iso8601 }).count == count
             else { throw DinnerPlanningError.invalid("basketPlan") }
             for meal in chosen {
                 guard let day = meal.day, day.timeZoneIdentifier == ledger.basis.timeZoneIdentifier,
+                      proposal.tool != .weekComparison || WeekComparison.canPlan(day, at: now),
                       !ledger.mealOccurrences.contains(where: { $0.removedAt == nil && $0.scheduledDay?.hasSameCivilDate(as: day) == true }),
                       !state.weekNotes.contains(where: { $0.shopID == ledger.id && $0.kind == .away && $0.day.hasSameCivilDate(as: day) })
                 else { throw DinnerPlanningError.reviewRequired("openNights") }
             }
         }
         for meal in chosen {
-            if let lines = meal.reviewedGroceryLines, proposal.tool != .threeDinnerBasket {
+            if let lines = meal.reviewedGroceryLines, !proposal.tool.isMealBasket {
                 let compatible = SavedDinnerReview.matches(meal.includedIngredientIndices.map { meal.template.ingredients[$0] },
                     in: ledger, exclusions: meal.template.exclusions)
                 guard lines.allSatisfy({ index, line in
@@ -818,6 +837,8 @@ public enum DinnerPlanningEngine {
                 if !access.hasPaidTools && !proposal.isIsolatedPreview {
                     guard chosen.count == 1, state.freeReusableDinnerIDs.contains(acceptedID) else { throw DinnerPlanningError.paidAccessRequired }
                 }
+            } else if proposal.tool == .weekComparison {
+                guard savedTemplates.contains(meal.template) else { throw DinnerPlanningError.stalePreview }
             } else if proposal.tool != .manual { throw DinnerPlanningError.reviewRequired("acceptedDinner") }
         }
     }
@@ -949,15 +970,20 @@ public enum DinnerPlanningEngine {
     }
     @discardableResult
     public static func apply(_ proposal: DinnerProposal, ledger: inout ShoppingLedger, state: inout DinnerPlanningState,
-                             access: DinnerAccessContext, phase: BasketPhase, at now: Date) throws -> DinnerApplyReceipt {
+                             access: DinnerAccessContext, phase: BasketPhase, at now: Date,
+                             savedTemplates: [MealTemplate] = []) throws -> DinnerApplyReceipt {
         guard proposal.repeatWeek == nil else { throw DinnerPlanningError.reviewRequired("repeatSources") }
-        return try applyValidated(proposal, ledger: &ledger, state: &state, access: access, phase: phase, at: now, staples: [])
+        return try applyValidated(proposal, ledger: &ledger, state: &state, access: access, phase: phase, at: now, staples: [], savedTemplates: savedTemplates)
     }
 
     static func applyValidated(_ proposal: DinnerProposal, ledger: inout ShoppingLedger, state: inout DinnerPlanningState,
                                access: DinnerAccessContext, phase: BasketPhase, at now: Date, staples: [RepeatWeek.PreparedStaple],
-                               weeklyPackSelections: [LedgerPackSelection] = []) throws -> DinnerApplyReceipt {
-        try access.validate(shopID: ledger.id, at: now, applying: true, budget: proposal.tool == .quoteAdoption || proposal.tool == .threeDinnerBasket)
+                               weeklyPackSelections: [LedgerPackSelection] = [], savedTemplates: [MealTemplate] = []) throws -> DinnerApplyReceipt {
+        try access.validate(shopID: ledger.id, at: now, applying: true, budget: proposal.tool == .quoteAdoption || proposal.tool.isMealBasket)
+        if proposal.tool == .weekComparison {
+            guard case .local = access.scope, access.actorID == proposal.authorID, access.hasPaidTools
+            else { throw DinnerPlanningError.forbidden }
+        }
         guard proposal.shopID == ledger.id, proposal.namespace == access.namespace, !proposal.isIsolatedPreview else { throw DinnerPlanningError.forbidden }
         try DinnerPlanningState.validate(proposal); try ledger.validate(); try state.validate()
         if let receipt = state.applyReceipts.first(where: { $0.id == proposal.id }) {
@@ -970,7 +996,7 @@ public enum DinnerPlanningEngine {
         guard proposal.preferenceRevision == state.preferences(for: access)?.revision,
               proposal.baseRevisionID == ledger.revisionID, proposal.basisRevision == ledger.basisRevision,
               proposal.planningRevisionID == state.revisionID else { throw DinnerPlanningError.stalePreview }
-        try validateChosen(proposal, ledger: ledger, state: state, access: access)
+        try validateChosen(proposal, ledger: ledger, state: state, access: access, savedTemplates: savedTemplates, at: now)
         if proposal.swapOriginalID != nil {
             guard case .local = access.scope else { throw DinnerPlanningError.forbidden }
             try DinnerSwapEffect.validateSlot(proposal, ledger: ledger, state: state)
