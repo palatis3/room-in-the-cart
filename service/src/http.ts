@@ -1,3 +1,4 @@
+import {dinnerAgreementRoute} from './dinner-agreement.js';
 import {readSharedWeekCosts} from './shared-week-costs.js';
 import {cookingStepRoute} from './cooking-step.js';
 import {homeItemChecks} from './home-item-checks.js';
@@ -669,6 +670,8 @@ export function createHTTPServer(options:HTTPOptions) {
             return readDelivery(ctx,shop,cursor===null?null:uuid.parse(cursor));
           }
           if(tail==='/shopper-assignment'&&method==='GET')return repository.shopperAssignment(ctx,shopId);
+          if(tail==='/dinner-agreement' && (method==='GET' || method==='POST'))
+            return dinnerAgreementRoute(repository,options.billing,ctx,shopId.toLowerCase(),method,payload);
           if(tail==='/cooking-step' && (method==='GET' || method==='POST'))
             return cookingStepRoute(repository,options.billing,ctx,shopId.toLowerCase(),method,payload);
           if(tail==='/home-item-checks' && (method==='GET' || method==='POST'))

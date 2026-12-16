@@ -1,3 +1,4 @@
+import {dinnerAgreementTests} from './dinner-agreement.wire.mjs';
 import {homeItemCheckTests} from './home-item-checks.wire.mjs';
 import {fakeSignedTransactionInfo} from './billing-fixture.mjs';
 import {adultCheckTests} from './adult-checks.wire.mjs';
@@ -299,3 +300,5 @@ test('structured promotion binds an explicitly reviewed note version, organizer,
 
 adultCheckTests({fixture,request,ok,admin,runtime,subscriptions,repository});
 homeItemCheckTests({fixture,request,ok,admin,repository});
+
+dinnerAgreementTests({fixture,request,ok,admin,runtime,subscriptions});

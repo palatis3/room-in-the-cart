@@ -1,6 +1,23 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 
+export async function seedApprovedDinner(admin, {h, shopId, owner}, planner) {
+  const id = randomUUID(), dinner = randomUUID(), day = '2026-12-16';
+  const proposal = [{day, occurrenceId:dinner, cookId:planner.id}];
+  await admin.query(`INSERT INTO ritc.dinner_agreement
+    (household_id,shop_id,shopper_id,planner_id,agreement_id,shop_revision,authority_epoch,grant_revision,pair_revision,
+     created_at,expires_at,occurrence_ids,source_revisions,days,shopper_days,proposal,approved)
+    VALUES($1,$2,$3,$4,$5,1,1,1,1,now(),now()+interval '1 day',$6,'{1}',$7,'{}',$8,true)`,
+    [h,shopId,owner.id,planner.id,id,[dinner],[day],JSON.stringify(proposal)]);
+  return async (db, retired) => {
+    const agreement=(await db.query(`SELECT occurrence_ids,proposal,withdrawn,approved FROM ritc.dinner_agreement
+      WHERE household_id=$1 AND shop_id=$2 AND agreement_id=$3`,[h,shopId,id])).rows[0];
+    assert.deepEqual(agreement,retired
+      ? {occurrence_ids:null,proposal:null,withdrawn:true,approved:false}
+      : {occurrence_ids:[dinner],proposal,withdrawn:false,approved:true});
+  };
+}
+
 // Distinct from the adults whose erasures are replayed in the signed restore test.
 export async function restoredMealPermissions(admin, family, recipient) {
   const {h, shopId, owner} = family;
@@ -9,6 +26,7 @@ export async function restoredMealPermissions(admin, family, recipient) {
   await admin.query('INSERT INTO ritc.billing_account(household_id,purchaser_id,app_account_token) VALUES($1,$2,$3)', [h,owner.id,randomUUID()]);
   await admin.query("INSERT INTO ritc.billing_state(household_id,purchaser_id,subscription,verified_at) VALUES($1,$2,'{}',now())", [h,owner.id]);
   await admin.query("INSERT INTO ritc.billing_seat VALUES($1,1,$2,'Shopper'),($1,2,$3,'Planner')", [h,owner.id,recipient.id]);
+  const checkDinner = await seedApprovedDinner(admin, family, recipient);
   await admin.query(`INSERT INTO ritc.adult_check(household_id,shop_id,shopper_id,recipient_id,source_id,check_id,
     kind,step_text,step_sender,shop_revision,authority_epoch,pair_revision,created_at,expires_at,answer,answered_at)
     VALUES($1,$2,$3,$4,$5,$6,'attendance',NULL,NULL,1,1,1,now(),now()+interval '1 day','home',now()),
@@ -35,6 +53,7 @@ export async function restoredMealPermissions(admin, family, recipient) {
   }
 
   return async (db, retired) => {
+    await checkDinner(db,retired);
     const checks=(await db.query(`SELECT check_id,withdrawn,answer,step_text FROM ritc.adult_check
       WHERE household_id=$1 ORDER BY kind`,[h])).rows;
     assert.deepEqual(checks,[
