@@ -588,9 +588,9 @@ import XCTest
                 let frame = target.frame
                 upward = frame.isEmpty ? searchUpward : frame.midY > area.midY
             } else { upward = searchUpward }
-            // A drag starting on the active text field can move its caret
-            // instead of the form. Keep the next gesture beside the inputs.
-            scrollContent(upward: upward, area: area, alongMargin: requireVisibleCenter && attempt > 0)
+            // Stop the drag beside the fields before lifting. A fling can skip
+            // a lazy row entirely in the small viewport above the keyboard.
+            app.scrollForm(in: area, upward: upward, besideFields: requireVisibleCenter)
         }
         XCTFail("Missing actionable UI element: \(target.debugDescription)")
     }
@@ -614,16 +614,8 @@ import XCTest
         let bottom = min(bounds.maxY - 100, keyboardTop - 16)
         return CGRect(x: bounds.minX + 24, y: top, width: bounds.width - 48, height: max(80, bottom - top))
     }
-    private func scrollContent(upward: Bool, area: CGRect? = nil, alongMargin: Bool = false) {
-        // Whole-app swipes can start on the software keyboard. Drag only in
-        // the observed unobscured content, and still require real hittability.
-        let area = area ?? scrollableArea(), bounds = app.frame
-        let high = area.minY + area.height * 0.2, low = area.minY + area.height * 0.8
-        let x = alongMargin ? area.maxX : area.midX
-        let origin = app.coordinate(withNormalizedOffset: .zero)
-        let start = origin.withOffset(CGVector(dx: x - bounds.minX, dy: (upward ? low : high) - bounds.minY))
-        let end = origin.withOffset(CGVector(dx: x - bounds.minX, dy: (upward ? high : low) - bounds.minY))
-        start.press(forDuration: 0.05, thenDragTo: end)
+    private func scrollContent(upward: Bool, area: CGRect? = nil) {
+        app.scrollForm(in: area ?? scrollableArea(), upward: upward)
     }
     private func assertText(_ text: String, hasPrefix: Bool = false) {
         let predicate = NSPredicate(format: hasPrefix ? "label BEGINSWITH %@" : "label == %@", text)
