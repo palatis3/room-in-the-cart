@@ -99,7 +99,7 @@ enum MembershipPurchaseOutcome: Sendable {
               product.priceFormatStyle.currencyCode == quoted.priceFormatStyle.currencyCode,
               stillAuthorized() else { throw MembershipFailure.unavailable }
         switch try await product.purchase(options: [.appAccountToken(appAccountToken)]) {
-        case .success(let result): return convert(result) ?? .unverified
+        case .success(let result): return await convert(result) ?? .unverified
         case .pending: return .pending
         case .userCancelled: return .cancelled
         @unknown default: return .unverified
@@ -109,7 +109,7 @@ enum MembershipPurchaseOutcome: Sendable {
     func currentTransactions() async -> [MembershipPurchaseOutcome] {
         var outcomes: [MembershipPurchaseOutcome] = []
         for await result in StoreKit.Transaction.currentEntitlements {
-            if let value = convert(result) { outcomes.append(value) }
+            if let value = await convert(result) { outcomes.append(value) }
         }
         return outcomes
     }
@@ -117,7 +117,7 @@ enum MembershipPurchaseOutcome: Sendable {
     func unfinishedTransactions() async -> [MembershipPurchaseOutcome] {
         var outcomes: [MembershipPurchaseOutcome] = []
         for await result in StoreKit.Transaction.unfinished {
-            if let value = convert(result) { outcomes.append(value) }
+            if let value = await convert(result) { outcomes.append(value) }
         }
         return outcomes
     }
@@ -128,7 +128,7 @@ enum MembershipPurchaseOutcome: Sendable {
             let task = Task { @MainActor [weak self] in
                 for await result in StoreKit.Transaction.updates {
                     guard !Task.isCancelled, let self else { break }
-                    guard let value = self.convert(result) else { continue }
+                    guard let value = await self.convert(result) else { continue }
                     continuation.yield(value)
                     if case .unverified = value,
                        let recovered = await self.verifiedCurrentTransaction(after: result) {
@@ -153,7 +153,7 @@ enum MembershipPurchaseOutcome: Sendable {
                current.environment == rejected.environment, current.appAccountToken == rejected.appAccountToken,
                current.revocationDate == nil, !current.isUpgraded,
                let expiry = current.expirationDate, expiry > Date() {
-                return convert(result)
+                return await convert(result)
             }
         }
         return nil
@@ -167,10 +167,19 @@ enum MembershipPurchaseOutcome: Sendable {
 
     func sync() async throws { try await AppStore.sync() }
 
-    private func convert(_ result: VerificationResult<StoreKit.Transaction>) -> MembershipPurchaseOutcome? {
+    private func convert(_ result: VerificationResult<StoreKit.Transaction>) async -> MembershipPurchaseOutcome? {
         switch result {
         case .verified(let transaction):
             guard transaction.productID == productID else { return nil }
+            // iOS 27 StoreKitTest can replay a declined Ask to Buy request as a
+            // signed purchase in every queue. Its matching subscription has
+            // state 0. Never submit or finish that synthetic record.
+            if #available(iOS 27, *), transaction.environment == .xcode,
+               transaction.productType == .autoRenewable,
+               let status = await transaction.subscriptionStatus, status.state.rawValue == 0,
+               case .verified(let reported) = status.transaction, reported.id == transaction.id {
+                return nil
+            }
             transactions[String(transaction.id)] = transaction
             return .verified(SignedMembershipTransaction(transactionID: String(transaction.id),
                 originalTransactionID: String(transaction.originalID), productID: transaction.productID,

@@ -52,8 +52,32 @@ import StoreKitTest
         traceCancellation("setup.sync.begin")
         try await AppStore.sync()
         traceCancellation("setup.sync.end")
+        if #available(iOS 27, *) {
+            try await waitForReset()
+        }
         XCTAssertEqual(session.locale.identifier.replacingOccurrences(of: "-", with: "_"), requestedLocale,
                        "Use the explicit supported product-metadata locale from the plan; never silently change it.")
+    }
+
+    // The reset can return before storekitd processes its queued history and
+    // subscription pushes. A single empty read lets those pushes collide with
+    // the next purchase. Check both stores over a quiet interval before use.
+    private func waitForReset() async throws {
+        var emptySince: ContinuousClock.Instant?
+        try await eventually("The local StoreKit customer has a stable empty history") {
+            let empty = await self.hasEmptyHistory()
+            guard empty else { emptySince = nil; return false }
+            if let emptySince { return emptySince.duration(to: .now) >= .seconds(2) }
+            emptySince = .now
+            return false
+        }
+    }
+
+    private func hasEmptyHistory() async -> Bool {
+        guard session.allTransactions().isEmpty else { return false }
+        for await _ in StoreKit.Transaction.all { return false }
+        for await _ in StoreKit.Transaction.unfinished { return false }
+        return true
     }
 
     override func tearDown() async throws {
@@ -260,8 +284,9 @@ import StoreKitTest
         XCTAssertEqual(transaction.productID, productID)
         XCTAssertFalse(transaction.signedTransactionInfo.isEmpty)
         assertFree(model)
-        let pending = await storefront.unfinishedTransactions()
-        XCTAssertTrue(pending.contains { id($0) == transaction.transactionID })
+        try await eventually("The undelivered purchase is queued before the customer tries again") {
+            await storefront.unfinishedTransactions().contains { self.id($0) == transaction.transactionID }
+        }
         let purchaseIDs = session.allTransactions().map(\.identifier)
         await model.purchase()
         XCTAssertEqual(session.allTransactions().map(\.identifier), purchaseIDs)
@@ -527,6 +552,7 @@ import StoreKitTest
         let original = try await session.buyProduct(identifier: productID, options: [.appAccountToken(accountToken)])
         // Seed a previously completed local purchase. An unfinished purchase would
         // be replayed by StoreKit when this customer later attempts to repurchase.
+        try await requireEnqueuedPurchase(String(original.id), productID: productID, accountToken: accountToken)
         await original.finish()
         let trace = TracingStorefront(trace: { _ in })
         let (storefront, model) = try await loadedModel(tracing: trace)
@@ -606,8 +632,9 @@ import StoreKitTest
         let responseDeadline = ContinuousClock.now.advanced(by: askToBuyResponseTimeout)
         do {
             try await eventually("The decline clears the pending flag and grants no entitlement") {
-                guard !self.session.allTransactions().contains(where: {
-                    $0.identifier == request.identifier && $0.pendingAskToBuyConfirmation
+                guard self.session.allTransactions().contains(where: {
+                    $0.identifier == request.identifier && !$0.pendingAskToBuyConfirmation
+                        && ($0.state == .failed || $0.state == .deferred)
                 }) else { return false }
                 return await storefront.currentTransactions().isEmpty
             }
@@ -645,8 +672,20 @@ import StoreKitTest
         add(attachment)
         XCTAssertTrue(purchase.finished, "Purchase call did not finish after decline. " + diagnostic)
         XCTAssertEqual(pendingCount, 0, "Declined request still carries a pending flag. " + diagnostic)
+        // iOS 26 retains a deferred row with its pending flag cleared. iOS 27 marks it failed.
+        XCTAssertEqual(failedCount + deferredCount, 1, "The parent declined this exact request. " + diagnostic)
+        XCTAssertEqual(purchasedCount, 0, "The declined request cannot become a purchase. " + diagnostic)
         XCTAssertEqual(currentCount, 0, "Declined request must not be a current entitlement. " + diagnostic)
-        XCTAssertFalse(returnedDeclinedRequest, diagnostic)
+        if #available(iOS 27, *), returnedDeclinedRequest {
+            XCTAssertEqual(failedCount, 1, diagnostic)
+            try await assertInvalidSubscriptionReplay(UInt64(request.identifier))
+        } else {
+            XCTAssertFalse(returnedDeclinedRequest, diagnostic)
+        }
+        let unfinished = await storefront.unfinishedTransactions()
+        XCTAssertFalse(unfinished.contains { self.id($0) == String(request.identifier) }, diagnostic)
+        await model.refresh()
+        XCTAssertNil(model.deliveryOutcomes[String(request.identifier)], "A decline must never reach delivery. " + diagnostic)
         // A callback for the expired purchase can update the separate delivery notice.
         // Check what this purchase reported and what the shopper can see.
         switch model.purchaseReport {
@@ -656,6 +695,20 @@ import StoreKitTest
         default: XCTFail("Unexpected declined purchase report: \(String(describing: model.purchaseReport)). " + diagnostic)
         }
         assertFree(model)
+    }
+
+    private func assertInvalidSubscriptionReplay(_ identifier: UInt64) async throws {
+        let products = try await Product.products(for: [productID])
+        let subscription = try XCTUnwrap(products.first?.subscription)
+        let statuses = try await subscription.status
+        XCTAssertEqual(statuses.count, 1)
+        let status = try XCTUnwrap(statuses.first)
+        XCTAssertEqual(status.state.rawValue, 0, "A declined request must never have a valid subscription state.")
+        guard case .verified(let replay) = status.transaction else { return XCTFail("Unverified replay") }
+        XCTAssertTrue(replay.id == identifier, "The replay must be the exact declined request.")
+        XCTAssertEqual(replay.environment, .xcode)
+        XCTAssertEqual(replay.productID, productID)
+        XCTAssertTrue(replay.appAccountToken == accountToken, "The replay must belong to the same test customer.")
     }
 
     private func hasVerifiedCurrentDecline(_ identifier: UInt64) async -> Bool {
@@ -752,13 +805,21 @@ import StoreKitTest
         addTeardownBlock { @MainActor in
             let purchases = self.session.allTransactions().filter { $0.productIdentifier == self.productID }
             guard let last = purchases.max(by: { $0.identifier < $1.identifier }) else { return }
-            try self.session.disableAutoRenewForTransaction(identifier: last.identifier)
+            // A renewal already in progress can commit after we turn off the
+            // previous term. Stop each new term once, within the same deadline.
+            var stopped: Set<UInt> = []
             try await self.eventually("The accelerated subscription has stopped renewing and expired before reset",
                                       timeout: .seconds(30)) {
                 let history = self.session.allTransactions()
                 guard let latest = history.filter({ $0.originalTransactionIdentifier == last.originalTransactionIdentifier })
-                    .max(by: { $0.identifier < $1.identifier }),
-                      !latest.autoRenewingEnabled, let expiry = latest.expirationDate, expiry <= Date() else { return false }
+                    .max(by: { $0.identifier < $1.identifier }) else { return false }
+                if latest.autoRenewingEnabled {
+                    if stopped.insert(latest.identifier).inserted {
+                        try self.session.disableAutoRenewForTransaction(identifier: latest.identifier)
+                    }
+                    return false
+                }
+                guard let expiry = latest.expirationDate, expiry <= Date() else { return false }
                 return await storefront.currentTransactions().isEmpty
             }
         }
@@ -767,6 +828,7 @@ import StoreKitTest
         let original = try await session.buyProduct(identifier: productID, options: [.appAccountToken(accountToken)])
         // Start with a completed prior term. The renewal itself must stay subject
         // to the app's normal service verification and delivery rules.
+        try await requireEnqueuedPurchase(String(original.id), productID: productID, accountToken: accountToken)
         await original.finish()
         try await eventually("The previous term is current and its purchase is complete") {
             let current = await storefront.currentTransactions()
@@ -971,6 +1033,24 @@ import StoreKitTest
 }
 
 
+// On iOS 27 a purchase can return before the first write to Transaction.unfinished.
+// An immediate fixture finish or in-memory acknowledgment can race that write
+// and leave a completed purchase in the queue.
+@MainActor private func requireEnqueuedPurchase(_ id: String, productID: String, accountToken: UUID) async throws {
+    guard #available(iOS 27, *) else { return }
+    let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+    repeat {
+        for await result in StoreKit.Transaction.unfinished {
+            if case .verified(let transaction) = result, transaction.environment == .xcode,
+               transaction.productID == productID, transaction.appAccountToken == accountToken,
+               String(transaction.id) == id { return }
+        }
+        try await Task.sleep(for: .milliseconds(100))
+    } while ContinuousClock.now < deadline
+    XCTFail("StoreKit must enqueue the verified purchase before acknowledgment.")
+    throw MembershipFailure.unverified
+}
+
 // StoreKit supplies real local transactions while the household delivery service is unavailable.
 @MainActor private struct LocalPurchaseContext: MembershipEntitlementService {
     let accountToken: UUID
@@ -1031,6 +1111,9 @@ import StoreKitTest
         guard context.householdID == householdID, context.purchaserID == purchaser.userID else { throw MembershipFailure.wrongHousehold }
         guard transaction.appAccountToken == accountToken, transaction.productID == productID,
               !transaction.originalTransactionID.isEmpty, !transaction.signedTransactionInfo.isEmpty else { throw MembershipFailure.unverified }
+        if originalTransactionID == nil {
+            try await requireEnqueuedPurchase(transaction.transactionID, productID: productID, accountToken: accountToken)
+        }
         if let originalTransactionID {
             guard originalTransactionID == transaction.originalTransactionID else { throw MembershipFailure.accountMismatch }
         } else {

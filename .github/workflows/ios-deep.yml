@@ -336,7 +336,8 @@ jobs:
           test "${#test_runs[@]}" -eq 1
           test -f "${test_runs[0]}"
           run_storekit() {
-            local version build
+            local result="$1" version build
+            shift
             version=$(xcrun simctl getenv "$SIMULATOR_ID" SIMULATOR_RUNTIME_VERSION) || return 1
             build=$(xcrun simctl getenv "$SIMULATOR_ID" SIMULATOR_RUNTIME_BUILD_VERSION) || return 1
             printf 'Booted %s iOS %s/%s; required %s/%s\n' "$SIMULATOR_ID" "$version" "$build" \
@@ -348,11 +349,17 @@ jobs:
               -only-test-configuration "$STOREKIT_CONFIGURATION" -parallel-testing-enabled NO \
               -test-timeouts-enabled YES -default-test-execution-time-allowance 120 \
               -maximum-test-execution-time-allowance 120 -collect-test-diagnostics on-failure \
-              -resultBundlePath "$output/StoreKit.xcresult" \
-              test-without-building 2>&1 | tee "$output/StoreKit.log"
+              -resultBundlePath "$output/$result.xcresult" "$@" \
+              test-without-building 2>&1 | tee "$output/$result.log"
           }
+          # On a fresh iOS 27 device, register the local catalog in a separate
+          # host launch before any payment. Keep its evidence out of the 16 tests.
+          if [ "$STOREKIT_OS_BUILD" = 24A434 ]; then
+            run_storekit Catalog \
+              -only-testing:RoomInTheCartTests/StoreKitScenarioTests/testUnavailableProductKeepsFreeRoute
+          fi
           native_status=0
-          run_storekit || native_status=$?
+          run_storekit StoreKit || native_status=$?
           if [ "$native_status" -ne 65 ] && [ "$native_status" -ne 70 ]; then exit "$native_status"; fi
           if xcrun xcresulttool get test-results tests --path "$output/StoreKit.xcresult" --compact > "$output/first-tests.json" &&
              python3 scripts/is_storekit_launch_failure.py "$output/StoreKit.log" "$output/first-tests.json" "$native_status" "$SIMULATOR_ID"; then
@@ -365,7 +372,7 @@ jobs:
               echo 'Rechecking the same simulator after Xcode listed no concrete iOS Simulator destinations.'
               python3 scripts/boot_ios_simulator.py "$SIMULATOR_ID" 2>&1 | tee "$output/launch-failure/StoreKitRecoveryBoot.log"
             fi
-            run_storekit
+            run_storekit StoreKit
           else
             exit "$native_status"
           fi

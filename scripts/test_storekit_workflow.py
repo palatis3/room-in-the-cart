@@ -213,6 +213,54 @@ if [ "$RETRY" = 1 ]; then exit 65; fi
                 calls = root / 'calls'
                 self.assertEqual(len(calls.read_text().splitlines()) if calls.exists() else 0, expected_calls)
 
+    def test_current_catalog_launch_is_separate_and_must_succeed_before_full_suite(self):
+        command = self.step('storekit', identifier='storekit-native')['run']
+        for config, (locale, _, _) in EXPECTED.items():
+            for catalog_status, suite_status in [(0, 0), (65, 0), (0, 1)]:
+                with self.subTest(locale=locale, catalog=catalog_status, suite=suite_status), tempfile.TemporaryDirectory() as temp:
+                    root = Path(temp)
+                    (root / 'scripts').mkdir()
+                    (root / 'scripts/boot_ios_simulator.py').touch()
+                    products = root / '.build/StoreKitDerivedData/Build/Products'
+                    products.mkdir(parents=True)
+                    (products / 'LocalStoreKit.xctestrun').touch()
+                    (root / 'xcrun').write_text("""#!/bin/sh
+case "$*" in
+  'simctl getenv selected-device SIMULATOR_RUNTIME_VERSION') echo 27.0;;
+  'simctl getenv selected-device SIMULATOR_RUNTIME_BUILD_VERSION') echo 24A434;;
+  *) exit 99;;
+esac
+""")
+                    (root / 'xcodebuild').write_text("""#!/bin/sh
+echo "$*" >> calls
+case "$*" in
+  *Catalog.xcresult*) echo catalog; exit "$CATALOG_STATUS";;
+  *StoreKit.xcresult*) echo suite; exit "$SUITE_STATUS";;
+  *) exit 99;;
+esac
+""")
+                    for tool in ('xcrun', 'xcodebuild'):
+                        (root / tool).chmod(0o755)
+                    result = subprocess.run(['bash', '-e', '-c', command], cwd=root, capture_output=True, text=True,
+                                            env={**os.environ, 'PATH': str(root) + ':' + os.environ['PATH'],
+                                                 'SIMULATOR_ID': 'selected-device', 'STOREKIT_LOCALE': locale,
+                                                 'STOREKIT_OS_VERSION': '27.0', 'STOREKIT_OS_BUILD': '24A434',
+                                                 'STOREKIT_CONFIGURATION': config, 'CATALOG_STATUS': str(catalog_status),
+                                                 'SUITE_STATUS': str(suite_status)})
+                    self.assertEqual(result.returncode, catalog_status or suite_status, result.stderr)
+                    calls = (root / 'calls').read_text().splitlines()
+                    self.assertEqual(len(calls), 1 if catalog_status else 2)
+                    for call in calls:
+                        self.assertIn('-only-test-configuration ' + config, call)
+                        self.assertIn('id=selected-device', call)
+                        self.assertIn('test-without-building', call)
+                    self.assertIn('-only-testing:RoomInTheCartTests/StoreKitScenarioTests/testUnavailableProductKeepsFreeRoute', calls[0])
+                    output = root / '.build' / f'storekit-{locale}'
+                    self.assertEqual((output / 'Catalog.log').read_text(), 'catalog\n')
+                    if not catalog_status:
+                        self.assertNotIn('-only-testing', calls[1])
+                        self.assertEqual((output / 'StoreKit.log').read_text(), 'suite\n')
+
     def test_locale_jobs_check_native_and_export_after_failures(self):
         job = self.jobs['storekit']
         self.assertEqual(job['needs'], 'storekit-build')
