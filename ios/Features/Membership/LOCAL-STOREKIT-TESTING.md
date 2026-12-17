@@ -2,7 +2,7 @@
 
 This is the local Xcode step required by Foundation 12, before real sandbox or TestFlight evidence. `HouseholdLocalTesting.storekit` contains only `local.testing.household.annual`, an annual auto-renewing subscription with Family Sharing off. The USA catalog models USD 49.99 and HouseholdMexicoTesting.storekit models MXN 499.00 for the same local product. The offer test switches catalogs while preserving the requested language. These fixtures run independently of App Store Connect. Do not put this identifier into the production app's `HouseholdSubscriptionProductID`, service allowlists, or release configuration.
 
-`StoreKitScenarioTests.swift` exercises the real `StoreKitMembershipStorefront`, `MembershipModel`, StoreKit 2 transactions and `SKTestSession`. It deliberately uses `UnavailableMembershipService`, has no service URL or HTTP call, and cannot fabricate a paid household. Local verification alone never grants named seats or shopper authority. A transaction with unavailable durable delivery must remain unfinished for retry. The existing 36 Membership tests cover authenticated service contract, binding, seats and lifecycle separately.
+`StoreKitScenarioTests.swift` exercises the real `StoreKitMembershipStorefront`, `MembershipModel`, StoreKit 2 transactions and `SKTestSession`. The default service fixture rejects delivery. The named-seat scenario uses an in-memory service that checks the household, product and account token. On iOS 27 it also waits for the matching verified Xcode purchase in the unfinished queue before acknowledging delivery. This prevents an instant acknowledgment from racing StoreKit's first write. Neither fixture sends HTTP requests or changes a live membership.
 
 ## Parent-owned project and scheme integration
 
@@ -12,23 +12,34 @@ This is the local Xcode step required by Foundation 12, before real sandbox or T
 4. Link StoreKitTest only in the unit-test target if Xcode does not autolink it. The installed SDK exposes it under `$(SDKROOT)/Developer/Library/Frameworks`; source compilation was checked with that framework search path.
 5. Run one test host with parallel testing disabled. The opt-in `RITC_LOCAL_STOREKIT_TESTS=1` is supplied by the plan; ordinary native runs skip this suite before creating any StoreKit session. Do not run any other StoreKit session concurrently, including interactive transaction-manager tests. Each case resets configuration overrides and clears local test transactions before/after use.
 
-Example after the parent attaches the plan and chooses an available simulator:
+Use a fresh iPhone 17 simulator per locale. The following example uses iOS 27 and an existing simulator ID in `SIMULATOR_ID`. For Spanish, use a second device and set `config` to `US Spanish app · Spanish (Mexico) offer · USA storefront`.
 
-```sh
-xcodebuild test -project ios/RoomInTheCart.xcodeproj \
-  -scheme RoomInTheCart-LocalStoreKit -testPlan LocalStoreKit \
-  -destination 'platform=iOS Simulator,id=<chosen-simulator-UUID>' \
-  -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
-  -only-testing:RoomInTheCartTests/StoreKitScenarioTests \
-  -resultBundlePath /tmp/ritc-local-storekit.xcresult
+```bash
+set -euo pipefail
+config='US English — local StoreKit'
+out=$(mktemp -d)
+python3 scripts/boot_ios_simulator.py "$SIMULATOR_ID"
+args=(-project ios/RoomInTheCart.xcodeproj -scheme RoomInTheCart-LocalStoreKit
+      -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -derivedDataPath "$out/build"
+      -parallel-testing-enabled NO)
+xcodebuild "${args[@]}" build-for-testing
+run_local_storekit() {
+  xcodebuild "${args[@]}" -only-test-configuration "$config" \
+    -test-timeouts-enabled YES -default-test-execution-time-allowance 120 \
+    -maximum-test-execution-time-allowance 120 "$@" test-without-building
+}
+run_local_storekit -resultBundlePath "$out/Catalog.xcresult" \
+  -only-testing:RoomInTheCartTests/StoreKitScenarioTests/testUnavailableProductKeepsFreeRoute
+run_local_storekit -resultBundlePath "$out/StoreKit.xcresult" | tee "$out/StoreKit.log"
 ```
 
-Do not interpret a normal suite's skip as a StoreKit pass. A local plan should execute **15 scenarios per locale (30 runs)**, with zero skips. Apple documents that all `SKTestSession` instances share one environment, so these tests must remain serial. [SKTestSession](https://developer.apple.com/documentation/storekittest/sktestsession)
+On a fresh iOS 27 simulator the first payment can prompt for an Apple account. The separate catalog launch first exercises product loading and recovery without making a payment. Stop if that launch fails or authentication appears. Record the catalog result separately. The full suite still requires **16 scenarios per locale (32 runs)** and zero skips. Keep sessions serial because [SKTestSession](https://developer.apple.com/documentation/storekittest/sktestsession) shares one environment.
 
 ## Scope of the scenarios
 
 - Annual StoreKit product, localized display name and price, one-year term, Family Sharing disabled.
 - Actual purchase has the expected account token. Unavailable service delivery leaves Free access and the same unfinished transaction after a repeat Subscribe action.
+- A verified purchase with durable delivery finishes, unlocks the purchaser and supports a second named adult on restore.
 - Actual transaction updates reach the app's observer but do not grant paid access.
 - New adapter/model and explicit AppStore.sync replay unfinished delivery without restoring a local paid snapshot.
 - Ask to Buy pending, approval, and decline for a fresh customer.
@@ -38,6 +49,14 @@ Do not interpret a normal suite's skip as a StoreKit pass. A local plan should e
 - Billing retry without grace and configured grace produce their respective StoreKit states, while shared paid access still requires the service.
 
 These are local StoreKit scenarios, not Apple server-notification or second-device evidence. The unavailable-service test exercises interrupted delivery. Interactive purchase-sheet interruptions, subscription management UI, reinstall on another physical device, real storefront prices, server reconciliation, grace configuration in App Store Connect, and release review remain subsequent evidence.
+
+## Declined requests on iOS 27
+
+In the local Xcode environment, a forced restore can return a signed, unexpired transaction for an Ask to Buy request that the parent declined. The test session marks the request failed and the subscription group reports renewal state `0` for that same transaction. This is an observed simulator inconsistency. A raw state of `0` is not a documented parental decision.
+
+The membership adapter excludes that record only when an iOS 27 or newer Xcode auto-renewable has a verified, matching subscription transaction with state `0`. The check runs before caching, delivery or finish. App Store and sandbox transactions never use this exception.
+
+Both decline scenarios still force a sync and record the raw StoreKit result. When the replay occurs, the tests independently check the group status, exact failed request, product and account. They also check that the app exposes no current or unfinished declined purchase, never attempts delivery on refresh and keeps Free available. A valid subscription state for the declined request fails the suite.
 
 ## US and Mexico storefront prices
 

@@ -744,11 +744,17 @@ An already installed runtime still follows the existing mount checks.
 Manual and reusable deep-workflow calls default `require_current_storekit` to true;
 release-checks explicitly passes true and requires both full locale suites on
 iOS27.0 build24A434. That input wins even when a reusable caller originates from a
-PR. All15selectors per locale, strict result checks,120-second execution allowances
+PR. All 16 selectors per locale, strict result checks, 120-second execution allowances
 and aggregate gates remain required. Main app/UI jobs remain on27.0. The retained
 current-OS failures still block release, alongside signed-device/sandbox acceptance;
 PR compatibility success cannot clear them. Do not submit the owner-held Apple
 report or repeat unchanged runtime diagnostics as part of this policy.
+
+On build 24A434 each locale first launches the non-purchasing product recovery
+case using the same test products, configuration and simulator. The catalog
+launch must succeed. Its `Catalog.xcresult` and log are separate from the full
+`StoreKit.xcresult` and log. Only the full run counts toward the 16 required
+scenarios. The iOS 26.2 compatibility job still runs each locale once.
 
 Performance runs through the existing manual action or full release workflow,
 not on every PR update. Manual calibration is not release acceptance. The release
