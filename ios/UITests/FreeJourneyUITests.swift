@@ -109,18 +109,20 @@ import XCTest
         tap(app.tabBars.buttons[spanish ? "Historial" : "History"])
         tap(app.buttons["settings"])
         tap(app.buttons[spanish ? "Membresía del hogar" : "Household membership"])
+        let free = app.buttons["membership.free"]
+        XCTAssertTrue(free.waitForExistence(timeout: 8))
         let area = app.descendants(matching: .any).matching(identifier: "membership.tools.shop").firstMatch
-        let center = CGVector(dx: 0.5, dy: 0.5)
-        reveal(area, requiredHit: center)
-        area.coordinate(withNormalizedOffset: center).tap()
+        tapVisibleFormRow(area, above: free.frame.minY)
         let cart = app.descendants(matching: .any).matching(identifier: "membership.tool.cartReview").firstMatch
         XCTAssertTrue(cart.waitForExistence(timeout: 5))
+        // Position the expanded explanation above the pinned Free action.
+        // A full-page drag can scroll the row back out of the accessibility tree.
+        revealFormRowCenter(cart, above: free.frame.minY)
         XCTAssertTrue(cart.label.contains(spanish ? "Ajustar el carrito" : "Trim the cart"))
         XCTAssertTrue(cart.label.contains(spanish ? "Comprar en la tienda" : "Shop in store"))
-        reveal(cart, requiredHit: center)
         capture(spanish ? "Herramientas del hogar - En la tienda" : "Household tools - At the store")
         XCTAssertFalse(app.buttons["membership.subscribe"].exists)
-        tap(app.buttons["membership.free"])
+        tap(free)
         XCTAssertTrue(app.navigationBars[spanish ? "Configuración" : "Settings"].waitForExistence(timeout: 8))
     }
 
@@ -4654,11 +4656,21 @@ import XCTest
         shopRoot()
         tap(app.shopToolButton("Pickup, repairs and handoffs"))
         tap(app.buttons["Tell the cook"])
-        tap(app.buttons["Review this saved copy"])
         let reopenedInstruction = app.textViews["Editable cook instruction"]
-        reveal(reopenedInstruction, initiallyUpward: false)
-        let saved = try XCTUnwrap(reopenedInstruction.value as? String)
-        XCTAssertEqual(saved, copy)
+        func reviewSavedInstruction() {
+            // Changing the recipient language creates a new draft. Its pinned
+            // Save button can cover part of the saved-copy action below it.
+            let saveDraft = app.buttons["Save dated copy"]
+            tapVisibleFormRow(app.buttons["Review this saved copy"],
+                              above: saveDraft.exists ? saveDraft.frame.minY : nil)
+            XCTAssertTrue(saveDraft.waitForNonExistence(timeout: 5))
+            reveal(reopenedInstruction, initiallyUpward: false)
+            let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", copy),
+                                                     object: reopenedInstruction)
+            XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 5), .completed)
+            XCTAssertEqual(reopenedInstruction.value as? String, copy)
+        }
+        reviewSavedInstruction()
 
         let language = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Recipient language")).firstMatch
         reveal(language, initiallyUpward: false)
@@ -4681,9 +4693,7 @@ import XCTest
         reveal(app.staticTexts["Current dated cook instruction"])
         XCTAssertTrue(app.staticTexts[readbackDate].waitForExistence(timeout: 5), "Expected Spanish readback date: \(readbackDate)")
         capture("Cook readback follows the recipient language")
-        tap(app.buttons["Review this saved copy"])
-        reveal(reopenedInstruction, initiallyUpward: false)
-        XCTAssertEqual(reopenedInstruction.value as? String, copy)
+        reviewSavedInstruction()
     }
 
 #endif
@@ -7043,6 +7053,14 @@ import XCTest
 
     private func tapVisibleFormRow(_ row: XCUIElement, marker: String = "S25_ROW_TAP", expectedEnabled: Bool = true,
                                    above pinnedTop: CGFloat? = nil) {
+        guard let (frame, area) = revealFormRowCenter(row, above: pinnedTop) else { return }
+        XCTAssertEqual(row.isEnabled, expectedEnabled, "Unexpected enabled state for \(row.identifier)")
+        print("\(marker) id=\(row.identifier) label=\(row.label) type=\(row.elementType) enabled=\(row.isEnabled) frame=\(frame) area=\(area)")
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+
+    @discardableResult
+    private func revealFormRowCenter(_ row: XCUIElement, above pinnedTop: CGFloat?) -> (CGRect, CGRect)? {
         // XCUI's default activation point can lie above the scrolled content.
         // Use the visible row center, clear of navigation and tab bars.
         for attempt in 0...24 {
@@ -7052,10 +7070,7 @@ import XCTest
             let exists = row.exists
             let frame = exists ? row.frame : .zero
             if exists && row.isHittable && area.contains(CGPoint(x: frame.midX, y: frame.midY)) {
-                XCTAssertEqual(row.isEnabled, expectedEnabled, "Unexpected enabled state for \(row.identifier)")
-                print("\(marker) id=\(row.identifier) label=\(row.label) type=\(row.elementType) enabled=\(row.isEnabled) frame=\(frame) area=\(area)")
-                row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-                return
+                return (frame, area)
             }
             // Observe the result of the final allowed drag before failing.
             // There are still at most 24 gestures, not 25.
@@ -7069,6 +7084,7 @@ import XCTest
                           area: area, positioningDistance: distance)
         }
         XCTFail("No visible center for form row: \(row.debugDescription)")
+        return nil
     }
 
 

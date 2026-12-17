@@ -142,6 +142,15 @@ import XCTest
             XCTAssertEqual(correction.count, count)
             XCTAssertFalse(app.staticTexts["pickup-save-error"].exists)
         }
+        func saveTwiceAndCheckRows(_ count: Int) {
+            tap(save)
+            checkSavedRows(count)
+            // The saved rows are below Save. Scroll back toward the form if
+            // the lazy list dropped the button while revealing those rows.
+            reveal(save, requireVisibleCenter: true, initiallyUpward: false, reserveKeyboardSpace: false)
+            save.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            checkSavedRows(count)
+        }
 
         let initialPicker = arrivalPicker("Original order line")
         reveal(initialPicker)
@@ -178,10 +187,7 @@ import XCTest
         quantities.lifetime = .keepAlways
         add(quantities)
         enableSwitch(match)
-        tap(save)
-        checkSavedRows(1)
-        tap(save)
-        checkSavedRows(1)
+        saveTwiceAndCheckRows(1)
 
         // Reopening preselects the only still-unobserved line. A live edit stays on the user's selection.
         returnToLinePicker()
@@ -206,10 +212,7 @@ import XCTest
         XCTAssertEqual(app.textFields[received].value as? String, "1")
         chooseArrival("What happened", value: "None arrived")
         app.alerts.buttons["Use zero received"].tap()
-        tap(save)
-        checkSavedRows(2)
-        tap(save)
-        checkSavedRows(2)
+        saveTwiceAndCheckRows(2)
 
         chooseArrival("What happened", value: "Wrong item")
         XCTAssertEqual(app.switches[match].value as? String, "0")
@@ -527,10 +530,14 @@ import XCTest
     private func tap(_ target: XCUIElement) { reveal(target); target.tap() }
     private func enableSwitch(_ label: String) {
         let control = app.switches[label]
-        reveal(control)
+        reveal(control, requireVisibleCenter: true, reserveKeyboardSpace: false)
         if control.value as? String == "0" {
-            // The accessibility frame includes the Form label. Tap the trailing switch itself.
-            control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+            // The row spans the multiline label. Use the native switch's own bounds.
+            let toggle = control.switches.firstMatch
+            XCTAssertTrue(toggle.isEnabled && toggle.isHittable, label)
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
+            let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: control)
+            XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed, label)
         }
         XCTAssertEqual(control.value as? String, "1", "The reviewed switch must be on: \(label)")
     }
