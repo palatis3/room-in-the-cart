@@ -6543,12 +6543,23 @@ import XCTest
         XCTAssertTrue(note.label.contains("Agregar una nota"), note.label)
         capture("es-MX-AX5-grid-first-day")
         tapVisibleFormRow(note)
-        XCTAssertTrue(app.navigationBars["Nota del día"].waitForExistence(timeout: 8))
-        tap(app.navigationBars["Nota del día"].buttons.firstMatch)
-        // Scrolling to the arrows can unmount the day row even if the week never changed.
-        // Tap clear of the navigation bar and verify the range in both directions.
+        let noteBar = app.navigationBars["Nota del día"]
+        XCTAssertTrue(noteBar.waitForExistence(timeout: 8))
+        tap(noteBar.buttons.firstMatch)
+        XCTAssertTrue(noteBar.waitForNonExistence(timeout: 8))
+        // At AX5, dragging down the middle can start on the date picker or
+        // grid selector. Stay beside the controls on the way back to the header.
         let nextWeek = app.buttons["dinner.weekNext"]
-        reveal(nextWeek, initiallyUpward: false, requiredHit: CGVector(dx: 0.5, dy: 0.5))
+        for _ in 0..<8 {
+            let area = scrollableArea(usingTabBarFrame: true)
+            if nextWeek.exists && nextWeek.isHittable {
+                let frame = nextWeek.frame
+                if area.contains(CGPoint(x: frame.midX, y: frame.midY)) { break }
+            }
+            app.scrollForm(in: area, upward: false, besideFields: true)
+        }
+        // Scrolling can unmount the day row even if the week never changed.
+        // Verify the range in both directions.
         let range = element("dinner.weekRange")
         let originalRange = range.label
         XCTAssertFalse(originalRange.isEmpty)
