@@ -780,13 +780,21 @@ import StoreKitTest
         addTeardownBlock { @MainActor in
             let purchases = self.session.allTransactions().filter { $0.productIdentifier == self.productID }
             guard let last = purchases.max(by: { $0.identifier < $1.identifier }) else { return }
-            try self.session.disableAutoRenewForTransaction(identifier: last.identifier)
+            // A renewal already in progress can commit after we turn off the
+            // previous term. Stop each new term once, within the same deadline.
+            var stopped: Set<UInt> = []
             try await self.eventually("The accelerated subscription has stopped renewing and expired before reset",
                                       timeout: .seconds(30)) {
                 let history = self.session.allTransactions()
                 guard let latest = history.filter({ $0.originalTransactionIdentifier == last.originalTransactionIdentifier })
-                    .max(by: { $0.identifier < $1.identifier }),
-                      !latest.autoRenewingEnabled, let expiry = latest.expirationDate, expiry <= Date() else { return false }
+                    .max(by: { $0.identifier < $1.identifier }) else { return false }
+                if latest.autoRenewingEnabled {
+                    if stopped.insert(latest.identifier).inserted {
+                        try self.session.disableAutoRenewForTransaction(identifier: latest.identifier)
+                    }
+                    return false
+                }
+                guard let expiry = latest.expirationDate, expiry <= Date() else { return false }
                 return await storefront.currentTransactions().isEmpty
             }
         }
