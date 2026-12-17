@@ -55,7 +55,9 @@ import XCTest
         enterValue("1/8", into: "Reserved quantity", replacing: true)
         enterValue("1", into: "Whole package quantity", replacing: true)
         enterValue("1", into: "Usable yield numerator", replacing: true)
-        fill("2", into: "Usable yield denominator", replacing: true)
+        // Stay in the same editing session through the adjacent evidence field.
+        // Dismissing and reopening the keyboard here can stall XCTest at Done.
+        enterValue("2", into: "Usable yield denominator", replacing: true)
         fill("Household measured cup and reviewed drained yield", into: "household-idea-evidence", replacing: true)
         XCTAssertEqual(editableField("household-idea-evidence").value as? String, "Household measured cup and reviewed drained yield")
         tap(button("household-idea-save"))
