@@ -35,6 +35,8 @@ run_local_storekit -resultBundlePath "$out/StoreKit.xcresult" | tee "$out/StoreK
 
 On a fresh iOS 27 simulator the first payment can prompt for an Apple account. The separate catalog launch first exercises product loading and recovery without making a payment. Stop if that launch fails or authentication appears. Record the catalog result separately. The full suite still requires **16 scenarios per locale (32 runs)** and zero skips. Keep sessions serial because [SKTestSession](https://developer.apple.com/documentation/storekittest/sktestsession) shares one environment.
 
+On iOS 27 each reset requires two seconds of empty session history, StoreKit transaction history and unfinished purchases within the existing ten-second deadline. The renewal test waits for a real second term, then turns off renewal for any further term already in progress and checks expiry before clearing the fixture.
+
 ## Scope of the scenarios
 
 - Annual StoreKit product, localized display name and price, one-year term, Family Sharing disabled.

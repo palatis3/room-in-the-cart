@@ -52,8 +52,32 @@ import StoreKitTest
         traceCancellation("setup.sync.begin")
         try await AppStore.sync()
         traceCancellation("setup.sync.end")
+        if #available(iOS 27, *) {
+            try await waitForReset()
+        }
         XCTAssertEqual(session.locale.identifier.replacingOccurrences(of: "-", with: "_"), requestedLocale,
                        "Use the explicit supported product-metadata locale from the plan; never silently change it.")
+    }
+
+    // The reset can return before storekitd processes its queued history and
+    // subscription pushes. A single empty read lets those pushes collide with
+    // the next purchase. Check both stores over a quiet interval before use.
+    private func waitForReset() async throws {
+        var emptySince: ContinuousClock.Instant?
+        try await eventually("The local StoreKit customer has a stable empty history") {
+            let empty = await self.hasEmptyHistory()
+            guard empty else { emptySince = nil; return false }
+            if let emptySince { return emptySince.duration(to: .now) >= .seconds(2) }
+            emptySince = .now
+            return false
+        }
+    }
+
+    private func hasEmptyHistory() async -> Bool {
+        guard session.allTransactions().isEmpty else { return false }
+        for await _ in StoreKit.Transaction.all { return false }
+        for await _ in StoreKit.Transaction.unfinished { return false }
+        return true
     }
 
     override func tearDown() async throws {
@@ -260,8 +284,9 @@ import StoreKitTest
         XCTAssertEqual(transaction.productID, productID)
         XCTAssertFalse(transaction.signedTransactionInfo.isEmpty)
         assertFree(model)
-        let pending = await storefront.unfinishedTransactions()
-        XCTAssertTrue(pending.contains { id($0) == transaction.transactionID })
+        try await eventually("The undelivered purchase is queued before the customer tries again") {
+            await storefront.unfinishedTransactions().contains { self.id($0) == transaction.transactionID }
+        }
         let purchaseIDs = session.allTransactions().map(\.identifier)
         await model.purchase()
         XCTAssertEqual(session.allTransactions().map(\.identifier), purchaseIDs)
