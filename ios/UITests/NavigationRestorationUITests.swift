@@ -488,31 +488,39 @@ import XCTest
         tap(entry)
         entry.typeText("Pears\n")
         XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 8))
-        entry.typeText("Limes\n")
+        // Return keeps the first entry session open. Finish the last grocery
+        // with Add so a separate dismissal cannot race the receipt update.
+        entry.typeText("Limes")
+        XCTAssertEqual(entry.value as? String, "Limes")
+        tap(app.buttons["quickGrocery.add"])
         let addedLimes = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@",
                                                          "quickGrocery.undo", "Limes")).firstMatch
         XCTAssertTrue(addedLimes.waitForExistence(timeout: 8))
-        tap(app.buttons["quickGrocery.dismissKeyboard"])
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "quickGrocery.dismissKeyboard"))
         let inspect = app.buttons["Inspect Pears"]
         XCTAssertTrue(inspect.waitForExistence(timeout: 8))
         let amountID = inspect.identifier.replacingOccurrences(of: "shop.inspect-", with: "shop.editAmount-")
         let directAmount = app.buttons[amountID]
         XCTAssertEqual(directAmount.value as? String, "Pears")
         tap(directAmount)
+        let editor = app.navigationBars["Quantity and notes"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
         let quantity = app.textFields["Quantity (optional)"]
         quantity.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
-        app.typeText("4")
+        quantity.typeText("4")
+        XCTAssertEqual(quantity.value as? String, "4")
         let saveQuantity = app.buttons["ledgerSaveContributionChanges"]
         XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: "ledgerSaveContributionChanges"))
         XCTAssertTrue(saveQuantity.isEnabled && saveQuantity.isHittable)
         saveQuantity.tap()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 8))
         XCTAssertTrue(inspect.waitForExistence(timeout: 8))
         XCTAssertTrue((directAmount.value as? String)?.contains("4") == true)
         XCTAssertTrue(directAmount.isHittable)
         XCTAssertFalse(directAmount.frame.intersects(inspect.frame))
         capture("Market Journal - Four pears in Shop")
         tap(directAmount)
-        XCTAssertTrue(app.navigationBars["Quantity and notes"].waitForExistence(timeout: 8))
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
         XCTAssertEqual(quantity.value as? String, "4")
         tap(app.buttons["Cancel"])
         XCTAssertTrue(app.buttons["Check Pears"].waitForExistence(timeout: 8))

@@ -24,15 +24,17 @@ import XCTest
         XCTAssertTrue(button("fixture.s26.open").waitForExistence(timeout: 25))
         tap(button("fixture.s26.open"))
         useEditableTemplate()
-        fill("Cancelled household idea", into: "Meal name", replacing: true)
+        // Back cancels the draft and dismisses its keyboard in one transition.
+        replaceTemplateTitle(with: "Cancelled household idea", pressReturn: false)
         tap(app.navigationBars.buttons.element(boundBy: 0))
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "household-idea-keyboard-done"))
         waitCounter("ideas", "Fixture idea writes: 0")
         waitCounter("proposals", "Fixture meal proposals: 0")
         waitCounter("basket", "Fixture basket writes: 0")
 
         tap(button("fixture.s26.open"))
         useEditableTemplate()
-        fill("Fractional chickpea supper", into: "Meal name", replacing: true)
+        replaceTemplateTitle(with: "Fractional chickpea supper")
         fill("Peanuts\nMilk", into: "Shared household exclusions, one per line")
         let savedTitle = app.textFields["Meal name"]
         reveal(savedTitle, searchTowardEndFirst: false)
@@ -53,13 +55,7 @@ import XCTest
         addReservation.tap()
         enterValue("Protected lunch", into: "Named reservation", replacing: true)
         enterValue("1/8", into: "Reserved quantity", replacing: true)
-        enterValue("1", into: "Whole package quantity", replacing: true)
-        enterValue("1", into: "Usable yield numerator", replacing: true)
-        // Stay in the same editing session through the adjacent evidence field.
-        // Dismissing and reopening the keyboard here can stall XCTest at Done.
-        enterValue("2", into: "Usable yield denominator", replacing: true)
-        fill("Household measured cup and reviewed drained yield", into: "household-idea-evidence", replacing: true)
-        XCTAssertEqual(editableField("household-idea-evidence").value as? String, "Household measured cup and reviewed drained yield")
+        fillPackageDetails(yieldDenominator: "2", evidence: "Household measured cup and reviewed drained yield")
         tap(button("household-idea-save"))
         waitCounter("ideas", "Fixture idea writes: 1")
         assertVisibleSupplyPreview()
@@ -164,14 +160,11 @@ import XCTest
         app.launchArguments = ["--ui-testing", "--shared-idea-fixture", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch(); XCTAssertTrue(button("fixture.s26.open").waitForExistence(timeout: 25))
         tap(button("fixture.s26.open")); useEditableTemplate()
-        fill("Route lifecycle beans", into: "Meal name", replacing: true)
+        replaceTemplateTitle(with: "Route lifecycle beans")
         tap(app.buttons.matching(identifier: "Remove ingredient").firstMatch)
         for _ in 0..<3 { scrollContent(upward: false) }
         enterValue("250", into: "Household stock in this unit", replacing: true)
-        enterValue("1", into: "Whole package quantity", replacing: true)
-        enterValue("1", into: "Usable yield numerator", replacing: true)
-        fill("1", into: "Usable yield denominator", replacing: true)
-        fill("Household measured beans and package", into: "household-idea-evidence", replacing: true)
+        fillPackageDetails(yieldDenominator: "1", evidence: "Household measured beans and package")
         tap(button("household-idea-save")); waitCounter("ideas", "Fixture idea writes: 1")
         enableSwitch("I reviewed these household quantities, exclusions, reservations, and usable packs")
         openAdultApproval(); tap(app.buttons["Approve meal and quantities"])
@@ -465,10 +458,54 @@ import XCTest
                                    XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue)
         return app.descendants(matching: .any).matching(identifier: id).matching(editable).firstMatch
     }
+    private func replaceTemplateTitle(with text: String, pressReturn: Bool = true) {
+        let field = app.textFields["Meal name"]
+        let doneID = "household-idea-keyboard-done"
+        let keyboard = app.keyboards.firstMatch, done = button(doneID)
+        // The title starts near the bottom of the form. Position it above
+        // the keyboard before focus changes the form's viewport.
+        reveal(field, fullyVisible: true, aboveInputTop: app.frame.midY)
+        XCTAssertTrue(field.isHittable)
+        let template = "Bean and rice bowls"
+        XCTAssertEqual(field.value as? String, template)
+        let end = CGVector(dx: 0.9, dy: 0.5)
+        let start = ContinuousClock.now
+        field.coordinate(withNormalizedOffset: end).tap()
+
+        // On a cold simulator InputUI can disconnect during the first tap.
+        // Only restore focus if the gesture itself exceeded the focus budget,
+        // both input controls vanished and the untouched template is still here.
+        if start.duration(to: .now) >= .seconds(5), !keyboard.exists, !done.exists,
+           field.isHittable, field.value as? String == template {
+            XCTContext.runActivity(named: "Restore meal title focus after interrupted keyboard presentation") { _ in
+                field.coordinate(withNormalizedOffset: end).tap()
+            }
+        }
+        guard presentedInputTop(keyboard: keyboard, done: done) != nil else { return }
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: template.count))
+        // Finish the single-line title in the same input event. A separate
+        // Done tap can stall the simulator as it tears down the keyboard.
+        field.typeText(pressReturn ? text + "\n" : text)
+        if pressReturn {
+            XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
+        }
+        XCTAssertEqual(field.value as? String, text)
+    }
+    private func fillPackageDetails(yieldDenominator: String, evidence: String) {
+        // Keep focus through the adjacent evidence field in both meal flows.
+        // Dismissing and reopening the keyboard here can stall XCTest at Done.
+        enterValue("1", into: "Whole package quantity", replacing: true)
+        enterValue("1", into: "Usable yield numerator", replacing: true)
+        enterValue(yieldDenominator, into: "Usable yield denominator", replacing: true)
+        fill(evidence, into: "household-idea-evidence", replacing: true)
+        XCTAssertEqual(editableField("household-idea-evidence").value as? String, evidence)
+    }
     private func enterValue(_ text: String, into id: String, replacing: Bool = false) {
         let field = editableField(id)
         let keyboard = app.keyboards.firstMatch, done = button("household-idea-keyboard-done")
-        if keyboard.exists || done.exists {
+        // UIKit can retain an offscreen keyboard after dismissal. The form
+        // shows Done only while a field has focus.
+        if done.exists {
             guard let top = presentedInputTop(keyboard: keyboard, done: done) else { return }
             reveal(field, fullyVisible: true, aboveInputTop: top)
         } else { reveal(field, fullyVisible: true) }
