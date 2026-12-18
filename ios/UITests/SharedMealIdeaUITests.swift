@@ -24,8 +24,10 @@ import XCTest
         XCTAssertTrue(button("fixture.s26.open").waitForExistence(timeout: 25))
         tap(button("fixture.s26.open"))
         useEditableTemplate()
-        fill("Cancelled household idea", into: "Meal name", replacing: true)
+        // Back cancels the draft and dismisses its keyboard in one transition.
+        enterValue("Cancelled household idea", into: "Meal name", replacing: true)
         tap(app.navigationBars.buttons.element(boundBy: 0))
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "household-idea-keyboard-done"))
         waitCounter("ideas", "Fixture idea writes: 0")
         waitCounter("proposals", "Fixture meal proposals: 0")
         waitCounter("basket", "Fixture basket writes: 0")
@@ -471,9 +473,17 @@ import XCTest
         if keyboard.exists || done.exists {
             guard let top = presentedInputTop(keyboard: keyboard, done: done) else { return }
             reveal(field, fullyVisible: true, aboveInputTop: top)
+        } else if id == "Meal name" {
+            // The template title starts near the bottom of the form. Move it
+            // above the keyboard before focus changes the form's viewport.
+            reveal(field, fullyVisible: true, aboveInputTop: app.frame.midY)
         } else { reveal(field, fullyVisible: true) }
         XCTAssertTrue(field.isHittable)
-        if field.elementType == .textView {
+        if id == "Meal name" {
+            // Put the caret after the template text before deleting it.
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            guard presentedInputTop(keyboard: keyboard, done: done) != nil else { return }
+        } else if field.elementType == .textView {
             field.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
         } else { field.tap() }
         XCTAssertTrue(done.waitForExistence(timeout: 5), "Focus the editable field " + id)
