@@ -25,7 +25,7 @@ import XCTest
         tap(button("fixture.s26.open"))
         useEditableTemplate()
         // Back cancels the draft and dismisses its keyboard in one transition.
-        enterValue("Cancelled household idea", into: "Meal name", replacing: true)
+        replaceTemplateTitle(with: "Cancelled household idea", pressReturn: false)
         tap(app.navigationBars.buttons.element(boundBy: 0))
         XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "household-idea-keyboard-done"))
         waitCounter("ideas", "Fixture idea writes: 0")
@@ -34,7 +34,7 @@ import XCTest
 
         tap(button("fixture.s26.open"))
         useEditableTemplate()
-        fill("Fractional chickpea supper", into: "Meal name", replacing: true)
+        replaceTemplateTitle(with: "Fractional chickpea supper")
         fill("Peanuts\nMilk", into: "Shared household exclusions, one per line")
         let savedTitle = app.textFields["Meal name"]
         reveal(savedTitle, searchTowardEndFirst: false)
@@ -166,7 +166,7 @@ import XCTest
         app.launchArguments = ["--ui-testing", "--shared-idea-fixture", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch(); XCTAssertTrue(button("fixture.s26.open").waitForExistence(timeout: 25))
         tap(button("fixture.s26.open")); useEditableTemplate()
-        fill("Route lifecycle beans", into: "Meal name", replacing: true)
+        replaceTemplateTitle(with: "Route lifecycle beans")
         tap(app.buttons.matching(identifier: "Remove ingredient").firstMatch)
         for _ in 0..<3 { scrollContent(upward: false) }
         enterValue("250", into: "Household stock in this unit", replacing: true)
@@ -467,23 +467,48 @@ import XCTest
                                    XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue)
         return app.descendants(matching: .any).matching(identifier: id).matching(editable).firstMatch
     }
+    private func replaceTemplateTitle(with text: String, pressReturn: Bool = true) {
+        let field = app.textFields["Meal name"]
+        let doneID = "household-idea-keyboard-done"
+        let keyboard = app.keyboards.firstMatch, done = button(doneID)
+        // The title starts near the bottom of the form. Position it above
+        // the keyboard before focus changes the form's viewport.
+        reveal(field, fullyVisible: true, aboveInputTop: app.frame.midY)
+        XCTAssertTrue(field.isHittable)
+        let template = "Bean and rice bowls"
+        XCTAssertEqual(field.value as? String, template)
+        let end = CGVector(dx: 0.9, dy: 0.5)
+        let start = ContinuousClock.now
+        field.coordinate(withNormalizedOffset: end).tap()
+
+        // On a cold simulator InputUI can disconnect during the first tap.
+        // Only restore focus if the gesture itself exceeded the focus budget,
+        // both input controls vanished and the untouched template is still here.
+        if start.duration(to: .now) >= .seconds(5), !keyboard.exists, !done.exists,
+           field.isHittable, field.value as? String == template {
+            XCTContext.runActivity(named: "Restore meal title focus after interrupted keyboard presentation") { _ in
+                field.coordinate(withNormalizedOffset: end).tap()
+            }
+        }
+        guard presentedInputTop(keyboard: keyboard, done: done) != nil else { return }
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: template.count))
+        // Finish the single-line title in the same input event. A separate
+        // Done tap can stall the simulator as it tears down the keyboard.
+        field.typeText(pressReturn ? text + "\n" : text)
+        if pressReturn {
+            XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
+        }
+        XCTAssertEqual(field.value as? String, text)
+    }
     private func enterValue(_ text: String, into id: String, replacing: Bool = false) {
         let field = editableField(id)
         let keyboard = app.keyboards.firstMatch, done = button("household-idea-keyboard-done")
         if keyboard.exists || done.exists {
             guard let top = presentedInputTop(keyboard: keyboard, done: done) else { return }
             reveal(field, fullyVisible: true, aboveInputTop: top)
-        } else if id == "Meal name" {
-            // The template title starts near the bottom of the form. Move it
-            // above the keyboard before focus changes the form's viewport.
-            reveal(field, fullyVisible: true, aboveInputTop: app.frame.midY)
         } else { reveal(field, fullyVisible: true) }
         XCTAssertTrue(field.isHittable)
-        if id == "Meal name" {
-            // Put the caret after the template text before deleting it.
-            field.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-            guard presentedInputTop(keyboard: keyboard, done: done) != nil else { return }
-        } else if field.elementType == .textView {
+        if field.elementType == .textView {
             field.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
         } else { field.tap() }
         XCTAssertTrue(done.waitForExistence(timeout: 5), "Focus the editable field " + id)
