@@ -17,7 +17,7 @@
     "test:guardian": "npm run build && node scripts/test-guardian.mjs"
   },
   "devDependencies": {
-    "@types/node": "22.20.7",
+    "@types/node": "22.20.8",
     "@types/pg": "8.23.1",
     "typescript": "7.0.2"
   },
