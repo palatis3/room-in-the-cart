@@ -2239,9 +2239,7 @@ final class RoomInTheCartUITests: XCTestCase {
             let keyboard = app.keyboards.firstMatch
             XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
             for character in literal {
-                let key = keyboard.keys[String(character)]
-                XCTAssertTrue(key.wait(for: \.isHittable, toEqual: true, timeout: 5), "The next field should display a numeric keypad.")
-                key.tap()
+                tapComparisonKey(character, on: keyboard)
             }
             XCTAssertEqual(field.value as? String, literal)
         }
@@ -2454,7 +2452,7 @@ final class RoomInTheCartUITests: XCTestCase {
         app.selectGroceryCurrency(code: "MXN", label: "Pesos mexicanos (MXN)")
 
         let item = "Tortillas de maíz"
-        enterComparison(item: item, firstQuantity: "8", cap: "15")
+        enterCurrencyComparison(item: item)
         compare()
         assertContains("Moneda: MXN")
         saveAndAssertDurableStatus(savedLabel: "Guardado en este iPhone")
@@ -2473,7 +2471,7 @@ final class RoomInTheCartUITests: XCTestCase {
         launch()
         openEmptyComparison()
         let item = "Corn tortillas"
-        enterComparison(item: item, firstQuantity: "8", cap: "15")
+        enterCurrencyComparison(item: item)
         compare()
         assertComparisonAmounts(code: "USD", locale: "en_US")
         saveAndAssertDurableStatus()
@@ -2485,6 +2483,15 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(saved.waitForExistence(timeout: 5))
         XCTAssertTrue(saved.label.contains("Saved calculation"), saved.label)
         assertComparisonAmounts(code: "USD", locale: "en_MX")
+    }
+
+    private func enterCurrencyComparison(item: String) {
+        // Keep the keyboard open through both packs. Cycling it between
+        // adjacent editors can strand XCTest waiting for dismissal animations.
+        enterTwoPacksWithNext(item: item, first: ("8", "3"), second: ("6", "2"))
+        dismissComparisonKeyboard("comparison.done.bPrice")
+        openComparisonDisclosure("comparisonItemLimitDisclosure")
+        type([("itemCap", "15")])
     }
 
     private func assertComparisonAmounts(code: String, locale: String) {
@@ -3486,6 +3493,20 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: identifier))
     }
 
+    private func tapComparisonKey(_ character: Character, on keyboard: XCUIElement) {
+        let key = keyboard.keys[String(character)]
+        // A new simulator can present the bilingual setup card when Next
+        // changes the item-name keyboard to a numeric keypad.
+        if !key.waitForExistence(timeout: 5) || !key.isHittable {
+            dismissBilingualKeyboardCardIfPresent()
+            guard key.wait(for: \.isHittable, toEqual: true, timeout: 5) else {
+                XCTFail("The numeric keyboard must offer the requested key.")
+                return
+            }
+        }
+        key.tap()
+    }
+
     private func dismissBilingualKeyboardCardIfPresent() {
         let title = app.staticTexts["Type español e inglés"]
         guard title.exists else { return }
@@ -3530,16 +3551,7 @@ final class RoomInTheCartUITests: XCTestCase {
             if fields.count == 1, numericFields.contains(id), !text.isEmpty,
                text.allSatisfy({ $0.isASCII && $0.isNumber }) {
                 for digit in text {
-                    let key = keyboard.keys[String(digit)]
-                    if !key.waitForExistence(timeout: 5) || !key.isHittable {
-                        dismissBilingualKeyboardCardIfPresent()
-                        guard key.waitForExistence(timeout: 5),
-                              key.wait(for: \.isHittable, toEqual: true, timeout: 5) else {
-                            XCTFail("The number pad must offer the requested digit after keyboard setup.")
-                            return
-                        }
-                    }
-                    key.tap()
+                    tapComparisonKey(digit, on: keyboard)
                     afterDigit?(String(digit), field)
                 }
             } else if field.exists {

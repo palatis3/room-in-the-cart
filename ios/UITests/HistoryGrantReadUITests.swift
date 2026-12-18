@@ -278,7 +278,16 @@ import XCTest
     }
     private func element(_ id: String) -> XCUIElement { app.descendants(matching:.any).matching(identifier:id).firstMatch }
     private func tap(_ value: XCUIElement) { reveal(value); XCTAssertTrue(value.isHittable,value.debugDescription); value.tap() }
-    private func fill(_ text: String, field: XCUIElement) { tap(field); app.typeText(text); let done = app.buttons.matching(identifier:"Done").firstMatch; if done.exists && done.isHittable { done.tap() } else { app.swipeDown() } }
+    private func fill(_ text: String, field: XCUIElement) {
+        // The fixed grant header can cover the center of a partly hittable field.
+        reveal(field, requiringVisibleCenter: true)
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        field.typeText(text)
+        XCTAssertEqual(field.value as? String, text)
+        let done = app.buttons.matching(identifier: "Done").firstMatch
+        if done.exists && done.isHittable { done.tap() } else { app.swipeDown() }
+    }
     private func assertText(_ text: String) { let value = app.staticTexts.containing(NSPredicate(format:"label CONTAINS %@",text)).firstMatch; reveal(value); XCTAssertTrue(value.isHittable,text) }
     private func assertNoWrites(file: StaticString = #filePath, line: UInt = #line) {
         // The fixture header is always mounted, and its write count only increases.

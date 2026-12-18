@@ -100,10 +100,13 @@ import XCTest
         let usable = "Confirmed usable amount (optional)", match = "I checked the identity, units and meal constraints"
         let segment = "Split delivery reference", event = "Receipt or delivery reference"
         let save = app.buttons["Save observed arrival"]
-        func enterArrivalValue(_ value: String, into label: String, replacing: Bool = false, initiallyUpward: Bool = true) {
+        let doneID = "arrival.keyboardDone"
+        func enterArrivalValue(_ value: String, into label: String, replacing: Bool = false,
+                               initiallyUpward: Bool = true, keepEditing: Bool = false) {
             let field = app.textFields[label]
-            reveal(field, requireVisibleCenter: true, initiallyUpward: initiallyUpward, reserveKeyboardSpace: false)
-            field.tap()
+            reveal(field, requireVisibleCenter: true, initiallyUpward: initiallyUpward,
+                   reserveKeyboardSpace: app.buttons[doneID].exists)
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             if replacing {
                 let previous = field.value as? String ?? ""
                 if !previous.isEmpty && previous != field.placeholderValue {
@@ -111,11 +114,13 @@ import XCTest
                 }
             }
             field.typeText(value)
-            XCTAssertEqual(field.value as? String, value)
-            let done = app.buttons["arrival.keyboardDone"]
-            XCTAssertTrue(done.isHittable)
-            done.tap()
-            XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "arrival.keyboardDone"))
+            // Keep adjacent edits in one session. Verify each field immediately
+            // and the last one again after the keyboard has settled and closed.
+            if keepEditing {
+                XCTAssertEqual(field.value as? String, value)
+            } else {
+                app.finishKeyboardEntry(field, expected: value, doneID: doneID)
+            }
         }
         func arrivalPicker(_ label: String) -> XCUIElement {
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
@@ -142,18 +147,27 @@ import XCTest
             XCTAssertEqual(correction.count, count)
             XCTAssertFalse(app.staticTexts["pickup-save-error"].exists)
         }
+        func saveTwiceAndCheckRows(_ count: Int) {
+            tap(save)
+            checkSavedRows(count)
+            // The saved rows are below Save. Scroll back toward the form if
+            // the lazy list dropped the button while revealing those rows.
+            reveal(save, requireVisibleCenter: true, initiallyUpward: false, reserveKeyboardSpace: false)
+            save.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            checkSavedRows(count)
+        }
 
         let initialPicker = arrivalPicker("Original order line")
         reveal(initialPicker)
         XCTAssertTrue(initialPicker.label.contains("Choose a line") || initialPicker.value as? String == "Choose a line")
         chooseArrival("Original order line", value: "wraps · 2 units")
         chooseArrival("What happened", value: "Wrong item")
-        enterArrivalValue("replacement wraps", into: name, replacing: true)
-        enterArrivalValue("1", into: received)
+        enterArrivalValue("replacement wraps", into: name, replacing: true, keepEditing: true)
+        enterArrivalValue("1", into: received, keepEditing: true)
         enterArrivalValue("1", into: usable)
         tap(app.buttons["arrival.references"])
         let deliveryID = "receipt-719"
-        enterArrivalValue(deliveryID, into: event)
+        enterArrivalValue(deliveryID, into: event, keepEditing: true)
         enterArrivalValue("first bag", into: segment)
         enableSwitch(match)
 
@@ -169,7 +183,7 @@ import XCTest
             reveal(field, requireVisibleCenter: true, reserveKeyboardSpace: false)
             XCTAssertEqual(field.value as? String, expected, label)
         }
-        enterArrivalValue("4", into: received, initiallyUpward: false)
+        enterArrivalValue("4", into: received, initiallyUpward: false, keepEditing: true)
         enterArrivalValue("3", into: usable)
         XCTAssertEqual(app.textFields[received].value as? String, "4")
         XCTAssertEqual(app.textFields[usable].value as? String, "3")
@@ -178,10 +192,7 @@ import XCTest
         quantities.lifetime = .keepAlways
         add(quantities)
         enableSwitch(match)
-        tap(save)
-        checkSavedRows(1)
-        tap(save)
-        checkSavedRows(1)
+        saveTwiceAndCheckRows(1)
 
         // Reopening preselects the only still-unobserved line. A live edit stays on the user's selection.
         returnToLinePicker()
@@ -206,21 +217,21 @@ import XCTest
         XCTAssertEqual(app.textFields[received].value as? String, "1")
         chooseArrival("What happened", value: "None arrived")
         app.alerts.buttons["Use zero received"].tap()
-        tap(save)
-        checkSavedRows(2)
-        tap(save)
-        checkSavedRows(2)
+        saveTwiceAndCheckRows(2)
 
         chooseArrival("What happened", value: "Wrong item")
         XCTAssertEqual(app.switches[match].value as? String, "0")
-        enterArrivalValue("other food", into: name, replacing: true, initiallyUpward: false)
+        enterArrivalValue("other food", into: name, replacing: true, initiallyUpward: false, keepEditing: true)
         enableSwitch(match)
-        enterArrivalValue("different food", into: name, replacing: true, initiallyUpward: false)
+        enterArrivalValue("different food", into: name, replacing: true, initiallyUpward: false, keepEditing: true)
+        reveal(app.switches[match], requireVisibleCenter: true)
         XCTAssertEqual(app.switches[match].value as? String, "0")
         enableSwitch(match)
         chooseArrival("Unit", value: "gram")
         XCTAssertEqual(app.switches[match].value as? String, "0")
-        tap(app.buttons["Start another delivery for this item"])
+        let another = app.buttons["Start another delivery for this item"]
+        reveal(another, requireVisibleCenter: true, reserveKeyboardSpace: app.buttons[doneID].exists)
+        another.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         returnToLinePicker()
         let disposition = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "What happened")).firstMatch
         XCTAssertTrue(disposition.label == "What happened, Received" || disposition.value as? String == "Received")
@@ -231,8 +242,8 @@ import XCTest
         tap(app.buttons["arrival.references"])
         requireEmpty(segment)
         XCTAssertEqual(app.textFields[event].value as? String, deliveryID)
-        enterArrivalValue("second bag", into: segment)
-        enterArrivalValue("1", into: received, initiallyUpward: false)
+        enterArrivalValue("second bag", into: segment, keepEditing: true)
+        enterArrivalValue("1", into: received, initiallyUpward: false, keepEditing: true)
         enterArrivalValue("1", into: usable)
         enableSwitch(match)
         tap(save)
@@ -527,10 +538,14 @@ import XCTest
     private func tap(_ target: XCUIElement) { reveal(target); target.tap() }
     private func enableSwitch(_ label: String) {
         let control = app.switches[label]
-        reveal(control)
+        reveal(control, requireVisibleCenter: true, reserveKeyboardSpace: app.buttons["arrival.keyboardDone"].exists)
         if control.value as? String == "0" {
-            // The accessibility frame includes the Form label. Tap the trailing switch itself.
-            control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+            // The row spans the multiline label. Use the native switch's own bounds.
+            let toggle = control.switches.firstMatch
+            XCTAssertTrue(toggle.isEnabled && toggle.isHittable, label)
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
+            let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: control)
+            XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed, label)
         }
         XCTAssertEqual(control.value as? String, "1", "The reviewed switch must be on: \(label)")
     }
@@ -581,9 +596,9 @@ import XCTest
                 let frame = target.frame
                 upward = frame.isEmpty ? searchUpward : frame.midY > area.midY
             } else { upward = searchUpward }
-            // A drag starting on the active text field can move its caret
-            // instead of the form. Keep the next gesture beside the inputs.
-            scrollContent(upward: upward, area: area, alongMargin: requireVisibleCenter && attempt > 0)
+            // Stop the drag beside the fields before lifting. A fling can skip
+            // a lazy row entirely in the small viewport above the keyboard.
+            app.scrollForm(in: area, upward: upward, besideFields: requireVisibleCenter)
         }
         XCTFail("Missing actionable UI element: \(target.debugDescription)")
     }
@@ -607,16 +622,8 @@ import XCTest
         let bottom = min(bounds.maxY - 100, keyboardTop - 16)
         return CGRect(x: bounds.minX + 24, y: top, width: bounds.width - 48, height: max(80, bottom - top))
     }
-    private func scrollContent(upward: Bool, area: CGRect? = nil, alongMargin: Bool = false) {
-        // Whole-app swipes can start on the software keyboard. Drag only in
-        // the observed unobscured content, and still require real hittability.
-        let area = area ?? scrollableArea(), bounds = app.frame
-        let high = area.minY + area.height * 0.2, low = area.minY + area.height * 0.8
-        let x = alongMargin ? area.maxX : area.midX
-        let origin = app.coordinate(withNormalizedOffset: .zero)
-        let start = origin.withOffset(CGVector(dx: x - bounds.minX, dy: (upward ? low : high) - bounds.minY))
-        let end = origin.withOffset(CGVector(dx: x - bounds.minX, dy: (upward ? high : low) - bounds.minY))
-        start.press(forDuration: 0.05, thenDragTo: end)
+    private func scrollContent(upward: Bool, area: CGRect? = nil) {
+        app.scrollForm(in: area ?? scrollableArea(), upward: upward)
     }
     private func assertText(_ text: String, hasPrefix: Bool = false) {
         let predicate = NSPredicate(format: hasPrefix ? "label BEGINSWITH %@" : "label == %@", text)
