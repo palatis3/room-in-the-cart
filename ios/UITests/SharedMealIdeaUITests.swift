@@ -55,13 +55,7 @@ import XCTest
         addReservation.tap()
         enterValue("Protected lunch", into: "Named reservation", replacing: true)
         enterValue("1/8", into: "Reserved quantity", replacing: true)
-        enterValue("1", into: "Whole package quantity", replacing: true)
-        enterValue("1", into: "Usable yield numerator", replacing: true)
-        // Stay in the same editing session through the adjacent evidence field.
-        // Dismissing and reopening the keyboard here can stall XCTest at Done.
-        enterValue("2", into: "Usable yield denominator", replacing: true)
-        fill("Household measured cup and reviewed drained yield", into: "household-idea-evidence", replacing: true)
-        XCTAssertEqual(editableField("household-idea-evidence").value as? String, "Household measured cup and reviewed drained yield")
+        fillPackageDetails(yieldDenominator: "2", evidence: "Household measured cup and reviewed drained yield")
         tap(button("household-idea-save"))
         waitCounter("ideas", "Fixture idea writes: 1")
         assertVisibleSupplyPreview()
@@ -170,10 +164,7 @@ import XCTest
         tap(app.buttons.matching(identifier: "Remove ingredient").firstMatch)
         for _ in 0..<3 { scrollContent(upward: false) }
         enterValue("250", into: "Household stock in this unit", replacing: true)
-        enterValue("1", into: "Whole package quantity", replacing: true)
-        enterValue("1", into: "Usable yield numerator", replacing: true)
-        fill("1", into: "Usable yield denominator", replacing: true)
-        fill("Household measured beans and package", into: "household-idea-evidence", replacing: true)
+        fillPackageDetails(yieldDenominator: "1", evidence: "Household measured beans and package")
         tap(button("household-idea-save")); waitCounter("ideas", "Fixture idea writes: 1")
         enableSwitch("I reviewed these household quantities, exclusions, reservations, and usable packs")
         openAdultApproval(); tap(app.buttons["Approve meal and quantities"])
@@ -500,10 +491,21 @@ import XCTest
         }
         XCTAssertEqual(field.value as? String, text)
     }
+    private func fillPackageDetails(yieldDenominator: String, evidence: String) {
+        // Keep focus through the adjacent evidence field in both meal flows.
+        // Dismissing and reopening the keyboard here can stall XCTest at Done.
+        enterValue("1", into: "Whole package quantity", replacing: true)
+        enterValue("1", into: "Usable yield numerator", replacing: true)
+        enterValue(yieldDenominator, into: "Usable yield denominator", replacing: true)
+        fill(evidence, into: "household-idea-evidence", replacing: true)
+        XCTAssertEqual(editableField("household-idea-evidence").value as? String, evidence)
+    }
     private func enterValue(_ text: String, into id: String, replacing: Bool = false) {
         let field = editableField(id)
         let keyboard = app.keyboards.firstMatch, done = button("household-idea-keyboard-done")
-        if keyboard.exists || done.exists {
+        // UIKit can retain an offscreen keyboard after dismissal. The form
+        // shows Done only while a field has focus.
+        if done.exists {
             guard let top = presentedInputTop(keyboard: keyboard, done: done) else { return }
             reveal(field, fullyVisible: true, aboveInputTop: top)
         } else { reveal(field, fullyVisible: true) }
