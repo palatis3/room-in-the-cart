@@ -672,6 +672,72 @@ import CoreDomain
         XCTAssertEqual(store.workspace.shops[0].mealOccurrences.first?.scheduledDay, day)
         XCTAssertEqual(store.workspace.shops[0].contributions, needs)
     }
+    func testGroupedDinnerMovesWithoutClearingReviewedAmountsButQuantityChangesStillRequireReview() async throws {
+        let (store, model) = fixture()
+        let adults = ServingGroup(name: "Adults", servings: .one)
+        let children = ServingGroup(name: "Children", servings: .one)
+        var template = try recipe()
+        template.servingGroups = [adults, children]
+        let sunday = try MealDay(year: 2026, month: 11, day: 8, timeZoneIdentifier: "America/Los_Angeles")
+        let monday = try MealDay(year: 2026, month: 11, day: 9, timeZoneIdentifier: sunday.timeZoneIdentifier)
+        XCTAssertTrue(model.prepare([.choose(PlannedDinner(template: template, day: sunday))]))
+        _ = await model.applyPreview()
+        let meal = try XCTUnwrap(model.shop?.mealOccurrences.first)
+        let source = try XCTUnwrap(model.shop?.contributions.first)
+        let portions = try zip(template.servingGroups, [Int64(4), 2]).map { group, count in
+            DinnerPortionBinding(occurrenceID: meal.id, contributionID: source.id, groupID: group.id,
+                quantity: Quantity(amount: try Rational(count), unit: .count, originalLiteral: String(count)), servings: group.servings)
+        }
+        let saved = await model.saveBindings(portions, occurrenceID: meal.id)
+        XCTAssertTrue(saved)
+        let bindings = zip(template.servingGroups, portions).map { DinnerBindingDraft(contribution: source, group: $0, existing: $1) }
+        func draft(_ day: MealDay, amount: String) -> DinnerAdjustmentDraft {
+            var row = DinnerIngredientDraft(MealIngredient(id: source.id, name: source.productName, quantity: source.quantity))
+            row.amount = amount
+            return DinnerAdjustmentDraft(day: day, servings: "2", groups: meal.servingGroups.map(DinnerGroupDraft.init),
+                amounts: [row], bindings: bindings)
+        }
+        let original = draft(sunday, amount: "6")
+        let move = try draft(monday, amount: "6").change(for: meal, original: original, editsPlan: true)
+        XCTAssertEqual(move, .move(occurrenceID: meal.id, day: monday))
+        XCTAssertTrue(model.prepare([move]))
+        XCTAssertEqual(try model.preview?.reviewedPortionBindings(from: model.state), portions)
+        XCTAssertEqual(model.shop?.mealOccurrences.first?.scheduledDay, sunday)
+        _ = await model.applyPreview()
+        let reopened = try JSONDecoder().decode(LedgerWorkspace.self, from: JSONEncoder().encode(store.workspace))
+        XCTAssertEqual(reopened.shops.first?.mealOccurrences.first?.scheduledDay, monday)
+        XCTAssertEqual(reopened.shops.first?.contributions, [source])
+        XCTAssertEqual(reopened.dinnerPlanning.portionBindings, portions)
+        let edit = try draft(monday, amount: "7").change(for: meal, original: original, editsPlan: true)
+        guard case .adjust(let adjustment) = edit else { return XCTFail("A quantity edit must reach the list") }
+        XCTAssertEqual(adjustment.quantities.first?.quantity?.amount, try Rational(7))
+        XCTAssertNil(adjustment.portionBindings)
+    }
+
+    func testGroupServingsMustFitNewAndEditedDinners() throws {
+        let (store, model) = fixture()
+        let dinner = ServingGroup(name: "Dinner", servings: try Rational(3, 2))
+        let lunch = ServingGroup(name: "Lunch", servings: .one, isProtected: true)
+        var template = try recipe()
+        template.servingGroups = [dinner, lunch]
+        var draft = DinnerTemplateDraft(template)
+        for validate in [true, false] {
+            XCTAssertThrowsError(try draft.template(validate: validate)) { model.report($0) }
+            XCTAssertEqual(model.error, dinnerServingGroupsWarning)
+        }
+        draft.servings = "2.5"
+        let corrected = try draft.template()
+        var shop = try XCTUnwrap(model.shop)
+        try shop.chooseMeal(corrected, at: now)
+        let meal = try XCTUnwrap(shop.mealOccurrences.first)
+        let invalid = DinnerAdjustmentDraft(day: nil, servings: "2", groups: draft.groups, amounts: draft.ingredients, bindings: [])
+        XCTAssertThrowsError(try invalid.change(for: meal, original: nil, editsPlan: false)) {
+            XCTAssertEqual($0 as? DinnerPlanningError, .reviewRequired("servingGroups"))
+        }
+        XCTAssertEqual(store.commits, 0)
+        XCTAssertNil(model.preview)
+    }
+
     func testGuestBindingsAreRequiredAndFreeExplorationCannotApply() async throws {
         let (_, model) = fixture()
         let group = ServingGroup(name: "Dinner", servings: try Rational(2))

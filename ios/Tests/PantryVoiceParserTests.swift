@@ -3,6 +3,24 @@ import XCTest
 @testable import RoomInTheCart
 
 final class PantryVoiceParserTests: XCTestCase {
+    func testManualAndUseEditorsAgreeOnDecimalCommasAndRejectAmbiguousGrouping() throws {
+        var row = VoicePantryRow(food: "Arroz", original: "Usé arroz", lotID: UUID(), mode: .amount, unit: .kilogram)
+        for input in ["0,5", "0.5", "1/2", "½"] {
+            row.amount = input
+            let expected = try XCTUnwrap(DinnerEntry.quantity(input, unit: .kilogram))
+            XCTAssertEqual(expected.amount, try Rational(1, 2))
+            XCTAssertEqual(row.selection?.use, .amount(expected))
+        }
+        for input in ["2,000", "2,500", "1,000.25"] {
+            row.amount = input
+            XCTAssertNil(row.selection)
+            XCTAssertThrowsError(try DinnerEntry.quantity(input, unit: .gram))
+        }
+        row.amount = "0"
+        XCTAssertNil(row.selection)
+        XCTAssertEqual(try DinnerEntry.quantity("0", unit: .gram)?.amount, .zero)
+    }
+
     func testReadOnlyBalanceWithTrailingPlaceKeepsFoodAndStorageWithoutAUseIntent() {
         for (text, target, locale) in [
             ("¿Cuánto ajonjolí me queda en el refrigerador?", "ajonjolí en el refrigerador", "es_MX"),

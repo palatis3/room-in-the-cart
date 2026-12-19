@@ -5,6 +5,12 @@ import CoreDomain
 @MainActor let pantryReceiptSymbol = UIImage(systemName: "receipt") == nil ? "doc.text" : "receipt"
 
 func pantryText(_ key: String) -> String { String(localized: String.LocalizationValue(key), table: "Pantry") }
+func pantryAmountHelp(_ text: String, allowBlank: Bool) -> String {
+    if ListQuantityParser.hasAmbiguousGrouping(text) {
+        return pantryText("Write thousands without commas, like 2500. For decimals, use a point, like 2.5.")
+    }
+    return pantryText(allowBlank ? "Enter a number like 1, 0.5 or 1/2, or leave it blank." : "Enter a number like 1, 0.5 or 1/2.")
+}
 func pantryFormat(_ key: String, _ arguments: CVarArg...) -> String {
     String(format: pantryText(key), locale: .current, arguments: arguments)
 }

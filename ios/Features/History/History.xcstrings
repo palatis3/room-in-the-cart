@@ -3499,6 +3499,23 @@
         }
       }
     },
+    "Enter the exact amount you paid. If the item was free, enter zero.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the exact amount you paid. If the item was free, enter zero."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingresa la cantidad exacta que pagaste. Si el producto fue gratis, ingresa cero."
+          }
+        }
+      }
+    },
     "Unknown is not zero. An exact zero must be entered explicitly.": {
       "localizations": {
         "en": {
@@ -4871,6 +4888,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Revisa la compra seleccionada, la sucursal y la modalidad de compra."
+          }
+        }
+      }
+    },
+    "This price is for reference only. Basket comparisons will skip it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This price is for reference only. Basket comparisons will skip it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este precio es solo de referencia. No se incluirá en las comparaciones de canastas."
           }
         }
       }

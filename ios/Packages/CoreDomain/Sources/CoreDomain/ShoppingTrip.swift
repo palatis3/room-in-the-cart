@@ -90,6 +90,17 @@ public struct GroceryTripUndo: Codable, Equatable, Sendable {
         observed = line.stopObservation
         price = line.pickedPrice
     }
+
+    func previousLine(from line: ShoppingLine) -> ShoppingLine {
+        var prior = line
+        prior.checkedAt = checkedAt
+        prior.tripPick = pick
+        prior.packagePick = packagePick
+        prior.stopObservation = observed
+        prior.pickedPrice = price
+        prior.tripUndo = nil
+        return prior
+    }
 }
 
 extension ShoppingLine {
@@ -305,12 +316,9 @@ extension ShoppingLedger {
         guard revisionID == expectedRevision else { throw LedgerError.stalePreview }
         try editTripLine(lineID: lineID, operation: "undoTripPick", at: at) { line in
             guard let undo = line.tripUndo else { throw LedgerError.stalePreview }
-            line.checkedAt = undo.checkedAt
-            line.tripPick = undo.pick
-            line.packagePick = undo.packagePick
-            line.stopObservation = undo.observed
-            if undo.action != .unavailable { line.pickedPrice = undo.price }
-            line.tripUndo = nil
+            let currentPrice = line.pickedPrice
+            line = undo.previousLine(from: line)
+            if undo.action == .unavailable { line.pickedPrice = currentPrice }
             if undo.action == .addFind { line.trashedAt = at }
         }
     }

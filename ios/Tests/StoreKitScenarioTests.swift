@@ -809,7 +809,7 @@ import StoreKitTest
             // previous term. Stop each new term once, within the same deadline.
             var stopped: Set<UInt> = []
             try await self.eventually("The accelerated subscription has stopped renewing and expired before reset",
-                                      timeout: .seconds(30)) {
+                                      timeout: .seconds(45)) {
                 let history = self.session.allTransactions()
                 guard let latest = history.filter({ $0.originalTransactionIdentifier == last.originalTransactionIdentifier })
                     .max(by: { $0.identifier < $1.identifier }) else { return false }
@@ -823,29 +823,42 @@ import StoreKitTest
                 return await storefront.currentTransactions().isEmpty
             }
         }
-        // Let StoreKit renew on its own clock after completing the first term.
-        session.timeRate = .oneRenewalEveryTenSeconds
+        // The subscription clock starts at purchase, before the queue and
+        // entitlement readers agree. A ten-second term could renew during
+        // the first ten-second synchronization window on a busy simulator.
+        session.timeRate = .oneRenewalEveryThirtySeconds
         let original = try await session.buyProduct(identifier: productID, options: [.appAccountToken(accountToken)])
-        // Start with a completed prior term. The renewal itself must stay subject
-        // to the app's normal service verification and delivery rules.
-        try await requireEnqueuedPurchase(String(original.id), productID: productID, accountToken: accountToken)
+        guard original.environment == .xcode else { throw ScenarioFailure.unexpectedPurchase }
+        let originalID = String(original.id)
+        // Finish only this fixture purchase once the app sees it in both
+        // places. The renewal still goes through normal delivery rules.
+        try await eventually("The first term is current and queued for this account before finishing") {
+            let current = await storefront.currentTransactions()
+            guard current.contains(where: { self.id($0) == originalID }) else { return false }
+            let unfinished = await storefront.unfinishedTransactions()
+            return unfinished.contains {
+                guard case .verified(let purchase) = $0 else { return false }
+                return purchase.transactionID == originalID && purchase.productID == self.productID
+                    && purchase.appAccountToken == self.accountToken
+            }
+        }
         await original.finish()
         try await eventually("The previous term is current and its purchase is complete") {
             let current = await storefront.currentTransactions()
             let unfinished = await storefront.unfinishedTransactions()
-            return current.contains { self.id($0) == String(original.id) }
-                && !unfinished.contains { self.id($0) == String(original.id) }
+            return current.contains { self.id($0) == originalID }
+                && !unfinished.contains { self.id($0) == originalID }
         }
         try await eventually("The renewal is current with the original purchase identity and the prior term is no longer current",
-                             timeout: .seconds(30)) {
+                             timeout: .seconds(45)) {
             let current = await storefront.currentTransactions()
             // A visible renewal alone does not establish that StoreKit has retired
             // the prior entitlement. Check both facts in this same completed read.
-            guard !current.contains(where: { self.id($0) == String(original.id) }) else { return false }
+            guard !current.contains(where: { self.id($0) == originalID }) else { return false }
             return current.contains {
                 guard case .verified(let transaction) = $0 else { return false }
                 return transaction.originalTransactionID == String(original.originalID)
-                    && transaction.transactionID != String(original.id)
+                    && transaction.transactionID != originalID
                     && transaction.appAccountToken == self.accountToken
                     && self.session.allTransactions().contains { String($0.identifier) == transaction.transactionID }
             }

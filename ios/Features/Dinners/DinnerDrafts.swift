@@ -5,7 +5,7 @@ import CoreDomain
 enum DinnerEntry {
     static func rational(_ text: String) throws -> Rational {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if value.contains(where: { $0.isWhitespace || !$0.isASCII }) {
+        if value.contains(",") || value.contains(where: { $0.isWhitespace || !$0.isASCII }) {
             return try ListQuantityParser.numericAmount(value)
         }
         return try singleNumber(value)
@@ -117,6 +117,7 @@ struct DinnerTemplateDraft: Equatable {
         var value = MealTemplate(id: id, title: title, servings: enteredServings, ingredients: try recipeRows.map { try $0.ingredient() },
             notes: notes, sourceURL: source.isEmpty ? nil : source, exclusions: DinnerEntry.list(exclusions),
             revision: original?.revision ?? 0, servingGroups: try groups.map { try $0.group() }, leadTimeMinutes: try DinnerEntry.minutes(lead), completedSteps: DinnerEntry.list(completed), sourceEvidence: original?.sourceEvidence)
+        try DinnerPlanningEngine.validateServingGroups(value.servingGroups, total: enteredServings)
         if evidence != MealEligibilityEvidence() { value.eligibilityEvidence = evidence }
         if let original, let steps = original.recipeSteps {
             value.recipeSteps = RecipeStep.rebinding(steps, from: original.ingredients, to: value.ingredients)
@@ -150,6 +151,36 @@ struct DinnerBindingDraft: Identifiable, Equatable {
         return DinnerPortionBinding(id: id, occurrenceID: occurrenceID, contributionID: contributionID, groupID: groupID, quantity: quantity, servings: servings ?? group.servings)
     }
 }
+struct DinnerAdjustmentDraft: Equatable {
+    let day: MealDay?
+    let servings: String
+    let groups: [DinnerGroupDraft]
+    let amounts: [DinnerIngredientDraft]
+    let bindings: [DinnerBindingDraft]
+
+    func change(for meal: MealOccurrence, original: Self?, editsPlan: Bool) throws -> DinnerLedgerChange {
+        guard !editsPlan || day != nil else { throw DinnerPlanningError.invalid("scheduledDay") }
+        let total = try DinnerEntry.positive(servings)
+        let reviewedGroups = try groups.map { try $0.group() }
+        // A calendar move keeps every saved portion, even when the editor has
+        // no protected groups to review or an ingredient is still unmeasured.
+        if editsPlan, !meal.servingGroups.isEmpty, total == meal.servings, reviewedGroups == meal.servingGroups,
+           let original, amounts == original.amounts, bindings == original.bindings {
+            return .move(occurrenceID: meal.id, day: day)
+        }
+        try DinnerPlanningEngine.validateServingGroups(reviewedGroups, total: total)
+        let changes = try amounts.map { DinnerQuantityEdit(contributionID: $0.id, quantity: try $0.reviewedQuantity()) }
+        let reviewedBindings = meal.servingGroups.contains(where: \.isProtected) ? try bindings.map { row in
+            guard let group = reviewedGroups.first(where: { $0.id == row.groupID }) else {
+                throw DinnerPlanningError.reviewRequired("portionBinding")
+            }
+            return try row.binding(occurrenceID: meal.id, servings: group.servings)
+        } : nil
+        return .adjust(DinnerAdjustment(occurrenceID: meal.id, servings: total, groups: reviewedGroups,
+            quantities: changes, portionBindings: reviewedBindings, scheduledDay: editsPlan ? day : nil))
+    }
+}
+
 struct DinnerCommitmentDraft: Identifiable {
     var id = UUID(); var name = ""; var portions = ""; var kind = DinnerCommitment.Kind.dinner; var isProtected = false
     private var saved: DinnerCommitment?

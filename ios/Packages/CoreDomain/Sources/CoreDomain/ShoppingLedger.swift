@@ -1759,15 +1759,30 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
         }
     }
 
+    private func changesOnlyBudget(to proposed: ShopBasis) -> Bool {
+        var edited = basis
+        edited.cap = proposed.cap
+        edited.capFirmness = proposed.capFirmness
+        edited.fixedReserve = proposed.fixedReserve
+        return proposed != basis && proposed == edited
+    }
+
     private mutating func mutate<T>(_ operation: String, at: Date, revisionID proposedRevisionID: UUID? = nil, _ action: (inout Self) throws -> T) throws -> T {
         try ledgerDate(at)
         try validate()
         var next = self
         let result = try action(&next)
         guard next.basis.currency == basis.currency else { throw LedgerError.invalid("tripCurrency") }
-        try next.reconcileTripNeeds(previous: self)
-        if operation != "pickedPrice" && operation != "undoTripPick" && operation != "cartBudget" {
-            next.discardChangedPickPrices(previous: self)
+        if operation == "updateBasis", changesOnlyBudget(to: next.basis) {
+            // The quote still expires below. The items in hand and their shelf prices haven't changed.
+            for index in lines.indices where lines[index].pickedPrice != nil || lines[index].tripUndo?.price != nil {
+                next.lines[index] = updatingPickedPrices(for: lines[index], to: next.basisRevision)
+            }
+        } else {
+            try next.reconcileTripNeeds(previous: self)
+            if operation != "pickedPrice" && operation != "undoTripPick" && operation != "cartBudget" {
+                next.discardChangedPickPrices(previous: self)
+            }
         }
         next.revision = try increment(next.revision)
         let parent = next.revisions.last?.id
@@ -1787,7 +1802,8 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
     /// A later edit may change what is needed. Preserve an observed pick in a
     /// compatible unit, reopen an increased need, and retire its old undo review.
     private mutating func reconcileTripNeeds(previous: Self) throws {
-        let tracked = lines.indices.filter { lines[$0].tripPick != nil || lines[$0].packagePick != nil || lines[$0].tripUndo != nil || lines[$0].stopObservation != nil || lines[$0].dinnerAtHomeAt != nil }
+        let tracked = lines.indices.filter { lines[$0].isChecked || lines[$0].tripPick != nil || lines[$0].packagePick != nil ||
+            lines[$0].tripUndo != nil || lines[$0].stopObservation != nil || lines[$0].dinnerAtHomeAt != nil }
         guard !tracked.isEmpty else { return }
         let old = Dictionary(uniqueKeysWithValues: previous.lines.map { ($0.id, $0) })
         let changedSources = contributions != previous.contributions || allocations != previous.allocations
@@ -1811,7 +1827,25 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
             lines[index].stopObservation = nil
             lines[index].dinnerAtHomeAt = nil
             let members = (newMembers[line.id] ?? []).filter { $0.removedAt == nil }
-            if let pick = line.packagePick {
+            if let checked = line.checkedAt, checked == prior.checkedAt, line.tripPick == nil, line.packagePick == nil {
+                // Older checkoffs stored only a timestamp. Recover the original
+                // amount before judging an edit against the new shopping need.
+                guard !identityChanged else { lines[index].checkedAt = nil; continue }
+                let original = (oldMembers[line.id] ?? []).filter { $0.removedAt == nil }
+                if let amount = try previous.quantity(forLineID: line.id), amount.amount > .zero {
+                    // No recorded package composition can be inferred from the edited list.
+                    lines[index].tripPick = PhysicalGroceryPick(amount: amount, at: checked, packages: [])
+                } else if let packages = GroceryPackageCount(reviewedSources: original) {
+                    lines[index].packagePick = GroceryPackagePick(packages: packages, at: checked)
+                } else {
+                    // A name-only check cannot cover a newly specified amount.
+                    if try quantity(forLineID: line.id) != nil || GroceryPackageCount(reviewedSources: members) != nil {
+                        lines[index].checkedAt = nil
+                    }
+                    continue
+                }
+            }
+            if let pick = lines[index].packagePick {
                 if !identityChanged, let total = GroceryPackageCount(reviewedSources: members), total.kind == pick.packages.kind {
                     lines[index].checkedAt = pick.packages.count >= total.count ? pick.at : nil
                 } else {
@@ -1820,7 +1854,7 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
                 }
                 continue
             }
-            guard var pick = line.tripPick else { continue }
+            guard var pick = lines[index].tripPick else { continue }
             let checked: Bool
             if !identityChanged, let need = try quantity(forLineID: line.id),
                let physical = try pick.amount.converted(to: need.unit) {

@@ -80,6 +80,38 @@ final class DinnerPlanningTests: XCTestCase {
         XCTAssertFalse(later.changesOnlyServings(of: id, from: previous))
     }
 
+    func testServingGroupLimitAppliesToNewPlansAndEditsWithoutBreakingOlderWorkspaces() throws {
+        var ledger = ShoppingLedger(), state = DinnerPlanningState()
+        var recipe = try meal()
+        recipe.servingGroups = [ServingGroup(name: "Family", servings: recipe.servings)]
+        let id = try ledger.chooseMeal(recipe, at: now)
+        let original = ledger
+        let actor = access(ledger)
+        recipe.servings = try Rational(2)
+        let workspace = LedgerWorkspace(shops: [ledger], mealTemplates: [recipe], selectedShopID: ledger.id)
+        XCTAssertEqual(try roundTrip(workspace), workspace)
+        let changes: [DinnerLedgerChange] = [
+            .choose(PlannedDinner(template: recipe)),
+            .adjust(.init(occurrenceID: id, servings: recipe.servings, groups: recipe.servingGroups, quantities: []))
+        ]
+        for change in changes {
+            XCTAssertThrowsError(try DinnerPlanningEngine.preview(changes: [change], tool: .manual,
+                ledger: ledger, state: state, access: actor, phase: .draft, at: now)) {
+                XCTAssertEqual($0 as? DinnerPlanningError, .reviewRequired("servingGroups"))
+            }
+            let saved = DinnerProposal(id: UUID(), shopID: ledger.id, baseRevisionID: ledger.revisionID,
+                basisRevision: ledger.basisRevision, planningRevisionID: state.revisionID, proposedRevisionID: UUID(),
+                authorID: actor.actorID, namespace: actor.namespace, tool: .manual,
+                changes: [change], createdAt: now, isIsolatedPreview: false, quoteSelection: nil)
+            XCTAssertThrowsError(try DinnerPlanningEngine.apply(saved, ledger: &ledger, state: &state,
+                access: actor, phase: .draft, at: now)) {
+                XCTAssertEqual($0 as? DinnerPlanningError, .reviewRequired("servingGroups"))
+            }
+            XCTAssertEqual(ledger, original)
+            XCTAssertTrue(state.applyReceipts.isEmpty)
+        }
+    }
+
     func testGuestChangeKeepsServingsOutsideNamedGroups() throws {
         var ledger = ShoppingLedger()
         var state = DinnerPlanningState()
