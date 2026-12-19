@@ -13712,6 +13712,23 @@
         }
       }
     },
+    "The groups have more servings than the dinner. Increase total servings or reduce the servings for a group.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The groups have more servings than the dinner. Increase total servings or reduce the servings for a group."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los grupos suman más porciones que la cena. Aumenta el total de porciones o reduce las de un grupo."
+          }
+        }
+      }
+    },
     "Total servings: enter a number greater than zero.": {
       "extractionState": "manual",
       "localizations": {

@@ -694,6 +694,7 @@ private struct PantryPriceEditor: View {
         WorkingForm {
             if let notice { Text(notice).foregroundStyle(Theme.warning) }
             if let review {
+                let unchanged = original.map { review.hasSameRecordedDetails(as: $0) } ?? false
                 PantryPriceSummary(row: review, date: dates.purchaseDay(review))
                 if let mode = review.mode { Text(mode.ledgerLabel) }
                 if let eligibility = review.eligibility { Text(verbatim: eligibility) }
@@ -706,19 +707,28 @@ private struct PantryPriceEditor: View {
                 if !review.sourceText.isEmpty, review.sourceText != priceSource(review) {
                     Text(verbatim: review.sourceText)
                 }
-                if let item = PackCostChange.Pack(review) {
+                if !unchanged, let item = PackCostChange.Pack(review) {
                     PackCostChangeLink(model: model, items: [item], expected: expected).disabled(saving)
                 }
+                if unchanged {
+                    Text(pantryText("No changes to save. Edit this price or cancel."))
+                        .accessibilityIdentifier("prices.unchanged")
+                } else if original?.isPaidPrice == true {
+                    Text(pantryText("Saving creates a new price revision. Any refunds or discounts stay with the earlier revision and won’t reduce this price."))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("prices.correctionCredits")
+                }
                 Button(pantryText("Save reviewed price")) {
-                    guard !saving else { return }
+                    guard !saving, !unchanged else { return }
                     saving = true
                     Task {
                         defer { saving = false }
                         do { try await model.writePrice(review, expected: expected); didSave() }
                         catch PantryPriceError.imageAlreadySaved { notice = pantryText("This image line already has a saved price. Open that record to review a correction.") }
+                        catch PantryPriceError.unchanged { notice = pantryText("No changes to save. Edit this price or cancel.") }
                         catch { notice = pantryText("Prices changed. Reopen the price history to review the current records.") }
                     }
-                }.buttonStyle(PrimaryAction()).disabled(saving).accessibilityIdentifier("prices.confirm")
+                }.buttonStyle(PrimaryAction()).disabled(saving || unchanged).accessibilityIdentifier("prices.confirm")
                 Button(pantryText("Edit price")) { self.review = nil }.disabled(saving)
             } else if entryKind == nil {
                 Section {

@@ -71,11 +71,17 @@ struct VoicePantryRow {
         }
     }
 
+    var measuredAmount: Rational? {
+        guard amount.utf8.count <= 64, let value = try? ListQuantityParser.numericAmount(amount), value > .zero else { return nil }
+        return value
+    }
+
     var selection: PantryConsumptionSelection? {
         guard let lotID else { return nil }
         switch mode {
         case .amount:
-            guard let unit, let quantity = try? ComparisonModel.quantity(amount, unit), quantity.amount > .zero else { return nil }
+            guard let unit, let measuredAmount else { return nil }
+            let quantity = Quantity(amount: measuredAmount, unit: unit, originalLiteral: amount)
             return .init(lotID: lotID, use: .amount(quantity))
         case .remaining:
             let trimmed = estimate.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -726,6 +732,11 @@ struct VoicePantryRow {
                     .monospacedDigit()
                     .focused($focusedEditor, equals: .amount(index)).accessibilityIdentifier("pantry.voiceAmount.\(index)")
             }.id(Editor.amount(index))
+            if !row.amount.isEmpty, row.measuredAmount == nil {
+                Text(pantryAmountHelp(row.amount, allowBlank: false))
+                    .foregroundStyle(Theme.error)
+                    .accessibilityIdentifier("pantry.voiceAmountError.\(index)")
+            }
             let unitTitle = pantryText("Unit")
             let unitValue = row.unit.map { pantryUnit($0) } ?? pantryText("Choose a unit")
             if startingLot != nil, lot?.unit == .count, row.unit == .count {

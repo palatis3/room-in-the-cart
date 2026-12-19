@@ -64,6 +64,14 @@ struct PantryDigestDocument: Codable, Equatable {
     var minute = 540
     var digestZone = TimeZone.current.identifier
     var rules: [PantryDigestRule] = []
+    // Keep manual dates out of every live view and notification while the batch is empty.
+    // The lot ID, revision and discard tally suffice without storing food or discard details.
+    fileprivate struct DiscardedCheck: Codable, Equatable {
+        let rule: PantryDigestRule
+        let discardCount: Int
+    }
+    fileprivate var discardedChecks: [DiscardedCheck]?
+    fileprivate var allChecks: [PantryDigestRule] { rules + (discardedChecks ?? []).map(\.rule) }
     // Optional for documents written before the offline guide could save a reviewed range.
     var foodKeeper: [PantryFoodKeeperSelection]?
     var shelf: PantryShelfCount?
@@ -79,9 +87,11 @@ struct PantryDigestDocument: Codable, Equatable {
     init(_ scope: PantryDigestScope) { version = 1; origin = scope.origin; owner = scope.owner }
 
     func validate() throws {
+        let checksByLot = allChecks
         guard version == 1, TimeZone(identifier: digestZone) != nil, owner.count == 64, owner.allSatisfy(\.isHexDigit), (0..<1440).contains(minute),
-              rules.count <= 32, Set(rules.map(\.lotID)).count == rules.count,
-              rules.allSatisfy({ $0.revision > 0 }) else { throw PantryDigestFailure.invalid }
+              checksByLot.count <= 32, Set(checksByLot.map(\.lotID)).count == checksByLot.count,
+              checksByLot.allSatisfy({ $0.revision > 0 }),
+              (discardedChecks ?? []).allSatisfy({ $0.rule.source == nil && $0.discardCount > 0 }) else { throw PantryDigestFailure.invalid }
         guard selections.count <= 32, Set(selections.map(\.lotID)).count == selections.count else { throw PantryDigestFailure.invalid }
         for choice in selections {
             let range = choice.range
@@ -104,22 +114,26 @@ struct PantryDigestDocument: Codable, Equatable {
             try target.target.validate()
             guard target.target.amount > .zero else { throw PantryDigestFailure.invalid }
         }
-        let days = Dictionary(grouping: rules, by: \.day.iso8601)
+        let days = Dictionary(grouping: checksByLot, by: \.day.iso8601)
         guard days.values.allSatisfy({ Set($0.map(\.handle)).count == 1 }),
-              Set(rules.map(\.handle)).count == days.count else { throw PantryDigestFailure.invalid }
-        for rule in rules { try rule.day.validate() }
+              Set(checksByLot.map(\.handle)).count == days.count else { throw PantryDigestFailure.invalid }
+        for rule in checksByLot { try rule.day.validate() }
     }
 
     mutating func set(lot: InventoryLot, day: MealDay?, source: PantryDigestRule.Source? = nil) throws {
         guard lot.count.quantity?.amount != .zero else { throw PantryDigestFailure.changed }
         // Handles identify calendar days, including a day whose only lot is being edited.
-        let handle = day.flatMap { selected in rules.first { $0.day.hasSameCivilDate(as: selected) }?.handle }
+        let handle = day.flatMap { selected in allChecks.first { $0.day.hasSameCivilDate(as: selected) }?.handle }
         rules.removeAll { $0.lotID == lot.id }
+        discardedChecks?.removeAll { $0.rule.lotID == lot.id }
         if let day {
             guard rules.count < 32 else { throw PantryDigestFailure.capacity }
             try day.validate()
+            // An empty batch must never take a slot away from a newly chosen check.
+            if allChecks.count == 32 { discardedChecks?.removeFirst() }
             rules.append(.init(lotID: lot.id, revision: lot.revision, day: day, handle: handle ?? UUID(), source: source))
         }
+        if discardedChecks?.isEmpty == true { discardedChecks = nil }
         try validate()
     }
 
@@ -144,20 +158,38 @@ struct PantryDigestDocument: Codable, Equatable {
     }
 
     mutating func reconcile(_ lots: [InventoryLot]) {
-        let heads = Dictionary(uniqueKeysWithValues: lots.filter { $0.count.quantity?.amount != .zero }.map { ($0.id, $0) })
-        let choices = selections.filter { heads[$0.lotID] != nil }
+        let heads = Dictionary(uniqueKeysWithValues: lots.filter { $0.source.originID == origin }.map { ($0.id, $0) })
+        let choices = selections.filter { choice in
+            guard let lot = heads[choice.lotID] else { return false }
+            return lot.count.quantity?.amount != .zero
+        }
         foodKeeper = choices.isEmpty ? nil : choices
-        rules = rules.compactMap { rule in
+        let prior = Dictionary(uniqueKeysWithValues: (discardedChecks ?? []).map { ($0.rule.lotID, $0.discardCount) })
+        var paused: [DiscardedCheck] = []
+        rules = allChecks.compactMap { rule in
             guard let lot = heads[rule.lotID] else { return nil }
+            var current = rule
+            current.revision = lot.revision
+            if lot.count.quantity?.amount == .zero {
+                guard rule.source == nil, lot.discardUndo != nil, let count = lot.discardedTimes, count > 0,
+                      prior[lot.id] == nil || (prior[lot.id] == count && lot.retainsPhysicalState(at: rule.revision)) else { return nil }
+                paused.append(.init(rule: current, discardCount: count))
+                return nil
+            }
+            if let count = prior[lot.id] {
+                // InventoryEngine decrements this tally only for the validated undo of that head.
+                // A recount to the same amount, or a later physical change, cannot revive a date.
+                guard lot.discardUndo == nil, lot.count.quantity != nil, (lot.discardedTimes ?? 0) == count - 1,
+                      lot.revision > rule.revision, lot.retainsPhysicalState(at: rule.revision + 1) else { return nil }
+            }
             if rule.source == .foodKeeper {
                 guard let choice = choices.first(where: { $0.lotID == lot.id }), choice.applies(to: lot),
                       choice.range.earliest == rule.day else { return nil }
             }
             // A manual check is the shopper's own date for this surviving batch, independent of storage guidance.
-            var current = rule
-            current.revision = lot.revision
             return current
         }
+        discardedChecks = paused.isEmpty ? nil : paused
     }
 
     func deliveries(now: Date) -> [PantryDigestDelivery] {
@@ -594,7 +626,7 @@ typealias PantryNotificationPresenter = @MainActor (PantryNotificationRequest) a
                 continue
             }
             var removed = Set<UUID>()
-            for rule in doc.rules {
+            for rule in doc.allChecks {
                 let record = try await inventory.inventoryRecord(.init(.lot, rule.lotID))
                 if try record.map(PantryPersistenceCodec.lot)?.retainsPhysicalState(at: rule.revision) != true {
                     removed.insert(rule.lotID)
@@ -626,6 +658,8 @@ typealias PantryNotificationPresenter = @MainActor (PantryNotificationRequest) a
                 let kept = doc.selections.filter { !erasedChoices.contains($0.lotID) }
                 doc.foodKeeper = kept.isEmpty ? nil : kept
                 doc.rules.removeAll { removed.contains($0.lotID) }
+                doc.discardedChecks?.removeAll { removed.contains($0.rule.lotID) }
+                if doc.discardedChecks?.isEmpty == true { doc.discardedChecks = nil }
                 let retired = prior.subtracting(doc.rules.map(\.handle))
                 try await serialized { [scheduler] in await scheduler.remove(retired) }
                 try write(doc, to: url)

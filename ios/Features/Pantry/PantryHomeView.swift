@@ -1747,7 +1747,7 @@ private struct PantryFoodEditor: View {
 
     @ViewBuilder private var amountHelp: some View {
         if checkedAmount && invalidAmount {
-            Text(pantryText(isRecount ? "Enter a number like 1, 0.5 or 1/2." : "Enter a number like 1, 0.5 or 1/2, or leave it blank."))
+            Text(pantryAmountHelp(amount, allowBlank: !isRecount))
                 .foregroundStyle(Theme.error)
                 .accessibilityIdentifier("pantry.amountError")
                 .accessibilityFocused($amountErrorFocused)
@@ -2113,9 +2113,11 @@ private struct PantryReviewView: View {
         }
     }
 
-    private func fact(_ title: String, _ value: String) -> some View {
+    private func fact(_ title: String, _ value: String, compactTitle: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.subheadline).foregroundStyle(Theme.secondary)
+            Text(typeSize.isAccessibilitySize ? (compactTitle ?? title) : title)
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+                .accessibilityLabel(Text(title))
             Text(verbatim: value).font(.headline).monospacedDigit().foregroundStyle(Theme.ink)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -2136,7 +2138,7 @@ private struct PantryReviewView: View {
             Divider().accessibilityHidden(true)
             fact(pantryText("Amount"), amount)
                 .accessibilityIdentifier("pantry.lotSummary")
-            fact(pantryText("Storage place"), pantryPlacePath(lot.location, lot.namedPlace))
+            fact(pantryText("Storage place"), pantryPlacePath(lot.location, lot.namedPlace), compactTitle: pantryText("Place"))
                 .accessibilityIdentifier("pantry.reviewLocation")
             Divider().accessibilityHidden(true)
             Label(repeated ? pantryFormat("Separate batch of %@", lot.name) : pantryText("New batch"),

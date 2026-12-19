@@ -397,24 +397,21 @@ struct DinnerManualAdjustmentView: View {
     @State private var showPreview = false
     @FocusState private var editingAmount: UUID?
     @Environment(\.dismiss) private var dismiss
-    @State private var original: Adjustment?
-    @State private var submitted: (id: UUID, draft: Adjustment)?
+    @State private var original: DinnerAdjustmentDraft?
+    @State private var submitted: (id: UUID, draft: DinnerAdjustmentDraft)?
     @State private var confirmingDiscard = false
 
-    private struct Adjustment: Equatable {
-        let day: MealDay?
-        let servings: String
-        let groups: [DinnerGroupDraft]
-        let amounts: [DinnerIngredientDraft]
-        let bindings: [DinnerBindingDraft]
-    }
-
-    private var draft: Adjustment {
-        Adjustment(day: try? MealDay(date: planDate, timeZoneIdentifier: zone.identifier),
-                   servings: servings, groups: groups, amounts: amounts, bindings: bindings)
+    private var draft: DinnerAdjustmentDraft {
+        DinnerAdjustmentDraft(day: try? MealDay(date: planDate, timeZoneIdentifier: zone.identifier),
+                              servings: servings, groups: groups, amounts: amounts, bindings: bindings)
     }
 
     private var hasChanges: Bool { editsPlan && original.map { $0 != draft } == true }
+
+    private var unchangedGroupedDinner: Bool {
+        guard !meal.servingGroups.isEmpty, let original else { return false }
+        return original == draft && servings == meal.servings.description && (!editsPlan || draft.day == meal.scheduledDay)
+    }
 
     private var reviewSaved: Bool {
         guard let submitted, let identity = model.editorIdentity else { return false }
@@ -450,18 +447,12 @@ struct DinnerManualAdjustmentView: View {
             editingAmount = nil
             do {
                 guard basePlanningRevision == model.state.revisionID else { throw DinnerPlanningError.stalePreview }
-                let changes = try amounts.map { DinnerQuantityEdit(contributionID: $0.id, quantity: try $0.reviewedQuantity()) }
-                let reviewedGroups = try groups.map { try $0.group() }
-                let reviewedBindings = reviewsAllocations ? try bindings.map { row in
-                    guard let group = reviewedGroups.first(where: { $0.id == row.groupID }) else { throw DinnerPlanningError.reviewRequired("portionBinding") }
-                    return try row.binding(occurrenceID: meal.id, servings: group.servings)
-                } : nil
-                showPreview = model.prepare([.adjust(DinnerAdjustment(occurrenceID: meal.id, servings: try DinnerEntry.positive(servings),
-                    groups: reviewedGroups, quantities: changes, portionBindings: reviewedBindings,
-                    scheduledDay: editsPlan ? try MealDay(date: planDate, timeZoneIdentifier: zone.identifier) : nil))], expectedRevision: baseRevision)
-                if showPreview, let id = model.preview?.proposal.id { submitted = (id, draft) }
+                let reviewed = draft
+                let change = try reviewed.change(for: meal, original: original, editsPlan: editsPlan)
+                showPreview = model.prepare([change], expectedRevision: baseRevision)
+                if showPreview, let id = model.preview?.proposal.id { submitted = (id, reviewed) }
             } catch { model.report(error) }
-        }.disabled(!model.editable).accessibilityIdentifier("dinner.occurrence.review")
+        }.disabled(!model.editable || unchangedGroupedDinner).accessibilityIdentifier("dinner.occurrence.review")
     }
     var body: some View {
         WorkingForm {
@@ -490,6 +481,7 @@ struct DinnerManualAdjustmentView: View {
                     Text(dinnerText("Enter each resulting amount explicitly. This Free editor does not scale ingredients automatically."))
                 }
             }
+            if editsPlan { DinnerFeedback(model: model) }
             Section {
                 ForEach($groups) { $group in
                     if group.isProtected {
@@ -564,10 +556,12 @@ struct DinnerManualAdjustmentView: View {
                     }
                 }
             }
-            if !editsPlan { Section { reviewButton.buttonStyle(PrimaryAction()) } }
-            DinnerFeedback(model: model)
+            if !editsPlan {
+                Section { reviewButton.buttonStyle(PrimaryAction()) }
+                DinnerFeedback(model: model)
+            }
         }.navigationTitle(dinnerText(editsPlan ? "Change day and servings" : "Manual quantities")).dinnerAccess(model)
-            .onAppear { if editsPlan && original == nil { original = draft } }
+            .onAppear { if original == nil { original = draft } }
             .onChange(of: reviewSaved) { _, saved in
                 // Closing a preview alone must never mark the draft as saved.
                 if saved, let submitted {

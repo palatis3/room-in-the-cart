@@ -333,6 +333,7 @@ struct LedgerMealEditor: View {
                 guard let number = try LedgerEntry.rational(portion.amount), number > .zero else { throw EntryError.invalidNumber }
                 return ServingGroup(id: portion.id, name: portion.name, servings: number, isProtected: portion.protected)
             }
+            try DinnerPlanningEngine.validateServingGroups(groups, total: count)
             let minutes = leadTime.isEmpty ? nil : Int(leadTime)
             if !leadTime.isEmpty && minutes == nil { throw EntryError.invalidNumber }
             let template = context.template
@@ -345,6 +346,8 @@ struct LedgerMealEditor: View {
             reviewToSave = LedgerMealSaveReview(context: context, candidate: candidate)
             validation = nil
             inputFocus = nil
+        } catch DinnerPlanningError.reviewRequired("servingGroups") {
+            validation = dinnerServingGroupsWarning
         } catch { validation = ledgerText("Enter a title, positive servings, and valid ingredient amounts. Check that ingredients respect your exclusions.") }
     }
 }

@@ -694,6 +694,7 @@ final class PantryRepository {
         if let previous = try existing.first.map(PantryPriceCodec.evidence) {
             guard previous.source == evidence.source, previous.foodID == evidence.foodID,
                   previous.linkedLotID == evidence.linkedLotID else { throw PantryReceiptError.invalid }
+            guard !evidence.hasSameRecordedDetails(as: previous) else { throw PantryPriceError.unchanged }
         }
         if case .adjustment(let target, _, let kind) = evidence.source {
             let paid: PrivatePriceEvidence

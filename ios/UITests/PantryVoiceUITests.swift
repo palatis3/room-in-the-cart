@@ -356,6 +356,35 @@ import XCTest
         XCTAssertTrue(cold.exists)
     }
 
+    func testPantryAmountAsksAboutAmbiguousCommaBeforeReview() {
+        openPantry(reset: true, spanish: true, locale: "es_MX")
+        tap(app.buttons["pantry.setup.firstFood"])
+        let name = app.textFields["pantry.foodName"]
+        tap(name)
+        name.typeText("Manzanas\n")
+        let amount = app.textFields["pantry.amount"]
+        tap(amount)
+        amount.typeText("2,000\n")
+        app.choosePantryPlace()
+        let review = app.navigationBars.buttons["pantry.review"]
+        tap(review)
+        let error = app.staticTexts["pantry.amountError"]
+        XCTAssertTrue(error.waitForExistence(timeout: 5))
+        XCTAssertTrue(error.label.contains("2500") && error.label.contains("2.5"), error.label)
+        XCTAssertEqual(amount.value as? String, "2,000")
+        XCTAssertFalse(app.buttons["pantry.confirm"].exists)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        capture("Pantry - ambiguous quantity stays editable")
+        amount.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5))
+        amount.typeText("2,5\n")
+        XCTAssertEqual(amount.value as? String, "2,5")
+        XCTAssertTrue(error.waitForNonExistence(timeout: 5))
+        tap(review)
+        XCTAssertTrue(app.buttons["pantry.confirm"].waitForExistence(timeout: 8))
+        XCTAssertTrue(element("pantry.lotSummary").label.contains("2,5"))
+        capture("Pantry - decimal quantity ready for review")
+    }
+
     func testSpanishLargeTextCanEditManualPreviewAndLeaveStockEmpty() {
         openPantry(reset: true, spanish: true, accessibilityText: true, locale: "es_MX")
         tap(app.buttons["pantry.setup.firstFood"])
@@ -385,6 +414,9 @@ import XCTest
         let edit = app.buttons["pantry.cancelReview"]
         reveal(edit)
         XCTAssertEqual(edit.label, "Editar datos")
+        let location = element("pantry.reviewLocation")
+        XCTAssertTrue(location.label.contains("Lugar de almacenamiento"), location.label)
+        XCTAssertTrue(location.label.contains("Alacena"), location.label)
         capture("Kitchen 2 - vista previa de frijoles AX5")
         tap(edit)
         XCTAssertTrue(amount.waitForExistence(timeout: 8))

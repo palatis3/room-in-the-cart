@@ -951,6 +951,7 @@ struct SavedDinnerHandoffView: View {
         case DinnerPlanningError.paidAccessRequired: dinnerText("This assisted tool requires paid access. Manual dinner editing remains available.")
         case DinnerPlanningError.lockedBasket: dinnerText("This basket is locked. Save a proposal for a purchase amendment.")
         case DinnerPlanningError.reviewRequired("mealPreferences"): dinnerText("Review ingredient and appliance details against your meal preferences.")
+        case DinnerPlanningError.reviewRequired("servingGroups"): dinnerServingGroupsWarning
         default: dinnerText("The pickup or dinner plan changed. Make a new preview before applying.")
         }
     }

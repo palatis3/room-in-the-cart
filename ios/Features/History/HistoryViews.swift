@@ -476,10 +476,13 @@ struct HistoryEntryView: View {
         }
         .autocorrectionDisabled().disabled(model.busy)
         Section(HistoryCopy.currencyLabel("Price evidence · %@", currency: model.observationDraft.currency.rawValue)) {
-            Picker(HistoryCopy.text("Price certainty"), selection: $model.observationDraft.priceKind) {
-                Text(HistoryCopy.text("Exact entered price")).tag("exact")
-                Text(HistoryCopy.text("Entered price range")).tag("bounded")
-                Text(HistoryCopy.text("Unknown price")).tag("unknown")
+            let paid = model.observationDraft.evidenceKind.isPaid
+            if !paid {
+                Picker(HistoryCopy.text("Price certainty"), selection: $model.observationDraft.priceKind) {
+                    Text(HistoryCopy.text("Exact entered price")).tag("exact")
+                    Text(HistoryCopy.text("Entered price range")).tag("bounded")
+                    Text(HistoryCopy.text("Unknown price")).tag("unknown")
+                }
             }
             if model.observationDraft.priceKind == "exact" {
                 numericInput(HistoryCopy.currencyLabel("Price in %@", currency: model.observationDraft.currency.rawValue),
@@ -493,7 +496,9 @@ struct HistoryEntryView: View {
             if model.observationDraft.priceKind != "exact" {
                 HistoryInput(HistoryCopy.text("Why the price is uncertain"), text: $model.observationDraft.priceReason, axis: .vertical)
             }
-            Text(HistoryCopy.text("Unknown is not zero. An exact zero must be entered explicitly."))
+            Text(HistoryCopy.text(paid
+                ? "Enter the exact amount you paid. If the item was free, enter zero."
+                : "Unknown is not zero. An exact zero must be entered explicitly."))
                 .font(.footnote)
         }.disabled(model.busy)
         Section(HistoryCopy.text("Where and when observed")) {
