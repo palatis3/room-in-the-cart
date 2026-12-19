@@ -641,6 +641,7 @@ extension DinnerWorkspaceStore {
         case DinnerPlanningError.stalePreview: error = dinnerText("The pickup or dinner plan changed. Make a new preview before applying.")
         case DinnerPlanningError.lockedBasket: error = dinnerText("This basket is locked. Save a proposal for a purchase amendment.")
         case DinnerPlanningError.reviewRequired("mealPreferences"): error = dinnerText("Review ingredient and appliance details against your meal preferences.")
+        case DinnerPlanningError.reviewRequired("servingGroups"): error = dinnerServingGroupsWarning
         case DinnerPlanningError.reviewRequired: error = dinnerText("Review the ingredients, portion bindings, availability and quote basis before continuing.")
         case LedgerError.allocationExceedsQuantity: error = dinnerText("That quantity is already reserved or exceeds the available amount.")
         default: error = dinnerText("Check the entered amounts, dates and required fields. Nothing has been applied.")

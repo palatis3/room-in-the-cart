@@ -331,6 +331,52 @@ import RecordArchive
         XCTAssertTrue(matches.allSatisfy { $0.currencyCode == "USD" && $0.amountMinor != nil })
     }
 
+    func testUnchangedPriceCorrectionKeepsRefundOnCurrentRevision() async throws {
+        let f = try await fixture()
+        let repository = PantryRepository(store: f.store, mutationGate: f.gate, authorize: { true })
+        f.cleanup.track(repository)
+        let id = UUID()
+        func price(revision: Int64, amount: Int64 = 400, literal: String = "0,5", count: Int64 = 2) throws -> PrivatePriceEvidence {
+            let quantity = Quantity(amount: try ListQuantityParser.numericAmount(literal), unit: .kilogram, originalLiteral: literal)
+            return .init(id: id, revision: revision, source: .paidManual, name: "Arroz", store: "Mercado", date: now,
+                         currencyCode: "MXN", amountMinor: amount, pack: .init(count: count, perPackage: quantity),
+                         sourceText: "Dos bolsas")
+        }
+        let original = try price(revision: 1)
+        try await repository.savePrice(original, expected: f.store.inventoryState(), at: now)
+        let refund = PrivatePriceEvidence(id: UUID(), source: .adjustment(target: id, revision: 1, kind: .refund),
+            name: "Arroz", store: "Mercado", date: now, currencyCode: "MXN", amountMinor: 100, pack: nil,
+            sourceText: "Reembolso")
+        try await repository.savePrice(refund, expected: f.store.inventoryState(), at: now)
+        let state = try await f.store.inventoryState()
+        for literal in ["0,5", "1/2"] {
+            let unchanged = try price(revision: 2, literal: literal)
+            XCTAssertTrue(unchanged.hasSameRecordedDetails(as: original))
+            do {
+                try await repository.savePrice(unchanged, expected: state, at: now)
+                XCTFail("An unchanged correction must not advance the refunded purchase.")
+            } catch PantryPriceError.unchanged {}
+        }
+        let reopened = try await repository.pricePage()
+        XCTAssertEqual(reopened.state, state)
+        let current = try XCTUnwrap(reopened.standalone.first { $0.id == id })
+        XCTAssertEqual(current, original)
+        let credits = try await repository.priceAdjustments(for: id, expected: reopened.state)
+        XCTAssertEqual(try current.unitPrice(in: .kilogram, adjustments: credits), try Rational(300))
+
+        XCTAssertFalse(try price(revision: 2, count: 1).hasSameRecordedDetails(as: original))
+        let corrected = try price(revision: 2, amount: 450)
+        try await repository.savePrice(corrected, expected: state, at: now)
+        // Replaying the exact saved row still succeeds without creating another revision.
+        try await repository.savePrice(corrected, expected: state, at: now)
+        let latest = try await repository.pricePage()
+        XCTAssertEqual(latest.state.revision, state.revision + 1)
+        XCTAssertEqual(latest.standalone.first { $0.id == id }, corrected)
+        let retained = try await repository.priceAdjustments(for: id, expected: latest.state)
+        XCTAssertEqual(retained, [refund])
+        XCTAssertEqual(try corrected.unitPrice(in: .kilogram, adjustments: retained), try Rational(450))
+    }
+
     func testReviewedPrivatePriceCorrectionsRestoreAndErasureFencesEarlierExports() async throws {
         let f = try await fixture()
         let repository = PantryRepository(store: f.store, mutationGate: f.gate, authorize: { true })

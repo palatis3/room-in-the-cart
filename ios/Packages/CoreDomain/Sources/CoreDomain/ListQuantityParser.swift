@@ -49,8 +49,18 @@ public enum ListQuantityParser {
         return token.replacingOccurrences(of: ",", with: ".")
     }
 
+    /// "2,500" can mean two and a half or two thousand five hundred.
+    /// "0,125" has no thousands interpretation.
+    public static func hasAmbiguousGrouping(_ text: String) -> Bool {
+        guard text.contains(",") else { return false }
+        let parts = text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ",", omittingEmptySubsequences: false)
+        return parts.count == 2 && (1...3).contains(parts[0].count) && parts[0].first != "0" &&
+            parts[1].count == 3 && parts.allSatisfy { $0.utf8.allSatisfy { (48...57).contains($0) } }
+    }
+
     /// Consume a complete numeric food field without inferring a unit or ignoring trailing text.
     public static func numericAmount(_ text: String) throws -> Rational {
+        guard !hasAmbiguousGrouping(text) else { throw DomainError.invalidNumber }
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
         guard value.utf8.count <= 64, value.allSatisfy({
             $0.isNumber || $0 == "." || $0 == "/" || ($0.isWhitespace && !$0.isNewline)

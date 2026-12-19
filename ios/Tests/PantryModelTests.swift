@@ -862,6 +862,103 @@ extension PantryModelTests {
         try await db.close()
     }
 
+    func testFullDiscardUndoRestoresManualDateAndSingleAlertAfterReopen() async throws {
+        let (dir, db) = try await database()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let pantry = model(db)
+        await pantry.load()
+        let first = try await add(pantry, name: "Huevos", amount: "2")
+        let other = try await add(pantry, name: "Arroz")
+        let scope = PantryDigestScope(origin: db.workspaceID, identity: .init(actorID: UUID(), subject: nil,
+            householdID: nil, memberID: nil, role: nil))
+        let spy = DigestSchedulerSpy()
+        spy.granted = true
+        let folder = dir.appendingPathComponent("digest")
+        let digest = PantryDigestStore(folder: folder, scheduler: spy, now: { self.now })
+        let day = try MealDay(date: now.addingTimeInterval(86_400), timeZoneIdentifier: "UTC")
+        try await digest.saveDay(scope, lot: first, day: day, authorized: { true })
+        try await digest.setAlerts(scope, enabled: true, minute: 540, timeZone: .gmt, authorized: { true })
+        let alert = try XCTUnwrap(spy.deliveries.first)
+        spy.delivered.insert(alert.handle)
+
+        await pantry.preparePortion(.discard(amount: first.count.quantity, reason: nil), from: first)
+        await pantry.confirmReview(acknowledgingReservations: true)
+        let discarded = try XCTUnwrap(pantry.snapshot?.lots)
+        try await digest.reconcile(scope, lots: discarded)
+        XCTAssertTrue(try digest.document(scope).rules.isEmpty)
+        XCTAssertTrue(spy.deliveries.isEmpty)
+        XCTAssertTrue(spy.delivered.isEmpty)
+
+        let reopened = PantryDigestStore(folder: folder, scheduler: spy, now: { self.now })
+        let reloaded = model(db)
+        await reloaded.load()
+        let lots = try XCTUnwrap(reloaded.snapshot?.lots)
+        let empty = try XCTUnwrap(lots.first { $0.id == first.id })
+        XCTAssertEqual(empty.count.quantity?.amount, .zero)
+        let undo = try XCTUnwrap(empty.discardUndo)
+        try await reopened.reconcile(scope, lots: lots)
+        XCTAssertTrue(try reopened.document(scope).earliestHomeChecks(lots: lots, now: now, zone: .gmt).isEmpty)
+        XCTAssertTrue(spy.deliveries.isEmpty)
+        // A new batch on this day must share the same notification when the first returns.
+        try await reopened.saveDay(scope, lot: other, day: day, authorized: { true })
+        XCTAssertEqual(try reopened.document(scope).rules.map(\.lotID), [other.id])
+        await reloaded.preparePortion(.undoDiscard(eventID: undo.eventID), from: empty)
+        await reloaded.confirmReview(acknowledgingReservations: true)
+        let restored = try XCTUnwrap(reloaded.snapshot?.lots)
+        try await reopened.reconcile(scope, lots: restored)
+        let checks = try reopened.document(scope).rules
+        XCTAssertEqual(Set(checks.map(\.lotID)), [first.id, other.id])
+        XCTAssertEqual(checks.first(where: { $0.lotID == first.id })?.day, day)
+        XCTAssertEqual(spy.deliveries, [alert])
+        try await reopened.saveDay(scope, lot: other, day: nil, authorized: { true })
+        XCTAssertEqual(spy.deliveries, [alert])
+        XCTAssertEqual(spy.requests, 1)
+        try await db.close()
+    }
+
+    func testDiscardedDateCannotReturnAfterRecountOrErasure() async throws {
+        let (dir, db) = try await database()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let pantry = model(db)
+        await pantry.load()
+        let original = try await add(pantry)
+        let scope = PantryDigestScope(origin: db.workspaceID, identity: .init(actorID: UUID(), subject: nil,
+            householdID: nil, memberID: nil, role: nil))
+        let digest = PantryDigestStore(folder: dir.appendingPathComponent("digest"), scheduler: DigestSchedulerSpy())
+        let day = try MealDay(date: now.addingTimeInterval(86_400), timeZoneIdentifier: "UTC")
+        let noChecks = try digest.document(scope)
+        func discard(_ lot: InventoryLot) async throws {
+            try await digest.saveDay(scope, lot: lot, day: day, authorized: { true })
+            await pantry.preparePortion(.discard(amount: lot.count.quantity, reason: nil), from: lot)
+            await pantry.confirmReview(acknowledgingReservations: true)
+            try await digest.reconcile(scope, lots: try XCTUnwrap(pantry.snapshot?.lots))
+            let paused = try digest.document(scope)
+            XCTAssertTrue(paused.rules.isEmpty)
+            XCTAssertNotEqual(paused, noChecks)
+        }
+        try await discard(original)
+        await pantry.prepare(lotID: original.id, action: .recount("8", .count))
+        await pantry.confirmReview(acknowledgingReservations: true)
+        let replenished = try XCTUnwrap(pantry.snapshot?.lots.first)
+        XCTAssertEqual(replenished.count, original.count)
+        try await digest.reconcile(scope, lots: [replenished])
+        XCTAssertEqual(try digest.document(scope), noChecks)
+
+        try await discard(replenished)
+        var entries: [InventoryErasureEntry] = []
+        for kind in [InventoryRecordKind.lot, .observation, .event, .sourceLink] {
+            let records = try await db.inventoryRecords(kind: kind)
+            entries += records.map { .record(.init(key: $0.key, expectedRevision: $0.revision)) }
+        }
+        let state = try await db.inventoryState()
+        let token = try await db.inventorySourceToken()
+        _ = try await db.eraseInventory(workspaceID: db.workspaceID, operationID: UUID(),
+            expectedRevision: state.revision, sourceToken: token, entries: entries, at: now)
+        try await digest.erase(origin: db.workspaceID, whole: false, inventory: db)
+        XCTAssertEqual(try digest.document(scope), noChecks)
+        try await db.close()
+    }
+
     func testEarliestCheckGroupsExactBatchesByCivilDayAcrossTimeZones() async throws {
         let (dir, db) = try await database()
         defer { try? FileManager.default.removeItem(at: dir) }

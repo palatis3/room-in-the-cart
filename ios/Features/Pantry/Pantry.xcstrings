@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Write thousands without commas, like 2500. For decimals, use a point, like 2.5.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write thousands without commas, like 2500. For decimals, use a point, like 2.5."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe los miles sin comas, como 2500. Para los decimales usa un punto, como 2.5."
+          }
+        }
+      }
+    },
     "Preview on this iPhone": {
       "extractionState": "manual",
       "localizations": {
@@ -15546,6 +15563,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Revisar un crédito o reembolso"
+          }
+        }
+      }
+    },
+    "No changes to save. Edit this price or cancel.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No changes to save. Edit this price or cancel."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay cambios que guardar. Edita este precio o cancela."
+          }
+        }
+      }
+    },
+    "Saving creates a new price revision. Any refunds or discounts stay with the earlier revision and won’t reduce this price.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving creates a new price revision. Any refunds or discounts stay with the earlier revision and won’t reduce this price."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al guardar, se crea una nueva versión del precio. Los reembolsos y descuentos se conservan en la versión anterior y no reducen este precio."
           }
         }
       }

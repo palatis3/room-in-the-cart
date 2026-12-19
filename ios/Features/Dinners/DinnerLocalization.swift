@@ -18,6 +18,10 @@ func dinnerProtectedServings(_ group: ServingGroup) -> String {
                  group.name, group.servings.description)
 }
 
+var dinnerServingGroupsWarning: String {
+    dinnerText("The groups have more servings than the dinner. Increase total servings or reduce the servings for a group.")
+}
+
 func dinnerUnit(_ unit: UnitOfMeasure, singular: Bool = false) -> String {
     switch unit {
     case .count: return singular ? dinnerText("unit") : dinnerText("count")

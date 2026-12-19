@@ -8,7 +8,7 @@ public struct PickedLinePrice: Codable, Sendable, Equatable {
     let checkedAt: Date
     let name: String
     let quantity: Quantity?
-    let basisRevision: Int
+    fileprivate(set) var basisRevision: Int
     public internal(set) var shelf: PickedShelfPrice? = nil
 
     /// Confirmed reduction for this entire picked line, in the same currency as its recorded price.
@@ -61,6 +61,20 @@ extension ShoppingLedger {
               price.total.map({ $0.currency == basis.currency }) != false else { return nil }
         let actual = line.tripPick?.amount ?? (try? quantity(forLineID: line.id))
         return price.quantity == actual ? price : nil
+    }
+
+    /// Check each price against its own pick on the old basis before moving it to the new budget.
+    func updatingPickedPrices(for line: ShoppingLine, to revision: Int) -> ShoppingLine {
+        var updated = line
+        updated.pickedPrice = currentPrice(for: line)
+        updated.pickedPrice?.basisRevision = revision
+        if let undo = line.tripUndo, undo.price != nil {
+            var prior = undo.previousLine(from: line)
+            prior.pickedPrice = currentPrice(for: prior)
+            prior.pickedPrice?.basisRevision = revision
+            updated.tripUndo = GroceryTripUndo(prior, action: undo.action, at: undo.at)
+        }
+        return updated
     }
 
     public var pickedCartSubtotal: PickedCartSubtotal {

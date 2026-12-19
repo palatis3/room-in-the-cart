@@ -37,7 +37,17 @@ struct HistoryObservationDraft: Equatable {
         currency = next
         exactPrice = ""; lowerPrice = ""; upperPrice = ""
     }
-    var evidenceKind: HistoryPriceKind = .shelf
+    var evidenceKind: HistoryPriceKind = .shelf {
+        didSet {
+            guard evidenceKind.isPaid else { return }
+            // An exact price hidden behind a range or unknown price was never confirmed as paid.
+            if priceKind != "exact" { exactPrice = "" }
+            priceKind = "exact"
+            lowerPrice = ""
+            upperPrice = ""
+            priceReason = ""
+        }
+    }
     var variant = ""
     var itemName = "", packLabel = "", store = "", branch = "", eligibility = "", sourceText = ""
     var sourceLocale = Locale.current.identifier

@@ -208,6 +208,77 @@ import CoreDomain
         XCTAssertThrowsError(try model.reviewPublication(published))
     }
 
+    func testPublishedReceiptUsesOnlyConfirmedUsableQuantityForWholePackCosts() async throws {
+        let (model, _, _, _) = try await setup()
+        let assigned = try XCTUnwrap(model.ownedShops.first)
+        let origin = UUID()
+        func receipt(_ grams: Int64, store: String, order: Bool = false) throws -> PrivatePriceEvidence {
+            try PrivatePriceEvidence(receipt: .init(receiptID: UUID(), ordinal: 0, lotID: UUID(), foodID: UUID(),
+                merchant: store, purchaseDate: Date(timeIntervalSince1970: 1_750_000_000),
+                transactionReference: "private-transaction", imageDigest: order ? Data(repeating: 7, count: 32) : nil,
+                originalLine: "Oats 500 g", name: "Oats",
+                received: .init(amount: Rational(500), unit: .gram, originalLiteral: "private-received"),
+                usable: .init(amount: Rational(grams), unit: .gram, originalLiteral: "private-usable"),
+                paidLineTotal: Money(minorUnits: 400), stock: .added(location: .cupboard),
+                documentLine: order ? .init(method: .pdfText, stage: .order, page: 1, line: 1) : nil))
+        }
+        func publish(_ row: PrivatePriceEvidence) throws -> HistoryPriceObservation {
+            try PrivatePricePublication.observation(row, workspace: origin, shop: assigned, branch: "Main", mode: .inStore)
+        }
+        let first = try publish(receipt(500, store: "Market"))
+        let partial = try receipt(400, store: "Super")
+        let second = try publish(partial)
+        XCTAssertEqual(second.evidenceKind, .paidReceipt)
+        XCTAssertEqual(second.usablePack?.amount.numerator, 400)
+        XCTAssertEqual(second.usablePack?.unit, .gram)
+        XCTAssertEqual(second.packLabel, pantryFormat("Usable %@", pantryQuantity(partial.confirmedUsable)))
+        let bytes = String(decoding: try JSONEncoder().encode(second), as: UTF8.self).lowercased()
+        XCTAssertFalse(bytes.contains("private-"))
+        let cost = try XCTUnwrap(HistoryBasketComparison.cost(first, second, count: 1))
+        XCTAssertEqual(cost.packs, 2)
+        XCTAssertEqual(cost.second.minorUnits, 800)
+
+        // Older receipts can lack a confirmed usable field even when a received quantity exists.
+        let legacy = PrivatePriceEvidence(id: partial.id, source: partial.source, foodID: partial.foodID,
+            linkedLotID: partial.linkedLotID, name: partial.name, store: partial.store, date: partial.date,
+            currencyCode: partial.currencyCode, amountMinor: partial.amountMinor, pack: partial.pack, sourceText: partial.sourceText)
+        for row in [legacy, try receipt(0, store: "Super"), try receipt(500, store: "Super", order: true)] {
+            let reference = try publish(row)
+            XCTAssertEqual(reference.price, .exact(minor: 400))
+            XCTAssertNil(reference.usablePack)
+            XCTAssertNil(HistoryBasketComparison.cost(first, reference, count: 1))
+            try model.reviewPublication(reference)
+        }
+    }
+
+    func testPublishedShelfRateIsReferenceOnlyWhileBundleRetainsItsWholeQuantity() async throws {
+        let (model, _, _, _) = try await setup()
+        let assigned = try XCTUnwrap(model.ownedShops.first)
+        let origin = UUID()
+        func publish(_ text: String, store: String, basis: ReviewedShelfImage.PriceBasis,
+                     cents: Int64, pack: PrivatePriceEvidence.Pack?) throws -> HistoryPriceObservation {
+            let image = try PriceImageLine(digest: Data(repeating: 3, count: 32), ordinal: basis == .unit ? 0 : 1,
+                                           wording: text, uncertain: false)
+            let price = PrivatePriceEvidence(id: image.shelfID, source: .shelf, name: "Oats", store: store,
+                date: Date(timeIntervalSince1970: 1_750_000_000), currencyCode: "USD", amountMinor: cents,
+                pack: pack, sourceText: text, shelfImage: .init(printed: image, basis: basis))
+            return try PrivatePricePublication.observation(price, workspace: origin, shop: assigned, branch: "Main", mode: .inStore)
+        }
+        let rateQuantity = Quantity(amount: try Rational(100), unit: .gram, originalLiteral: "100 g")
+        let rate = try publish("unit price $0.75 per 100 g", store: "Super", basis: .unit, cents: 75,
+                               pack: .init(perPackage: rateQuantity))
+        XCTAssertEqual(rate.packLabel, pantryText("Displayed unit price") + " · " + pantryQuantity(rateQuantity))
+        XCTAssertEqual(rate.price, .exact(minor: 75))
+        XCTAssertNil(rate.usablePack)
+        try model.reviewPublication(rate)
+        let bundle = try publish("Oats 400 g 2 for $4.00", store: "Market", basis: .bundle, cents: 400,
+                                 pack: .init(count: 2, perPackage: .init(amount: Rational(400), unit: .gram, originalLiteral: "400 g")))
+        XCTAssertEqual(bundle.usablePack?.amount.numerator, 800)
+        XCTAssertEqual(bundle.packLabel, "2 × 400 g")
+        XCTAssertNil(HistoryBasketComparison.cost(bundle, rate, count: 1))
+        XCTAssertNil(HistoryBasketComparison.cost(rate, bundle, count: 1))
+    }
+
     func testNewBudgetPeriodKeepsLocalClockTimeAcrossDaylightSavingChanges() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
@@ -580,6 +651,36 @@ import CoreDomain
         model.observationDraft.store = "Store"; model.observationDraft.branch = "North"; model.observationDraft.sourceText = "Shelf label"
         model.observationDraft.exactPrice = "3.49"; model.reviewObservation()
     }
+    func testSwitchingToPaidRequiresAnExactPriceAndClearsUncertainEvidence() async throws {
+        let (model, service, _, _) = try await setup()
+        for certainty in ["bounded", "unknown"] {
+            enterObservation(model)
+            model.observationDraft.evidenceKind = certainty == "bounded" ? .shelf : .quote
+            model.observationDraft.priceKind = certainty
+            model.observationDraft.lowerPrice = "2,00"
+            model.observationDraft.upperPrice = "4,00"
+            model.observationDraft.priceReason = "Oferta"
+            model.reviewObservation()
+            XCTAssertNotNil(model.reviewed)
+            model.approved = true
+            model.observationDraft.evidenceKind = .paidManual
+            XCTAssertFalse(model.approved)
+            XCTAssertNil(model.reviewed)
+            XCTAssertEqual(model.observationDraft.priceKind, "exact")
+            XCTAssertTrue(model.observationDraft.exactPrice.isEmpty)
+            XCTAssertTrue(model.observationDraft.lowerPrice.isEmpty)
+            XCTAssertTrue(model.observationDraft.upperPrice.isEmpty)
+            XCTAssertTrue(model.observationDraft.priceReason.isEmpty)
+            XCTAssertThrowsError(try model.observationDraft.dto())
+            model.observationDraft.exactPrice = certainty == "bounded" ? "3,50" : "0"
+            model.reviewObservation()
+            guard case .observation(let paid) = model.reviewed else { return XCTFail("Missing paid price review") }
+            XCTAssertEqual(paid.price, .exact(minor: certainty == "bounded" ? 350 : 0))
+            XCTAssertEqual(paid.evidenceKind, .paidManual)
+        }
+        XCTAssertTrue(service.observationSends.isEmpty)
+    }
+
     func testExplicitReviewApprovalAndPersistenceBeforeNetwork() async throws {
         let (model, service, store, _) = try await setup()
         enterObservation(model); await model.applyReviewed(); XCTAssertEqual(service.observationSends.count, 0)

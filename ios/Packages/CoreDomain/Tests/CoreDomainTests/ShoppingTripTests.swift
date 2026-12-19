@@ -138,6 +138,13 @@ final class ShoppingTripTests: XCTestCase {
         XCTAssertTrue(legacy.lines[0].isChecked)
         XCTAssertNil(legacy.lines[0].packagePick)
         XCTAssertNil(try legacy.pickedQuantity(forLineID: id))
+        var edited = legacy
+        let three = GroceryPackageCount(count: 3, kind: .carton)
+        try edited.updateContribution(contributionID: sourceID, quantity: nil, notes: "Keep cold", reviewedPackages: three)
+        edited = try reopen(edited)
+        XCTAssertFalse(edited.lines[0].isChecked)
+        XCTAssertEqual(edited.lines[0].packagePick?.packages, two)
+        XCTAssertEqual(three.remaining(after: edited.lines[0].packagePick), one)
         try legacy.undoInStore(lineID: id, expectedRevision: legacy.revisionID)
         XCTAssertTrue(legacy.inStorePickedLines.isEmpty)
 
@@ -219,6 +226,49 @@ final class ShoppingTripTests: XCTestCase {
         try shop.updateContribution(contributionID: second.lines[0].id, quantity: nil, notes: "bottles", reviewedPackages: nil)
         rejects(bottle)
         XCTAssertNil(try reopen(shop).pickedQuantity(forLineID: id))
+    }
+
+    func testCheckedNameOnlyGroceryNeverClaimsANewQuantityOrProduct() throws {
+        var shop = ShoppingLedger()
+        let id = try shop.addManualLine(name: "Milk", quantity: nil)
+        let source = try XCTUnwrap(shop.contributions.first?.id)
+        try shop.setChecked(lineID: id, checked: true)
+        try shop.updateContribution(contributionID: source, quantity: nil, notes: "Cold")
+        XCTAssertTrue(shop.lines[0].isChecked)
+        try shop.recordPickedPrice(lineID: id, expectedRevision: shop.revisionID, total: Money(minorUnits: 350),
+                                   membership: false, weighted: false, conditionsConfirmed: false)
+        var renamed = shop
+        try renamed.updateLine(lineID: id, name: "Bread", notes: "", aisle: "")
+        XCTAssertFalse(renamed.lines[0].isChecked)
+        XCTAssertNil(renamed.priceForCurrentPick(lineID: id))
+
+        let four = Quantity(amount: try Rational(4), unit: .count, originalLiteral: "4")
+        try shop.updateContribution(contributionID: source, quantity: four, notes: "Cold")
+        shop = try reopen(shop)
+        XCTAssertFalse(shop.lines[0].isChecked)
+        XCTAssertNil(try shop.pickedQuantity(forLineID: id))
+        XCTAssertEqual(try shop.outstandingQuantity(forLineID: id)?.amount, four.amount)
+        XCTAssertTrue(shop.inStorePickedLines.isEmpty)
+        XCTAssertNil(shop.priceForCurrentPick(lineID: id))
+    }
+
+    func testLegacyCheckedAmountStaysAtOriginalPickWhenDemandGrows() throws {
+        var shop = ShoppingLedger()
+        let two = Quantity(amount: try Rational(2), unit: .count, originalLiteral: "2")
+        let id = try shop.addManualLine(name: "Pears", quantity: two)
+        let source = try XCTUnwrap(shop.contributions.first?.id)
+        try shop.setChecked(lineID: id, checked: true)
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(shop)) as? [String: Any])
+        var rows = try XCTUnwrap(json["lines"] as? [[String: Any]])
+        rows[0].removeValue(forKey: "tripPick")
+        json["lines"] = rows
+        shop = try JSONDecoder().decode(ShoppingLedger.self, from: JSONSerialization.data(withJSONObject: json))
+        let five = Quantity(amount: try Rational(5), unit: .count, originalLiteral: "5")
+        try shop.updateContribution(contributionID: source, quantity: five, notes: "")
+        shop = try reopen(shop)
+        XCTAssertFalse(shop.lines[0].isChecked)
+        XCTAssertEqual(try shop.pickedQuantity(forLineID: id)?.amount, two.amount)
+        XCTAssertEqual(try shop.outstandingQuantity(forLineID: id)?.amount, try Rational(3))
     }
 
     private func reopen(_ shop: ShoppingLedger) throws -> ShoppingLedger {

@@ -61,6 +61,16 @@ final class NaturalListSegmenterTests: XCTestCase {
         XCTAssertEqual(ListQuantityParser.naturalAmountToken("Brand2,5"), "Brand2,5")
     }
 
+    func testManualQuantitiesDoNotGuessThousandsOrDecimalCommas() throws {
+        for input in ["1,000", " 2,500 ", "100,001", "1,000.50", "1,000,000"] {
+            XCTAssertThrowsError(try ListQuantityParser.numericAmount(input), input)
+        }
+        for (input, expected) in [("2000", "2000"), ("0,125", "1/8"), ("1,25", "5/4"),
+                                  ("2.500", "5/2"), ("2 1/2", "5/2")] {
+            XCTAssertEqual(try ListQuantityParser.numericAmount(input).description, expected)
+        }
+    }
+
     func testExpansionLimitCountsItemsInsideOneUtterance() throws {
         XCTAssertThrowsError(try NaturalListSegmenter.propose("tea, rice, eggs", maximumItems: 2)) {
             XCTAssertEqual($0 as? ImportTextLimit, .nonblankLines(maximum: 2))

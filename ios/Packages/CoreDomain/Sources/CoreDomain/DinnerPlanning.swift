@@ -747,6 +747,12 @@ public struct DinnerPlanningState: Codable, Equatable, Sendable {
 }
 
 public enum DinnerPlanningEngine {
+    /// Check new plans and edits without making older saved dinners unreadable.
+    public static func validateServingGroups(_ groups: [ServingGroup], total: Rational) throws {
+        let assigned = try groups.reduce(Rational.zero) { try $0.adding($1.servings) }
+        guard assigned <= total else { throw DinnerPlanningError.reviewRequired("servingGroups") }
+    }
+
     public static func preview(id: UUID = UUID(), changes: [DinnerLedgerChange], tool: DinnerPlanningTool,
                                ledger: ShoppingLedger, state: DinnerPlanningState, access: DinnerAccessContext,
                                phase: BasketPhase, at now: Date, isolated: Bool = false, quoteSelection: DinnerQuoteSelection? = nil, swapOriginalID: UUID? = nil) throws -> DinnerPreview {
@@ -792,10 +798,15 @@ public enum DinnerPlanningEngine {
         }
         let profile = state.preferences(for: access)
         for change in proposal.changes {
-            if case .choose(let planned) = change {
+            switch change {
+            case .choose(let planned):
+                try validateServingGroups(planned.template.servingGroups, total: planned.plannedServings ?? planned.template.servings)
                 guard MealEligibilityPolicy.evaluate(profile: profile, template: planned.template).eligible else {
                     throw DinnerPlanningError.reviewRequired("mealPreferences")
                 }
+            case .adjust(let adjustment):
+                try validateServingGroups(adjustment.groups, total: adjustment.servings)
+            default: break
             }
         }
 

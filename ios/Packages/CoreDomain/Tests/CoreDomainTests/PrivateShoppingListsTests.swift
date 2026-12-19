@@ -32,13 +32,108 @@ final class PrivateShoppingListsTests: XCTestCase {
         XCTAssertEqual(shop.pickedCartSubtotal.priced, 2)
         let source = try XCTUnwrap(shop.contributions(forLineID: b).first)
         try shop.updateContribution(contributionID: source.id, quantity: unit, notes: "")
+        XCTAssertNil(try shop.pickedQuantity(forLineID: b), "Checking Apples without an amount cannot cover a new quantity")
+        XCTAssertEqual(try shop.outstandingQuantity(forLineID: b)?.amount, .one)
         XCTAssertEqual(shop.pickedCartSubtotal.priced, 1)
         try shop.handle(lineID: d, by: "A")
-        XCTAssertEqual(shop.pickedCartSubtotal, PickedCartSubtotal(total: .zero, priced: 0, picked: 3))
+        XCTAssertEqual(shop.pickedCartSubtotal, PickedCartSubtotal(total: .zero, priced: 0, picked: 2))
         var changed = shop.basis
         changed.branch = "Other"
         try shop.updateBasis(changed)
         XCTAssertEqual(try JSONDecoder().decode(ShoppingLedger.self, from: JSONEncoder().encode(shop)), shop)
+    }
+
+    func testBudgetEditsKeepPickedSubtotalAndDeferredPriceThroughReopenButInvalidateQuote() throws {
+        var shop = ShoppingLedger(basis: ShopBasis(branch: "Main", mode: .inStore, knownFees: .zero))
+        let milk = try shop.addManualLine(name: "Milk", quantity: unit)
+        let bread = try shop.addManualLine(name: "Bread", quantity: nil)
+        let coffee = try shop.addManualLine(name: "Coffee", quantity: unit)
+        for id in [milk, bread, coffee] { try shop.setChecked(lineID: id, checked: true) }
+        let shelf = PickedShelfPrice(rate: Money(minorUnits: 450), unit: .count, measured: unit)
+        try shop.recordPickedPrice(lineID: milk, expectedRevision: shop.revisionID, total: shelf.lineTotal(),
+                                   membership: true, weighted: false, conditionsConfirmed: true,
+                                   shelf: shelf, discount: Money(minorUnits: 50))
+        try shop.recordPickedPrice(lineID: bread, expectedRevision: shop.revisionID, total: Money(minorUnits: 600),
+                                   membership: false, weighted: false, conditionsConfirmed: false)
+        try shop.recordPickedPrice(lineID: coffee, expectedRevision: shop.revisionID, total: Money(minorUnits: 300),
+                                   membership: false, weighted: false, conditionsConfirmed: false, discount: Money(minorUnits: 100))
+        let beforeDeferral = shop.pickedCartSubtotal
+        try shop.setBudgetFlexible(lineID: coffee, expectedRevision: shop.revisionID, flexible: true)
+        try shop.leaveForNextTrip(lineID: coffee, expectedRevision: shop.revisionID)
+        let quote = LedgerQuoteReference(basisRevision: shop.basisRevision, ledgerRevision: shop.revision)
+        try shop.attachQuote(quote)
+
+        var budget = shop.basis
+        budget.cap = Money(minorUnits: 900)
+        try shop.updateBasis(budget)
+        XCTAssertEqual(shop.pickedCartSubtotal, .init(total: Money(minorUnits: 1000), priced: 2, picked: 2))
+        XCTAssertEqual(CartBudget.savedOverage(in: shop, subtotal: shop.pickedCartSubtotal), Money(minorUnits: 100))
+        XCTAssertNil(shop.quoteReference)
+        XCTAssertEqual(shop.basisRevision, quote.basisRevision + 1)
+        XCTAssertThrowsError(try shop.attachQuote(quote))
+
+        budget.capFirmness = .flexible
+        budget.fixedReserve = Money(minorUnits: 100)
+        try shop.updateBasis(budget)
+        shop = try JSONDecoder().decode(ShoppingLedger.self, from: JSONEncoder().encode(shop))
+        try shop.validate()
+        XCTAssertEqual(shop.priceForCurrentPick(lineID: milk)?.shelf, shelf)
+        XCTAssertEqual(shop.priceForCurrentPick(lineID: milk)?.discount, Money(minorUnits: 50))
+        XCTAssertNil(shop.priceForCurrentPick(lineID: coffee))
+        try shop.undoTripChange(lineID: coffee, expectedRevision: shop.revisionID)
+        XCTAssertEqual(shop.priceForCurrentPick(lineID: coffee)?.discount, Money(minorUnits: 100))
+        XCTAssertEqual(shop.pickedCartSubtotal, beforeDeferral)
+    }
+
+    func testBudgetChangeWithRetailerChangesStillClearsPricesAndUndo() throws {
+        var original = ShoppingLedger(basis: ShopBasis(branch: "Main", mode: .inStore, timeZoneIdentifier: "UTC"))
+        let line = try original.addInStoreFind(name: "Milk", quantity: unit, expectedRevision: original.revisionID)
+        try original.recordPickedPrice(lineID: line, expectedRevision: original.revisionID, total: Money(minorUnits: 400),
+                                       membership: false, weighted: false, conditionsConfirmed: false)
+        let changes: [(inout ShopBasis) -> Void] = [
+            { $0.branch = "West" }, { $0.mode = .delivery }, { $0.slot = Date() },
+            { $0.timeZoneIdentifier = "America/Chicago" }, { $0.capScope = .selectedItems },
+            { $0.knownFees = .zero }, { $0.retailerPreview = .init(source: "Receipt", capturedAt: Date()) }
+        ]
+        for change in changes {
+            var shop = original
+            var basis = shop.basis
+            basis.cap = Money(minorUnits: 900)
+            change(&basis)
+            try shop.updateBasis(basis)
+            XCTAssertNil(shop.lines.first?.pickedPrice)
+            XCTAssertNil(shop.lines.first?.tripUndo)
+            XCTAssertEqual(shop.pickedCartSubtotal.priced, 0)
+        }
+    }
+
+    func testBudgetEditsCannotReviveStaleCurrentOrUndoPrices() throws {
+        var shop = shop("Main")
+        let id = try shop.addManualLine(name: "Milk", quantity: unit)
+        try shop.setChecked(lineID: id, checked: true)
+        try shop.recordPickedPrice(lineID: id, expectedRevision: shop.revisionID, total: Money(minorUnits: 500),
+                                   membership: false, weighted: false, conditionsConfirmed: false)
+        let plan = try CartBudget(shop: shop).plan(limit: Money(minorUnits: 400), options: [id: .sameAmount(Money(minorUnits: 400))])
+        try shop.applyCartBudgetPlan(plan)
+        var archive = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(shop)) as? [String: Any])
+        var lines = try XCTUnwrap(archive["lines"] as? [[String: Any]])
+        var current = try XCTUnwrap(lines[0]["pickedPrice"] as? [String: Any])
+        current["basisRevision"] = shop.basisRevision + 1
+        lines[0]["pickedPrice"] = current
+        var undo = try XCTUnwrap(lines[0]["tripUndo"] as? [String: Any])
+        var saved = try XCTUnwrap(undo["price"] as? [String: Any])
+        saved["name"] = "Other product"
+        undo["price"] = saved
+        lines[0]["tripUndo"] = undo
+        archive["lines"] = lines
+        shop = try JSONDecoder().decode(ShoppingLedger.self, from: JSONSerialization.data(withJSONObject: archive))
+        XCTAssertNil(shop.priceForCurrentPick(lineID: id))
+        var budget = shop.basis
+        budget.cap = Money(minorUnits: 900)
+        try shop.updateBasis(budget)
+        XCTAssertNil(shop.lines.first?.pickedPrice)
+        try shop.undoTripChange(lineID: id, expectedRevision: shop.revisionID)
+        XCTAssertNil(shop.lines.first?.pickedPrice)
     }
 
     func testVariantEditsPermanentlyClearOnlyTheAffectedEnteredPrice() throws {

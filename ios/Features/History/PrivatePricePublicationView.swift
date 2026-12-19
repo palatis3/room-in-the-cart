@@ -167,6 +167,9 @@ private struct PrivatePricePublicationForm: View {
     private func reviewSection(_ review: HistoryPriceObservation) -> some View {
         Section {
             Text(HistoryCopy.text("The household receives these selected fields as a separate price record."))
+            if review.usablePack == nil {
+                Text(HistoryCopy.text("This price is for reference only. Basket comparisons will skip it."))
+            }
             if let assigned = history.ownedShops.first(where: { $0.shopId == review.shopId }) { Text(HistoryCopy.shop(assigned)) }
             HistoryObservationDetails(observation: review)
             Button(HistoryCopy.text("Publish this price to the selected shop")) {
@@ -214,16 +217,42 @@ enum PrivatePricePublication {
         }
         let sourceID = ReceiptAcquisition.identity(["share-price", shop.shopId, workspace.uuidString, price.id.uuidString]).uuidString.lowercased()
         let sharedID = ReceiptAcquisition.identity(["shared-price-version", sourceID, String(price.revision)]).uuidString.lowercased()
-        var pack: HistoryUsablePack?
-        if let basis = price.pack, let unit = HistoryUnit(rawValue: basis.perPackage.unit.rawValue) {
-            let combined = try basis.perPackage.amount.multiplied(by: Rational(basis.count))
-            pack = try .init(amount: .init(numerator: Int(combined.numerator), denominator: Int(combined.denominator)), unit: unit,
-                             originalLiteral: String(basis.count) + " × " + basis.perPackage.originalLiteral)
-        }
-        return try .init(id: sharedID, shopId: shop.shopId, itemName: price.name, packLabel: pack?.originalLiteral ?? HistoryCopy.text("Package quantity unknown"),
-            usablePack: pack, price: .exact(minor: amount), store: price.store, branch: branch, channel: kind == .shelf ? .storeShelf : .unspecified,
+        let pack = try sharedPack(price)
+        return try .init(id: sharedID, shopId: shop.shopId, itemName: price.name, packLabel: pack.label,
+            usablePack: pack.usable, price: .exact(minor: amount), store: price.store, branch: branch, channel: kind == .shelf ? .storeShelf : .unspecified,
             mode: mode, eligibility: price.eligibility ?? "", observedAt: HistoryDate.string(price.date), sourceText: price.sourceText,
             sourceLocale: Locale.current.identifier, evidenceKind: kind, sourceRevision: .init(sourceId: sourceID, revision: revision,
                 shopRevision: shop.revision, authorityEpoch: shop.authorityEpoch), variant: price.variant, currency: price.currencyCode)
+    }
+
+    /// Publishing a price does not establish a whole pack for basket comparisons.
+    private static func sharedPack(_ price: PrivatePriceEvidence) throws -> (label: String, usable: HistoryUsablePack?) {
+        if let image = price.shelfImage, image.basis != .bundle {
+            guard image.basis == .unit else { return (pantryText("Price basis unclear"), nil) }
+            let basis = price.pack.map { " · " + pantryQuantity($0.perPackage) } ?? ""
+            return (pantryText("Displayed unit price") + basis, nil)
+        }
+        guard let pack = price.pack, let unit = HistoryUnit(rawValue: pack.perPackage.unit.rawValue) else {
+            return (HistoryCopy.text("Package quantity unknown"), nil)
+        }
+        let amount: Rational
+        let label: String
+        let literal: String
+        if case .paidReceipt(let source) = price.source {
+            guard source.documentLine?.stage != .order, let usable = price.confirmedUsable else {
+                return (HistoryCopy.text("Package quantity unknown"), nil)
+            }
+            // Receipt quantities may carry private notes. Share just the reviewed amount and unit.
+            amount = usable.amount
+            literal = pantryQuantity(usable)
+            label = pantryFormat("Usable %@", literal)
+            guard amount > .zero else { return (label, nil) }
+        } else {
+            amount = try pack.perPackage.amount.multiplied(by: Rational(pack.count))
+            literal = String(pack.count) + " × " + pack.perPackage.originalLiteral
+            label = literal
+        }
+        let quantity = try HistoryUsablePack.Amount(numerator: Int(amount.numerator), denominator: Int(amount.denominator))
+        return (label, try HistoryUsablePack(amount: quantity, unit: unit, originalLiteral: literal))
     }
 }
