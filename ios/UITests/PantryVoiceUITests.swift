@@ -398,18 +398,35 @@ import XCTest
         capture("Kitchen 2 - añadir alimento AX5")
         let name = app.textFields["pantry.foodName"]
         tap(name)
-        name.typeText("Frijoles negros\n")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
+        // Keep the name and amount in one input session. Dismissing and
+        // reopening the keyboard here can strand XCTest waiting for animation.
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        name.typeText("Frijoles negros")
+        // On a cold keyboard the accessibility value can still be the
+        // placeholder in the first snapshot after typeText returns.
+        let named = expectation(for: NSPredicate(format: "value == %@", "Frijoles negros"), evaluatedWith: name)
+        wait(for: [named], timeout: 8)
+        XCTAssertTrue(app.buttons["pantry.editorDone"].wait(for: \.isHittable, toEqual: true, timeout: 5))
         let amount = app.textFields["pantry.amount"]
-        reveal(amount)
+        reveal(amount, fullyVisible: true)
         // The accessible row includes the wrapped Spanish label above the outlined input.
         let input = amount.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
         XCTAssertTrue(app.frame.contains(input.screenPoint))
         input.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
-        amount.typeText("3\n")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
+        amount.typeText("3")
+        let counted = expectation(for: NSPredicate(format: "value == %@", "3"), evaluatedWith: amount)
+        wait(for: [counted], timeout: 8)
+        XCTAssertTrue(app.buttons["pantry.keyboardPlace"].wait(for: \.isHittable, toEqual: true, timeout: 5))
         app.choosePantryPlace()
+        // Check the form's own toolbar. UIKit can retain the dismissed
+        // keyboard and the inline place picker is below the fold at AX5.
+        let done = app.buttons["pantry.editorDone"]
+        let resigned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            !done.exists || !done.isHittable
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [resigned], timeout: 8), .completed)
+        XCTAssertTrue(app.buttons["pantry.review"].isEnabled)
         tap(app.buttons["pantry.review"])
         let edit = app.buttons["pantry.cancelReview"]
         reveal(edit)
@@ -1532,7 +1549,10 @@ import XCTest
             while let node = nodes.popLast() {
                 if !node.frame.isEmpty && node.frame.intersects(bounds) {
                     if navigationBottom == nil && node.elementType == .navigationBar { navigationBottom = node.frame.maxY }
-                    if node.elementType == .keyboard || node.identifier == "SystemInputAssistantView" {
+                    // The first-use typing tip can hide the keyboard frame.
+                    // The editor toolbar still marks the bottom of the form.
+                    if node.elementType == .keyboard || node.identifier == "SystemInputAssistantView" ||
+                        node.identifier == "pantry.editorDone" {
                         bottom = min(bottom, node.frame.minY)
                     }
                 }
