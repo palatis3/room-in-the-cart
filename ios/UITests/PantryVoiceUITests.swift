@@ -1669,6 +1669,7 @@ extension XCUIApplication {
         let form = buttons["pantry.foodLocation"]
         if keyboards.firstMatch.exists && quick.wait(for: \.isHittable, toEqual: true, timeout: 2) {
             quick.tap()
+            XCTAssertTrue(waitForKeyboardDismissal(doneIdentifier: "pantry.editorDone"), file: file, line: line)
         } else {
             choose(form)
         }
