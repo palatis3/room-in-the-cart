@@ -923,6 +923,8 @@ import XCTest
             entry.typeText(text + "\n")
             XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 8))
             tap(app.buttons["quickGrocery.dismissKeyboard"])
+            XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "quickGrocery.dismissKeyboard"))
+            XCTAssertTrue(app.buttons["quickGrocery.undo"].exists, "Dismissing must keep the saved grocery")
         }
         addGrocery("Rice")
         tap(app.buttons["openPickupList"])
@@ -1338,7 +1340,8 @@ extension XCUIApplication {
                                  "The restored title must leave the list selector visible.", file: file, line: line)
     }
 
-    func renameSelectedPickup(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
+    func renameSelectedPickup(_ title: String, finishEditingFirst: Bool = false,
+                              file: StaticString = #filePath, line: UInt = #line) {
         let picker = buttons["ledgerShopPicker"]
         XCTAssertTrue(picker.waitForExistence(timeout: 8), file: file, line: line)
         picker.tap()
@@ -1365,7 +1368,17 @@ extension XCUIApplication {
         selectAll.tap()
         field.typeText(title)
         XCTAssertEqual(field.value as? String, title, file: file, line: line)
-        buttons["ledgerSaveShopName"].tap()
+        if finishEditingFirst {
+            finishKeyboardEntry(field, expected: title, doneID: "ledger.shopName.done", file: file, line: line)
+        } else {
+            // The shopper can also save in one tap with the keyboard open.
+            XCTAssertTrue(waitForDoneAboveKeyboard(identifier: "ledger.shopName.done"),
+                          "Direct Save requires the open keyboard and visible name controls", file: file, line: line)
+        }
+        let save = buttons["ledgerSaveShopName"]
+        XCTAssertTrue(save.isHittable && save.isEnabled, file: file, line: line)
+        save.tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 8), file: file, line: line)
+        XCTAssertTrue(waitForKeyboardDismissal(doneIdentifier: "ledger.shopName.done"), file: file, line: line)
     }
 }

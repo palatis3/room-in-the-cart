@@ -169,7 +169,7 @@ struct HouseholdReceiptEntry: View {
                 }
                 Text(pantryText("Select only food you received. Leave fees, discounts, nonfood and unreadable lines skipped."))
                 ForEach(displayed.lines) { row in
-                    PantryReceiptLineEditor(line: captureDraftBinding(row, in: value.lines), lots: [], purchases: [], aliases: [],
+                    PantryReceiptLineEditor(line: captureDraftBinding(row, in: value.lines), lots: [], deliveryChoices: [], aliases: [],
                         receiptLanguage: displayed.language, destinationTitle: householdPantryText("Shared pantry destination"),
                         locationTitle: { pantryLocation($0.householdReceiptLocation.rawValue) },
                         currency: displayed.currency, supportsPaidPrice: true, matchesCurrent: { model.permitsReceiptReview(page) },

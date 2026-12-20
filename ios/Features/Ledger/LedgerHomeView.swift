@@ -1572,6 +1572,19 @@ struct LedgerNewShopView: View {
     private let authorize: (@MainActor () -> Bool)?
     @FocusState private var editingName: Bool
     @State private var title: String
+    @Environment(\.scenePhase) private var scene
+    @State private var keyboardVisible = false
+    @State private var pendingNameSave: NameSave?
+    @State private var nameSaveTask: Task<Void, Never>?
+
+    private struct NameSave {
+        let id = UUID()
+        let title: String
+        let shopID: UUID?
+        let workspaceID: UUID?
+        let currency: Currency
+        let authorize: (@MainActor () -> Bool)?
+    }
 
     init(model: LedgerModel, shopID: UUID? = nil, title: String = "", namingShoppingList: Bool = false, dinnerPlanning: Bool = false,
          currencyList: CurrencyList? = nil, proposeList: ((String, Currency) -> Void)? = nil, authorize: (@MainActor () -> Bool)? = nil, onShopSelected: ((UUID) -> Void)? = nil) {
@@ -1593,6 +1606,32 @@ struct LedgerNewShopView: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            if editingName || pendingNameSave != nil {
+                FocusedDoneBar(title: ledgerText("Done"), identifier: "ledger.shopName.done",
+                               containerIdentifier: "ledger.shopName.keyboardBar") { editingName = false }
+                    .disabled(pendingNameSave != nil)
+            }
+            nameForm
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            if editingName { keyboardVisible = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            keyboardVisible = false
+            if let request = pendingNameSave { scheduleSave(request, waitingForHide: false) }
+        }
+        .onChange(of: editingName) { _, focused in
+            if focused && pendingNameSave != nil { cancelPendingNameSave() }
+        }
+        .onChange(of: scene) { _, phase in
+            if phase != .active { cancelPendingNameSave() }
+        }
+        .onDisappear { cancelPendingNameSave() }
+    }
+
+    private var nameForm: some View {
         WorkingForm {
             if dinnerPlanning {
                 Section {
@@ -1634,20 +1673,21 @@ struct LedgerNewShopView: View {
                     .accessibilityIdentifier("ledgerShopCurrency")
                     .disabled(model.saving || model.hasPendingSave)
             }
-            if model.saving || model.hasPendingSave || model.error != nil {
+            if model.needsListSaveRecovery {
                 LedgerSaveStatus(model: model, showsLastSave: false, onRetried: { dismiss() })
             }
             Button(originalID == nil ? createLabel : ledgerText("Save name")) {
-                Task { await save() }
+                requestSave()
             }.buttonStyle(PrimaryAction())
-                .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.saving || model.hasPendingSave)
+                .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.saving || model.hasPendingSave || pendingNameSave != nil)
                 .accessibilityIdentifier(originalID == nil ? "ledgerCreateShop" : "ledgerSaveShopName")
-        }.keyboardDoneAction(visible: editingName, title: ledgerText("Done"), identifier: "ledger.shopName.done") { editingName = false }
+        }.shoppingSaveProgress(model.saving)
             .scrollDismissesKeyboard(.interactively).workingSurface()
             .navigationTitle(originalID == nil ? createLabel : ledgerText(namingShoppingList ? "Rename list" : "Rename pickup"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(ledgerText("Cancel")) {
+                        cancelPendingNameSave()
                         if let currencyList { currencyList.cancel() } else { dismiss() }
                     }.disabled(model.saving)
                 }
@@ -1655,10 +1695,50 @@ struct LedgerNewShopView: View {
             .interactiveDismissDisabled(model.saving)
     }
 
-    private func save() async {
-        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, authorize?() != false else { return }
+    private func cancelPendingNameSave() {
+        nameSaveTask?.cancel()
+        nameSaveTask = nil
+        pendingNameSave = nil
+        keyboardVisible = false
+    }
+
+    private func requestSave() {
+        guard pendingNameSave == nil, !model.saving, !model.hasPendingSave else { return }
+        let access = model.captureWriteAuthorization(authorize)
+        guard access?() != false else { return }
+        let request = NameSave(title: title, shopID: model.workspace.selectedShopID,
+                               workspaceID: model.sourceWorkspaceID, currency: currency, authorize: access)
+        // Keep the form mounted while UIKit finishes closing the software
+        // keyboard. Hardware keyboard users can proceed immediately.
+        let waitForKeyboard = editingName && keyboardVisible
+        pendingNameSave = request
+        scheduleSave(request, waitingForHide: waitForKeyboard)
         editingName = false
+    }
+
+    private func scheduleSave(_ request: NameSave, waitingForHide: Bool) {
+        nameSaveTask?.cancel()
+        nameSaveTask = Task { @MainActor in
+            if waitingForHide {
+                // A normal didHide replaces this task immediately. An interrupted
+                // keyboard must not leave the form permanently waiting for UIKit.
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            }
+            guard !Task.isCancelled, pendingNameSave?.id == request.id else { return }
+            pendingNameSave = nil
+            nameSaveTask = nil
+            keyboardVisible = false
+            guard !editingName else { return }
+            await save(request)
+        }
+    }
+
+    private func save(_ request: NameSave) async {
+        let name = request.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, title == request.title, currency == request.currency,
+              scene == .active, !model.saving, !model.hasPendingSave,
+              model.sourceWorkspaceID == request.workspaceID, model.workspace.selectedShopID == request.shopID,
+              request.authorize?() != false else { return }
         if let proposeList {
             proposeList(name, currency)
             dismiss()
@@ -1669,12 +1749,12 @@ struct LedgerNewShopView: View {
             return
         }
         if let id = originalID {
-            if await model.editShop(key: "rename-\(id)", shopID: id, { shop in
+            if await model.editShop(key: "rename-\(id)", shopID: id, authorize: request.authorize, { shop in
                 guard model.workspace.selectedShopID == id, shop.title == originalTitle else { throw LedgerError.stalePreview }
                 shop.title = name
             }) { dismiss() }
         } else if await model.startShop(title: name, currency: currency,
-                                        authorize: authorize, onSelected: onShopSelected) {
+                                        authorize: request.authorize, onSelected: onShopSelected) {
             dismiss()
         }
     }

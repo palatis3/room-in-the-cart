@@ -154,7 +154,10 @@ private struct IdeaSupplyEditor: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if field != nil { DinnerFocusedDoneBar { field = nil } }
+                if field != nil {
+                    FocusedDoneBar(title: dinnerText("Done"), identifier: "dinnerFocusedKeyboardDone",
+                                   containerIdentifier: "dinnerFocusedKeyboardDoneBar") { field = nil }
+                }
                 supplyForm
             }
             .onChange(of: foodID) { _, _ in foodDetails = .init() }

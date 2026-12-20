@@ -39,7 +39,7 @@ final class ReleasePerformanceUITests: XCTestCase {
     }
 
     func testRenderedFiveHundredItemPickup() throws {
-        try importFixture()
+        try importFixture(finishEditingFirst: true)
         let field = app.textFields["ledgerSearch"]
         var searchSamples: [Double] = []
         var checkSamples: [Double] = []
@@ -159,7 +159,7 @@ final class ReleasePerformanceUITests: XCTestCase {
         let captureProbe = try RITCCaptureRunner(app: app)
         defer { captureProbe.close() }
         #endif
-        try importFixture()
+        try importFixture(finishEditingFirst: false)
         let list = app.collectionViews.firstMatch
         let top = list.buttons["ledgerInStore"]
         XCTAssertTrue(list.waitForExistence(timeout: 10))
@@ -205,7 +205,7 @@ final class ReleasePerformanceUITests: XCTestCase {
         #endif
     }
 
-    private func importFixture() throws {
+    private func importFixture(finishEditingFirst: Bool) throws {
         let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "ReleaseLedger500", withExtension: "txt"))
         let fixture = try String(contentsOf: file, encoding: .utf8)
         let lines = fixture.split(separator: "\n")
@@ -221,7 +221,8 @@ final class ReleasePerformanceUITests: XCTestCase {
         XCTAssertTrue(startShop.label.contains("Open shopping list"), "Install the Release app on a fresh simulator for each pickup test")
         tap(startShop)
         app.createEmptyShoppingList { tap($0) }
-        app.renameSelectedPickup("Fictional weekly pickup")
+        app.renameSelectedPickup("Fictional weekly pickup", finishEditingFirst: finishEditingFirst)
+        app.assertSelectedShoppingList(named: "Fictional weekly pickup")
         // The test runner acts as the app the shopper copied the list from.
         // Keep the fictional clipboard item on this simulator.
         UIPasteboard.general.setItems([["public.utf8-plain-text": Data(fixture.utf8)]], options: [.localOnly: true])

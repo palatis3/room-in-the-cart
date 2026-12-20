@@ -650,7 +650,7 @@ final class AppModelTests: XCTestCase {
             let record = try await store.load(id: draft.id)
             let saved = try XCTUnwrap(record)
             XCTAssertEqual(try AppModel().decode(saved).setAsidePack, exclusion)
-            return AppModel.savedPackSummary(saved)
+            return try XCTUnwrap(AppModel.savedComparisonPreview(saved)).packSummary
         }
         let alternatives = try await saveChoice(nil)
         XCTAssertNil(alternatives)
@@ -1017,6 +1017,7 @@ final class AppModelTests: XCTestCase {
                                          payload: JSONEncoder().encode(payload),
                                          savedAt: Date(timeIntervalSince1970: 1_700_000_000))
         let before = try await store.list()
+        XCTAssertNil(AppModel.savedComparisonPreview(saved))
         XCTAssertThrowsError(try app.decode(saved))
         await app.refresh()
         XCTAssertEqual(app.records, before)

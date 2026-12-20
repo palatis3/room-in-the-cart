@@ -71,66 +71,63 @@ struct DinnerHomeTonight: View {
     @ObservedObject var model: DinnerFeatureModel
     let shop: ShoppingLedger
     let open: (DinnerHomeRoute) -> Void
-    @EnvironmentObject private var pickup: PickupModel
+    let night: DinnerHomeNight?
     @Environment(\.locale) private var locale
 
     var body: some View {
-        TimelineView(.everyMinute) { timeline in
-            if let origin = model.chosenMealsOrigin,
-               let night = DinnerHomeNight.schedule(at: timeline.date, shop: shop, model: model, pickup: pickup)?.first {
-                VStack(alignment: .leading, spacing: 12) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 12) {
-                            dateMark(night.day).fixedSize()
-                            Spacer(minLength: 0)
-                            listName.fixedSize()
-                        }
-                        VStack(alignment: .leading, spacing: 6) { dateMark(night.day); listName }
+        if let origin = model.chosenMealsOrigin, let night {
+            VStack(alignment: .leading, spacing: 12) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        dateMark(night.day).fixedSize()
+                        Spacer(minLength: 0)
+                        listName.fixedSize()
                     }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    if night.away {
-                        Text(dinnerText("Night away")).marketJournalTitle(.largeTitle)
-                    } else {
-                        ForEach(night.meals) { meal in
-                            mealButton(meal, day: night.day, single: night.meals.count == 1 && night.cooked.isEmpty, origin: origin)
-                        }
-                        ForEach(night.cooked) { claim in
-                            Button { open(DinnerHomeRoute(origin: origin, action: .cooked(claim.id))) } label: {
-                                HStack {
-                                    DinnerCookedPortionsLabel(claim: claim)
-                                    Spacer()
-                                    arrow
-                                }.frame(minHeight: 44).contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                                .accessibilityHint(DinnerWeekDate.label(night.day, locale: locale))
-                        }
-                        if night.meals.isEmpty && night.cooked.isEmpty {
-                            Text(dinnerText(night.hasOtherPlans ? "Check tonight’s plans" : "No dinner planned"))
-                                .marketJournalTitle(.largeTitle)
-                            if !night.hasOtherPlans && model.phaseProvider(shop.id) == .draft {
-                                Text(dinnerText("Choose a night and review what to buy."))
-                                    .foregroundStyle(Theme.secondary)
-                            }
-                        }
-                    }
-                    if night.away || night.hasOtherPlans {
-                        Button(dinnerText("See tonight in the week")) {
-                            open(DinnerHomeRoute(origin: origin, action: .week(night.day)))
-                        }.frame(minHeight: 44).buttonStyle(.borderless)
-                    }
-                    manualButton(origin, primary: night.meals.isEmpty && night.cooked.isEmpty && !night.away && !night.hasOtherPlans)
+                    VStack(alignment: .leading, spacing: 6) { dateMark(night.day); listName }
                 }
-                .multilineTextAlignment(.leading)
-                .dinnerPaper(night.meals.isEmpty && night.cooked.isEmpty ? DinnerTint.honey : DinnerTint.sage)
-            } else {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(currentDinnerText("Current dinners could not be verified. Reopen the same pickup and review its saved changes."))
-                    if let origin = model.chosenMealsOrigin {
-                        manualButton(origin, primary: false)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if night.away {
+                    Text(dinnerText("Night away")).marketJournalTitle(.largeTitle)
+                } else {
+                    ForEach(night.meals) { meal in
+                        mealButton(meal, day: night.day, single: night.meals.count == 1 && night.cooked.isEmpty, origin: origin)
                     }
-                }.padding(16)
+                    ForEach(night.cooked) { claim in
+                        Button { open(DinnerHomeRoute(origin: origin, action: .cooked(claim.id))) } label: {
+                            HStack {
+                                DinnerCookedPortionsLabel(claim: claim)
+                                Spacer()
+                                arrow
+                            }.frame(minHeight: 44).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                            .accessibilityHint(DinnerWeekDate.label(night.day, locale: locale))
+                    }
+                    if night.meals.isEmpty && night.cooked.isEmpty {
+                        Text(dinnerText(night.hasOtherPlans ? "Check tonight’s plans" : "No dinner planned"))
+                            .marketJournalTitle(.largeTitle)
+                        if !night.hasOtherPlans && model.phaseProvider(shop.id) == .draft {
+                            Text(dinnerText("Choose a night and review what to buy."))
+                                .foregroundStyle(Theme.secondary)
+                        }
+                    }
+                }
+                if night.away || night.hasOtherPlans {
+                    Button(dinnerText("See tonight in the week")) {
+                        open(DinnerHomeRoute(origin: origin, action: .week(night.day)))
+                    }.frame(minHeight: 44).buttonStyle(.borderless)
+                }
+                manualButton(origin, primary: night.meals.isEmpty && night.cooked.isEmpty && !night.away && !night.hasOtherPlans)
             }
+            .multilineTextAlignment(.leading)
+            .dinnerPaper(night.meals.isEmpty && night.cooked.isEmpty ? DinnerTint.honey : DinnerTint.sage)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(currentDinnerText("Current dinners could not be verified. Reopen the same pickup and review its saved changes."))
+                if let origin = model.chosenMealsOrigin {
+                    manualButton(origin, primary: false)
+                }
+            }.padding(16)
         }
     }
 
@@ -210,23 +207,20 @@ struct DinnerUpcomingNights: View {
     @ObservedObject var model: DinnerFeatureModel
     let shop: ShoppingLedger
     let open: (DinnerHomeRoute) -> Void
-    @EnvironmentObject private var pickup: PickupModel
+    let nights: [DinnerHomeNight]?
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.locale) private var locale
 
     var body: some View {
-        TimelineView(.everyMinute) { timeline in
-            if let origin = model.chosenMealsOrigin,
-               let nights = DinnerHomeNight.schedule(at: timeline.date, shop: shop, model: model, pickup: pickup) {
-                VStack(spacing: 0) {
-                    ForEach(Array(nights.dropFirst()), id: \.day) { night in
-                        if night.day != nights.dropFirst().first?.day { Divider() }
-                        nightButton(night, origin: origin)
-                    }
+        if let origin = model.chosenMealsOrigin, let nights {
+            VStack(spacing: 0) {
+                ForEach(Array(nights.dropFirst()), id: \.day) { night in
+                    if night.day != nights.dropFirst().first?.day { Divider() }
+                    nightButton(night, origin: origin)
                 }
-            } else {
-                Text(dinnerText("Open the week to check the current plan.")).foregroundStyle(Theme.secondary)
             }
+        } else {
+            Text(dinnerText("Open the week to check the current plan.")).foregroundStyle(Theme.secondary)
         }
     }
 
