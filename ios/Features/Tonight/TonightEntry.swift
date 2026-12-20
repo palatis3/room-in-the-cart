@@ -561,26 +561,32 @@ struct TonightEntry: View {
                 NavigationLink(tonightText("About pantry matches")) {
                     JournalList {
                         preferencesLink
-                        mealHelp
+                        mealHelp(suggestions: model.suggestions)
                         privacyFacts
                     }
                 }
                 refreshButton
             }
         } else if hasRecipeCollection {
+            let sections = model.recipeSections
+            let owner = pinOwner
+            let filter = recipeFilter(for: owner)
+            let matches = visibleRows(sections.matches, in: .matches, filter: filter)
+            let needsReview = visibleRows(sections.needsReview, in: .needsReview, filter: filter)
+            let conflicts = model.conflictingRecipes.filter { filter.matches($0.template) }
+            let sources = (model.input?.sources ?? []).filter { filter.matches($0) }
             if !filtering { plannedMeals }
             Section {
                 PrivateRecipeSearchField(query: $query)
                 Toggle(tonightText("Show Cook soon only"), isOn: $pinnedOnly)
             }
-            matchedRecipes
-            recipesNeedingReview
+            matchedRecipes(matches, conflicts: conflicts, owner: owner)
+            recipesNeedingReview(needsReview, owner: owner)
             if filtering {
-                if !visibleSources.isEmpty {
-                    Section(tonightText("Saved sources to review")) { importedRecipes }
+                if !sources.isEmpty {
+                    Section(tonightText("Saved sources to review")) { importedRecipes(sources, owner: owner) }
                 }
-                if !model.busy, visibleSuggestions.isEmpty, visibleReview.isEmpty, visibleSources.isEmpty,
-                   !model.conflictingRecipes.contains(where: { visible($0.template) }) {
+                if !model.busy, matches.isEmpty, needsReview.isEmpty, sources.isEmpty, conflicts.isEmpty {
                     Section {
                         Text(tonightText("No matching recipes")).accessibilityIdentifier("tonight.recipeNoMatch")
                         Button(tonightText("Clear recipe filters")) { query = ""; pinnedOnly = false }
@@ -591,11 +597,11 @@ struct TonightEntry: View {
             }
             Section(pantryMealText("My recipes")) {
                 RecordsRecoveryLink(accessibilityID: "tonight.records")
-                if !filtering { importedRecipes }
+                if !filtering { importedRecipes(sources, owner: owner) }
                 refreshButton
             }
             preferencesLink
-            mealHelp
+            mealHelp(suggestions: sections.matches)
             privacyFacts
         }
         if model.busy || (model.input == nil && !model.failed) {
@@ -977,9 +983,9 @@ struct TonightEntry: View {
             .accessibilityIdentifier("tonight.preferences")
     }
 
-    @ViewBuilder private var mealHelp: some View {
+    @ViewBuilder private func mealHelp(suggestions: [PantryMealMatcher.Review]) -> some View {
         if let original = scope, let ledgerID = ledger.sourceWorkspaceID {
-            if model.suggestions.contains(where: canChoose) {
+            if suggestions.contains(where: canChoose) {
                 wordingLink(following: false)
             }
             TonightExplanationEntry(meals: model, ledgerID: ledgerID,
@@ -1100,12 +1106,12 @@ struct TonightEntry: View {
     }
 
     private var showsEmptyLibrary: Bool {
-        model.input?.sources.isEmpty == true && model.savedRecipes.isEmpty && !model.busy && !model.failed
+        model.input?.sources.isEmpty == true && !model.hasSavedRecipes && !model.busy && !model.failed
     }
 
     private var hasRecipeCollection: Bool {
         guard let input = model.input, !model.failed else { return false }
-        return !model.savedRecipes.isEmpty || !input.sources.isEmpty
+        return model.hasSavedRecipes || !input.sources.isEmpty
     }
 
     private var firstRecipeSection: some View {
@@ -1133,11 +1139,12 @@ struct TonightEntry: View {
 
     private var filtering: Bool { pinnedOnly || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
-    @ViewBuilder private var matchedRecipes: some View {
-        if model.conflictingRecipes.contains(where: { visible($0.template) }) {
+    @ViewBuilder private func matchedRecipes(_ matches: [PantryMealMatcher.Review],
+                                             conflicts: [TonightMealModel.SavedRecipe], owner: PinOwner?) -> some View {
+        if !conflicts.isEmpty {
             Section(tonightText("Choose the saved recipe version")) {
                 Text(tonightText("These saved copies share a recipe identity but have different facts. Select the exact source before reviewing pantry matches."))
-                ForEach(model.conflictingRecipes.filter { visible($0.template) }) { source in
+                ForEach(conflicts) { source in
                     VStack(alignment: .leading) {
                         Text(source.template.title).font(.headline)
                         Text(source.acceptedAt.map { tonightText("Accepted dinner") + " · " + $0.formatted(date: .abbreviated, time: .shortened) } ?? favoriteText("Saved recipe"))
@@ -1151,32 +1158,32 @@ struct TonightEntry: View {
                 }
             }
         }
-        if !visibleSuggestions.isEmpty {
+        if !matches.isEmpty {
             Section {
-                ForEach(visibleSuggestions) { review in recipeRow(review, in: .matches) }
+                ForEach(matches) { review in recipeRow(review, in: .matches, owner: owner) }
             } header: {
                 Text(tonightText("Pantry matches to review")).accessibilityIdentifier("tonight.section.matches")
             }
         }
     }
 
-    @ViewBuilder private var recipesNeedingReview: some View {
-        if !visibleReview.isEmpty {
+    @ViewBuilder private func recipesNeedingReview(_ rows: [PantryMealMatcher.Review], owner: PinOwner?) -> some View {
+        if !rows.isEmpty {
             Section(tonightText("Needs information or a pantry match")) {
-                ForEach(visibleReview) { review in recipeRow(review, in: .needsReview) }
+                ForEach(rows) { review in recipeRow(review, in: .needsReview, owner: owner) }
             }
         }
     }
 
-    @ViewBuilder private var importedRecipes: some View {
-        ForEach(visibleSources) { source in
+    @ViewBuilder private func importedRecipes(_ sources: [TonightMealModel.Source], owner: PinOwner?) -> some View {
+        ForEach(sources) { source in
             Button { sourceToReview = source } label: {
                 VStack(alignment: .leading) {
                     Text(source.recipe.title)
                     Text(tonightText("Saved source — review servings and ingredient amounts")).font(.caption)
                 }
             }.accessibilityIdentifier("tonight.source.\(source.id)")
-            pinButton(.imported(source.id))
+            pinButton(.imported(source.id), as: owner)
         }
     }
 
@@ -1194,10 +1201,8 @@ struct TonightEntry: View {
             discoveryRecipeID = recipe.id
             return
         }
-        let section: RecipeSection = model.suggestions.contains(review) ? .matches : .needsReview
-        let rows = section == .matches ? visibleSuggestions : visibleReview
-        guard let index = rows.firstIndex(where: { $0.id == recipe.id }) else { return }
-        openRecipe = OpenRecipe(id: recipe.id, section: section, index: index)
+        guard let position = recipePosition(review.id) else { return }
+        openRecipe = position
         if let ingredient = recipe.ingredients.first {
             requestedIngredient = IngredientAnchor(recipe: recipe.id, ingredient: ingredient.id)
         }
@@ -1232,10 +1237,8 @@ struct TonightEntry: View {
             return
         }
         if openRecipe?.id != route.recipe.id {
-            let section: RecipeSection = model.suggestions.contains(review) ? .matches : .needsReview
-            let rows = section == .matches ? visibleSuggestions : visibleReview
-            guard let index = rows.firstIndex(where: { $0.id == review.id }) else { return }
-            openRecipe = OpenRecipe(id: review.id, section: section, index: index)
+            guard let position = recipePosition(review.id) else { return }
+            openRecipe = position
         }
         requestedIngredient = IngredientAnchor(recipe: review.id, ingredient: route.ingredient)
     }
@@ -1247,22 +1250,22 @@ struct TonightEntry: View {
     private func expansion(_ id: UUID, in section: RecipeSection) -> Binding<Bool> {
         Binding(get: { openRecipe?.id == id }, set: { expanded in
             if expanded {
-                let rows = section == .matches ? visibleSuggestions : visibleReview
-                guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
-                openRecipe = OpenRecipe(id: id, section: section, index: index)
+                guard let position = recipePosition(id, in: section) else { return }
+                openRecipe = position
             } else if openRecipe?.id == id {
                 closeRecipe()
             }
         })
     }
-    @ViewBuilder private func recipeRow(_ review: PantryMealMatcher.Review, in section: RecipeSection) -> some View {
+    @ViewBuilder private func recipeRow(_ review: PantryMealMatcher.Review, in section: RecipeSection,
+                                        owner: PinOwner?) -> some View {
         DisclosureGroup(isExpanded: expansion(review.id, in: section)) {
             NavigationLink(dinnerText("Private meal feedback")) {
                 MealFeedbackEntry(ledger: ledger, source: .recipe(id: review.id, revision: review.recipe.revision),
                                   title: review.recipe.title)
             }
             Button(tonightText("Review recipe facts")) { recipeToReview = review.recipe }
-            pinButton(.reviewed(review.id))
+            pinButton(.reviewed(review.id), as: owner)
             ForEach(Array((review.eligibility.blocked + review.eligibility.unresolved + review.eligibility.softDifferences).enumerated()), id: \.offset) { _, issue in
                 Text(tonightIssue(issue))
             }
@@ -1594,18 +1597,24 @@ struct TonightEntry: View {
         let zone = ledger.workspace.shops.first(where: { $0.id == destination })?.basis.timeZoneIdentifier
         return zone.flatMap(TimeZone.init(identifier:)) ?? .current
     }
-    private func visiblePin(_ id: CookSoonPin.Recipe) -> Bool {
-        guard pinnedOnly else { return true }
-        guard let owner = scope?.adult.mealFeedbackOwner else { return false }
-        return ledger.workspace.cookSoonPins.contains(.init(owner: owner, recipe: id))
+    private typealias PinOwner = (scope: Scope, digest: String)
+    private var pinOwner: PinOwner? {
+        scope.map { (scope: $0, digest: $0.adult.mealFeedbackOwner) }
     }
-    private func visible(_ template: MealTemplate) -> Bool {
-        visiblePin(.reviewed(template.id)) && template.matchesRecipeSearch(query)
+    private func recipeFilter(for owner: PinOwner?) -> TonightMealModel.RecipeFilter {
+        .init(query: query, pinnedOnly: pinnedOnly, pins: ledger.workspace.cookSoonPins, owner: owner?.digest)
     }
-    private var visibleSuggestions: [PantryMealMatcher.Review] { visibleRows(model.suggestions, in: .matches) }
-    private var visibleReview: [PantryMealMatcher.Review] { visibleRows(model.needsReview, in: .needsReview) }
-    private func visibleRows(_ ranked: [PantryMealMatcher.Review], in section: RecipeSection) -> [PantryMealMatcher.Review] {
-        var rows = ranked.filter { visible($0.recipe) && $0.id != openRecipe?.id }
+    private func recipePosition(_ id: UUID, in requested: RecipeSection? = nil) -> OpenRecipe? {
+        let sections = model.recipeSections
+        let section = requested ?? (sections.matches.contains { $0.id == id } ? .matches : .needsReview)
+        let ranked = section == .matches ? sections.matches : sections.needsReview
+        let rows = visibleRows(ranked, in: section, filter: recipeFilter(for: pinnedOnly ? pinOwner : nil))
+        guard let index = rows.firstIndex(where: { $0.id == id }) else { return nil }
+        return OpenRecipe(id: id, section: section, index: index)
+    }
+    private func visibleRows(_ ranked: [PantryMealMatcher.Review], in section: RecipeSection,
+                             filter: TonightMealModel.RecipeFilter) -> [PantryMealMatcher.Review] {
+        var rows = ranked.filter { $0.id != openRecipe?.id && filter.matches($0.recipe) }
         // Matching can move a recipe to the other section. Keep this disclosure in its current
         // list slot until it closes, while displaying its live stock and eligibility.
         if let openRecipe, openRecipe.section == section,
@@ -1614,15 +1623,10 @@ struct TonightEntry: View {
         }
         return rows
     }
-    private var visibleSources: [TonightMealModel.Source] {
-        (model.input?.sources ?? []).filter {
-            visiblePin(.imported($0.id)) && PrivateRecipeSearch.matches(query, title: $0.recipe.title, ingredients: $0.recipe.ingredients)
-        }
-    }
-    @ViewBuilder private func pinButton(_ recipe: CookSoonPin.Recipe) -> some View {
-        if let original = scope {
-            RecipePinButton(ledger: ledger, recipe: recipe, owner: original.adult.mealFeedbackOwner,
-                            authorize: { scope == original })
+    @ViewBuilder private func pinButton(_ recipe: CookSoonPin.Recipe, as owner: PinOwner?) -> some View {
+        if let owner {
+            RecipePinButton(ledger: ledger, recipe: recipe, owner: owner.digest,
+                            authorize: { scope == owner.scope })
         }
     }
     private func canLinkProducts(for recipe: MealTemplate) -> Bool {

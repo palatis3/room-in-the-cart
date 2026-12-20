@@ -240,8 +240,9 @@ struct LedgerHomeView: View {
                 let dinner = dinnerPantry.status(in: shop, ledger: model)
                 let excluded = dinner.excludedFromBuying
                 let layout = model.workspace.listLayout
-                let fullGroups = layout.groups(shop: shop, excluding: excluded)
-                let outstanding = fullGroups.reduce(0) { $0 + $1.lines.count }
+                let groups = layout.groups(shop: shop, search: model.search, excluding: excluded)
+                let outstanding = model.search.isEmpty ? groups.reduce(0) { $0 + $1.lines.count }
+                    : layout.outstandingCount(in: shop, excluding: excluded)
                 let count = groceryBuyingCount(outstanding, pending: dinner.pendingIDs.count)
                 let checked = shop.recentlyChecked.filter { !$0.isHandled }
                 let subtotal = shop.pickedCartSubtotal
@@ -255,7 +256,6 @@ struct LedgerHomeView: View {
                     }
                 } else { controls(shop, count: count, checked: checked.count, pending: !dinner.pendingIDs.isEmpty) }
                 ScrollViewReader { reader in
-                    let groups = model.search.isEmpty ? fullGroups : layout.groups(shop: shop, search: model.search, excluding: excluded)
                     // Let the rows grow with Dynamic Type while keeping the first grocery near the entry field.
                     JournalList(sectionSpacing: 8) {
                         if model.needsListSaveRecovery {
@@ -342,11 +342,19 @@ struct LedgerHomeView: View {
                     }
                     .onChange(of: returnToLine) { _, line in
                         guard let line else { return }
-                        reader.scrollTo(line, anchor: .center)
+                        // A search or an aisle filter can change while a pick is
+                        // saving. Only scroll to a row that is still displayed.
+                        let visible = groups.lazy.flatMap(\.lines)
+                        guard let target = visible.first(where: { $0.id == line })?.id ?? visible.first?.id else {
+                            returnToLine = nil
+                            focus = checked.isEmpty ? .empty : .undo
+                            return
+                        }
+                        reader.scrollTo(target, anchor: .center)
                         Task { @MainActor in
                             await Task.yield()
                             guard returnToLine == line else { return }
-                            focus = .line(line)
+                            focus = .line(target)
                             returnToLine = nil
                         }
                     }
@@ -471,7 +479,7 @@ struct LedgerHomeView: View {
         let typedBatches = shop.directEntryBatchIDs
         let departmentChoices = model.workspace.listLayout.departmentChoices(in: shop)
         let groceryRow = { (line: ShoppingLine) in
-            row(line, shop: shop, packages: packages[line.id] ?? [], typedBatches: typedBatches,
+            row(line, shop: shop, groups: groups, packages: packages[line.id] ?? [], typedBatches: typedBatches,
                 exclusions: exclusions[line.id], departmentChoices: departmentChoices)
                 .id(line.id)
         }
@@ -924,7 +932,8 @@ struct LedgerHomeView: View {
         return saved
     }
 
-    private func row(_ line: ShoppingLine, shop: ShoppingLedger, packages: [BasketPackage], typedBatches: Set<UUID>,
+    private func row(_ line: ShoppingLine, shop: ShoppingLedger, groups: [LedgerListLayout.Group],
+                     packages: [BasketPackage], typedBatches: Set<UUID>,
                      exclusions: String?, departmentChoices: [String]) -> some View {
         let measure = TripMeasure(shop, line: line, packages: packages)
         let contributions = shop.contributions(forLineID: line.id)
@@ -948,14 +957,16 @@ struct LedgerHomeView: View {
                     sheet = .stopReview(shop: shop.id, stop: shop.currentStop.id, line: line.id)
                     return
                 }
-                let visible = model.workspace.listLayout.groups(shop: shop, search: model.search, excluding: dinnerPantry.status(in: shop, ledger: model).excludedFromBuying).flatMap(\.lines)
-                let index = visible.firstIndex { $0.id == line.id }
+                // Move focus in the order the shopper tapped, without repeating
+                // the pantry check, search and aisle sort during this gesture.
+                let visible = groups.flatMap { $0.lines.map(\.id) }
+                let index = visible.firstIndex(of: line.id)
                 let next = index.flatMap { index in
                     visible.dropFirst(index + 1).first ?? visible.prefix(index).last
                 }
                 Task {
                     guard await changeCheck(line, shop: shop, checked: true) else { focus = .error; return }
-                    if UIAccessibility.isVoiceOverRunning, let next { returnToLine = next.id }
+                    if UIAccessibility.isVoiceOverRunning, let next { returnToLine = next }
                     else if next == nil { focus = .undo }
                 }
             } label: {

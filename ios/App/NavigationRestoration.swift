@@ -99,6 +99,7 @@ final class NavigationSnapshotStore {
     private weak var household: HouseholdModel?
     private weak var access: WorkspaceAccess?
     private var subscriptions: Set<AnyCancellable> = []
+    private var pendingReconciliation = false
     private var suspended = false
     private var sawLiveHousehold = false
     private var resumingHousehold = false
@@ -116,7 +117,16 @@ final class NavigationSnapshotStore {
         for publisher in [app.objectWillChange.eraseToAnyPublisher(), ledger.objectWillChange.eraseToAnyPublisher(),
                           household.objectWillChange.eraseToAnyPublisher(), access.objectWillChange.eraseToAnyPublisher()] {
             publisher.sink { [weak self] _ in
-                Task { @MainActor [weak self] in await Task.yield(); self?.reconcile() }
+                // A single save can publish several properties. Validate the
+                // final state once, after those synchronous changes settle.
+                // Scope revocation above still invalidates routes immediately.
+                guard let self, !self.pendingReconciliation else { return }
+                self.pendingReconciliation = true
+                Task { @MainActor [weak self] in
+                    await Task.yield()
+                    self?.pendingReconciliation = false
+                    self?.reconcile()
+                }
             }.store(in: &subscriptions)
         }
         reconcile()
@@ -125,6 +135,7 @@ final class NavigationSnapshotStore {
         switch tab { case .shop: shopPath; case .pantry: pantryPath; case .dinners: dinnersPath; case .records: recordsPath }
     }
     func select(_ tab: AdultTab) {
+        guard selection != tab || snapshot.selection != tab else { return }
         selection = tab; snapshot.selection = tab; store.save(snapshot)
     }
     func setPath(_ path: [RestorableDestination], for tab: AdultTab) {
@@ -153,7 +164,11 @@ final class NavigationSnapshotStore {
     func reconcile() {
         guard !suspended, let household, let access else { return }
         if household.usesScopedHouseholdRoot {
-            snapshot = .empty; selection = snapshot.selection; publishPaths(shop: [], pantry: [], dinners: [], records: []); store.save(snapshot)
+            let needsReset = !sawLiveHousehold || snapshot != .empty
+            snapshot = .empty
+            if selection != snapshot.selection { selection = snapshot.selection }
+            publishPaths(shop: [], pantry: [], dinners: [], records: [])
+            if needsReset { store.save(snapshot) }
             sawLiveHousehold = true; return
         }
         let live = contextualScope(household)

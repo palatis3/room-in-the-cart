@@ -277,6 +277,84 @@ import RecordArchive
         XCTAssertNil(ledger)
     }
 
+    func testReceiptSaveReplacesAnInFlightHistoryPageAndRejectsItsLateCompletion() async throws {
+        let f = try await fixture()
+        let repository = PantryRepository(store: f.store, mutationGate: f.gate, authorize: { true })
+        f.cleanup.track(repository)
+        let generation = UUID()
+        var pages = ReceiptHistoryPages()
+        let original = try XCTUnwrap(pages.begin(generation: generation))
+        let beforeSave = try await repository.acquisitionHistory()
+        XCTAssertTrue(beforeSave.isEmpty)
+
+        let review = try await repository.reviewReceipt(receiptDraft(f.store), expected: f.store.inventoryState(), at: now)
+        try await repository.applyReceipt(review, at: now)
+        pages.reload(generation: generation)
+        XCTAssertTrue(pages.loading)
+        XCTAssertNil(pages.begin(generation: UUID()), "A different workspace must not consume this refresh")
+        let reload = try XCTUnwrap(pages.begin(generation: generation))
+        XCTAssertNil(pages.cursor)
+        XCTAssertNil(pages.begin(generation: generation))
+
+        // The old read completes between the new request starting and its first page arriving.
+        pages.append(beforeSave, for: original, hasReviewedPurchases: false, permittedLines: nil)
+        pages.finish(original)
+        XCTAssertTrue(pages.loading)
+        XCTAssertTrue(pages.hasMore)
+        XCTAssertEqual(pages.request, reload)
+        let current = try await repository.acquisitionHistory(after: pages.cursor)
+        pages.append(current, for: reload, hasReviewedPurchases: true, permittedLines: nil)
+        pages.finish(reload)
+        XCTAssertEqual(pages.facts, review.facts)
+        XCTAssertEqual(pages.cursor, review.facts.last?.id)
+        XCTAssertTrue(pages.hasPutaway)
+        XCTAssertFalse(pages.loading)
+        XCTAssertFalse(pages.hasMore)
+    }
+
+    func testCancelledHistoryReadsCanRetryBothReceiptAndStandalonePrices() async throws {
+        let f = try await fixture()
+        let repository = PantryRepository(store: f.store, mutationGate: f.gate, authorize: { true })
+        f.cleanup.track(repository)
+        var draft = try receiptDraft(f.store)
+        draft.lines[0].paid = "4.20"
+        let review = try await repository.reviewReceipt(draft, expected: f.store.inventoryState(), at: now)
+        try await repository.applyReceipt(review, at: now)
+        let shelf = PrivatePriceEvidence(id: UUID(), source: .shelf, name: "Arroz", store: "Mercado",
+            date: now, currencyCode: "MXN", amountMinor: 1900, pack: nil, sourceText: "Arroz")
+        try await repository.savePrice(shelf, expected: f.store.inventoryState(), at: now)
+        let state = try await f.store.inventoryState()
+
+        // Cancel from the access check after the database returns the receipt rows.
+        // Price history first checks the inventory state and reads standalone prices.
+        var checksUntilCancellation = 2
+        let reader = PantryRepository(store: f.store, authorize: {
+            checksUntilCancellation -= 1
+            if checksUntilCancellation == 0 { withUnsafeCurrentTask { $0?.cancel() } }
+            return true
+        })
+        f.cleanup.track(reader)
+        let receipts = Task { @MainActor in try await reader.acquisitionHistory() }
+        do {
+            _ = try await receipts.value
+            XCTFail("A cancelled history read returned receipt lines")
+        } catch is CancellationError {}
+        checksUntilCancellation = 4
+        let prices = Task { @MainActor in try await reader.pricePage() }
+        do {
+            _ = try await prices.value
+            XCTFail("A cancelled price read returned private prices")
+        } catch is CancellationError {}
+
+        let history = try await reader.acquisitionHistory()
+        XCTAssertEqual(history, review.facts)
+        let page = try await reader.pricePage()
+        XCTAssertEqual(page.state, state)
+        XCTAssertEqual(page.standalone, [shelf])
+        XCTAssertEqual(page.receipts, [try PrivatePriceEvidence(receipt: XCTUnwrap(history.first))])
+        XCTAssertFalse(page.hasMore)
+    }
+
     func testItemPricesDistinguishReceiptTotalsFilterMissesAndIncompletePages() async throws {
         let f = try await fixture()
         let repository = PantryRepository(store: f.store, mutationGate: f.gate, authorize: { true })

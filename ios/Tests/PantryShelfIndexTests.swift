@@ -4,10 +4,47 @@ import XCTest
 
 final class PantryShelfIndexTests: XCTestCase {
     private let origin = UUID()
-    private func lot(_ name: String, _ location: InventoryLocation, _ label: InventoryNamedPlace? = nil) -> InventoryLot {
-        InventoryLot(id: UUID(), foodID: UUID(), name: name, source: .manual(originID: origin, sourceID: UUID()),
+    private func lot(_ name: String, _ location: InventoryLocation, _ label: InventoryNamedPlace? = nil,
+                     foodID: UUID = UUID(), checked: Date = .distantPast) -> InventoryLot {
+        InventoryLot(id: UUID(), foodID: foodID, name: name, source: .manual(originID: origin, sourceID: UUID()),
             revision: 1, location: location, unit: .count, count: .unknown,
-            observationID: UUID(), confirmedAt: .distantPast, updatedAt: .distantPast, namedPlace: label)
+            observationID: UUID(), confirmedAt: checked, updatedAt: checked, namedPlace: label)
+    }
+
+    func testRepeatedSearchPreservesOrderAndFindsMatchesOutsideSelectedDrawer() throws {
+        let drawer = InventoryNamedPlace(storage: "Blue bin", drawer: "Cajón alto")
+        let exact = PantryShelfFilter.place(.init(location: .freezer, namedPlace: drawer))
+        let first = lot("Café 2", .freezer, drawer), second = lot("Café 2", .freezer, drawer)
+        let last = lot("Café 10", .freezer, drawer), other = lot("Rice", .cupboard, drawer)
+        let lots = [last, other, first, second, lot("Corn", .freezer, drawer)]
+        let stock = try InventoryProjection.build(originID: origin, lots: lots, reservations: [], at: .now)
+        let index = PantryShelfIndex(lots: lots, availability: Array(stock.lots.reversed()))
+        let expected = [first, second].sorted { $0.id.uuidString < $1.id.uuidString } + [last]
+        let matches = index.groups(for: exact, matching: "  CAJON\tcafe  ")
+        XCTAssertEqual(matches.flatMap(\.lots), expected)
+        XCTAssertEqual(matches.first?.repeatedNames, ["café 2"])
+        XCTAssertEqual(index.groups(for: exact, matching: "10").first?.repeatedNames, [])
+        XCTAssertTrue(index.groups(for: exact, matching: "blue rice").isEmpty)
+        XCTAssertTrue(index.hasMatch(inAnyLocation: "blue rice"))
+        XCTAssertFalse(index.hasMatch(inAnyLocation: "rice cafe"))
+        XCTAssertEqual(index.groups(for: .all, matching: "blue rice").flatMap(\.lots), [other])
+        XCTAssertEqual(index.groups(for: .all, matching: "  ").flatMap(\.lots).count, lots.count)
+        for row in stock.lots { XCTAssertEqual(index.availabilityByID[row.id], row) }
+    }
+
+    func testAnotherBatchKeepsTheLatestLotPerFoodAndDistinguishesSimilarNames() throws {
+        let earlier = lot("Café", .cupboard)
+        let first = lot("Café", .fridge, foodID: earlier.foodID, checked: .now)
+        let second = lot("CAFE", .freezer)
+        let unique = lot("Rice", .cupboard)
+        let choices = PantryBatchFoodChoice.choices(in: [first, unique, earlier, second])
+        XCTAssertEqual(choices.count, 3)
+        for lot in [first, second] {
+            let choice = try XCTUnwrap(choices.first { $0.id == lot.foodID })
+            XCTAssertEqual(choice.food, lot)
+            XCTAssertTrue(choice.detail.hasSuffix(lot.packageBatchLabel))
+        }
+        XCTAssertEqual(choices.first { $0.id == unique.foodID }?.distinguishesBatches, false)
     }
 
     func testSearchCombinesFoodAndPlaceWithoutCrossingFiltersOrLosingBatchIdentity() {

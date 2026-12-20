@@ -111,14 +111,33 @@ final class PantryRepository {
         let sourceRows = try await records(.sourceLink, maximum: InventoryProjection.maximumLots, maximumBytes: remainingBytes)
         remainingBytes -= sourceRows.reduce(0) { $0 + $1.payload.count }
         let observationRows = try await records(.observation, maximum: limits.observations, maximumBytes: remainingBytes)
-        let lots = try lotRows.map(PantryPersistenceCodec.lot)
+        let lots = try await Self.decodeLots(lotRows)
+        try requireAccess()
         remainingBytes -= observationRows.reduce(0) { $0 + $1.payload.count }
-        _ = try InventoryLot.splitRoots(in: lots)
         let acquiredLots = try await confirmedReceiptLots(lots, maximumBytes: remainingBytes)
         remainingBytes -= acquiredLots.bytes
+        try requireAccess()
+        let snapshot = try await Self.projectSnapshot(state: initial, lots: lots, lotRows: lotRows, claimRows: claimRows,
+            sourceRows: sourceRows, observationRows: observationRows, receiptLotIDs: acquiredLots.ids,
+            payloadBytes: limits.payloadBytes - remainingBytes, at: now)
+        // The inventory can change while decoding. Check the entire read,
+        // including the projection, before exposing it to the current shopper.
+        try requireAccess()
         let final = try await store.inventoryState()
         try requireAccess()
         guard initial == final else { throw Failure.inconsistentSnapshot }
+        return snapshot
+    }
+
+    @concurrent private static func decodeLots(_ rows: [InventoryRecord]) async throws -> [InventoryLot] {
+        let lots = try rows.map(PantryPersistenceCodec.lot)
+        _ = try InventoryLot.splitRoots(in: lots)
+        return lots
+    }
+
+    @concurrent private static func projectSnapshot(state: InventoryState, lots: [InventoryLot], lotRows: [InventoryRecord],
+        claimRows: [InventoryRecord], sourceRows: [InventoryRecord], observationRows: [InventoryRecord],
+        receiptLotIDs: Set<UUID>, payloadBytes: Int, at now: Date) async throws -> Snapshot {
         let claims = try claimRows.map(PantryPersistenceCodec.reservation)
         let sourceLinks = try sourceRows.map(PantryPersistenceCodec.sourceLink)
         let observations = try observationRows.map(PantryPersistenceCodec.observation)
@@ -148,15 +167,15 @@ final class PantryRepository {
             // This operation writes an unknown first observation only after the shopper
             // explicitly confirms one physical package with unknown usable contents.
             if let intake = history.first, intake.revision == 1, intake.count == .unknown,
-               lot.source == .manual(originID: originID, sourceID: lot.id),
+               lot.source == .manual(originID: state.workspaceID, sourceID: lot.id),
                intake.operationID == PantryProductBatch.homeOperationID(for: lot.id) {
                 singlePackageIntakes.insert(lot.id)
             }
         }
-        return Snapshot(state: final, lots: lots, reservations: claims,
-            availability: try InventoryProjection.build(originID: final.workspaceID, lots: lots, reservations: claims, at: now),
-            receiptAcquiredLots: acquiredLots.ids, latestEstimates: latestEstimates, singlePackageIntakes: singlePackageIntakes,
-            loadedPayloadBytes: limits.payloadBytes - remainingBytes,
+        return Snapshot(state: state, lots: lots, reservations: claims,
+            availability: try InventoryProjection.build(originID: state.workspaceID, lots: lots, reservations: claims, at: now),
+            receiptAcquiredLots: receiptLotIDs, latestEstimates: latestEstimates, singlePackageIntakes: singlePackageIntakes,
+            loadedPayloadBytes: payloadBytes,
             observationCount: observationRows.count,
             lotPayloadBytes: Dictionary(uniqueKeysWithValues: lotRows.map { ($0.key.id, $0.payload.count) }),
             reservationPayloadBytes: Dictionary(uniqueKeysWithValues: claimRows.map { ($0.key.id, $0.payload.count) }))
@@ -606,7 +625,9 @@ final class PantryRepository {
 
     func pricePage(after prior: PantryPricePage? = nil) async throws -> PantryPricePage {
         try requireAccess()
+        try Task.checkCancellation()
         let state = try await store.inventoryState()
+        try requireAccess()
         guard state.active, prior.map({ $0.state == state }) ?? true else { throw PantryReceiptError.stale }
         let limit = 25
         let prices = prior == nil || prior?.nextStandalone != nil
@@ -614,15 +635,33 @@ final class PantryRepository {
         try requireAccess()
         let receipts = prior == nil || prior?.nextReceipt != nil
             ? try await store.acquisitionRows(currentOnly: true, after: prior?.nextReceipt, limit: limit + 1) : []
-        let current = try await store.inventoryState()
         try requireAccess()
-        guard current == state else { throw PantryReceiptError.stale }
         let pricePage = prices.prefix(limit)
         let receiptPage = receipts.prefix(limit)
-        return try .init(standalone: pricePage.map(PantryPriceCodec.evidence),
-                         receipts: receiptPage.map { try PrivatePriceEvidence(receipt: PantryAcquisitionCodec.record($0)) },
-                         nextStandalone: prices.count > limit ? pricePage.last : nil,
-                         nextReceipt: receipts.count > limit ? receiptPage.last?.id : nil, state: state)
+        let decoded = try await Self.decodePriceRows(pricePage, receipts: receiptPage)
+        // A correction or erasure can commit while the page is being decoded.
+        try requireAccess()
+        let current = try await store.inventoryState()
+        try requireAccess()
+        try Task.checkCancellation()
+        guard current == state else { throw PantryReceiptError.stale }
+        return .init(standalone: decoded.standalone, receipts: decoded.receipts,
+                     nextStandalone: prices.count > limit ? pricePage.last : nil,
+                     nextReceipt: receipts.count > limit ? receiptPage.last?.id : nil, state: state)
+    }
+
+    @concurrent private static func decodePriceRows(_ prices: ArraySlice<InventoryPriceRow>,
+                                                    receipts: ArraySlice<InventoryAcquisitionRow>) async throws
+        -> (standalone: [PrivatePriceEvidence], receipts: [PrivatePriceEvidence]) {
+        let standalone = try prices.map { row in
+            try Task.checkCancellation()
+            return try PantryPriceCodec.evidence(row)
+        }
+        let paid = try receipts.map { row in
+            try Task.checkCancellation()
+            return try PrivatePriceEvidence(receipt: PantryAcquisitionCodec.record(row))
+        }
+        return (standalone, paid)
     }
 
     func verifyPriceSource(_ value: PrivatePriceEvidence, expected: InventoryState) async throws {
@@ -758,7 +797,7 @@ final class PantryRepository {
             let rows = try await store.acquisitionRows(firstRevisionOnly: true, after: cursor, limit: 200)
             remainingBytes -= rows.reduce(0) { $0 + $1.payload.count }
             guard remainingBytes >= 0, purchases.count + rows.count <= limits.observations else { throw InventoryError.capacity }
-            let page = try await Self.decodeStaplePurchases(rows)
+            let page = try await Self.decodeAcquisitions(rows)
             purchases.append(contentsOf: page)
             cursor = rows.count == 200 ? rows.last?.id : nil
         } while cursor != nil
@@ -767,9 +806,12 @@ final class PantryRepository {
         return purchases
     }
 
-    @concurrent private static func decodeStaplePurchases(_ rows: [InventoryAcquisitionRow]) async throws -> [ReceiptAcquisition] {
+    @concurrent private static func decodeAcquisitions(_ rows: [InventoryAcquisitionRow]) async throws -> [ReceiptAcquisition] {
         try Task.checkCancellation()
-        return try rows.map(PantryAcquisitionCodec.record)
+        return try rows.map { row in
+            try Task.checkCancellation()
+            return try PantryAcquisitionCodec.record(row)
+        }
     }
 
     func weeklyPurchaseReview(_ baseline: WeeklyCostBaseline, pickup: ReceiptAcquisition.SavedPickup,
@@ -807,9 +849,13 @@ final class PantryRepository {
 
     func acquisitionHistory(receiptID: UUID? = nil, after: UUID? = nil, limit: Int = 30) async throws -> [ReceiptAcquisition] {
         try requireAccess()
+        try Task.checkCancellation()
         let rows = try await store.acquisitionRows(receiptID: receiptID, after: after, limit: limit)
         try requireAccess()
-        return try rows.map(PantryAcquisitionCodec.record)
+        let page = try await Self.decodeAcquisitions(rows)
+        try requireAccess()
+        try Task.checkCancellation()
+        return page
     }
 
     func reviewReceipt(_ draft: ReceiptImportDraft, expected: InventoryState, at now: Date) async throws -> PantryReceiptReview {

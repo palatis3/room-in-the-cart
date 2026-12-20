@@ -80,6 +80,7 @@ enum LedgerCheckoutAdapter {
         let activeLines = shop.purchaseReviewLines.filter(shop.belongsInCurrentBasket)
         let activeByID = Dictionary(uniqueKeysWithValues: activeLines.map { ($0.id, $0) })
         guard !activeLines.isEmpty || canReviewRemovals(shop, previous: previous) else { throw LedgerCheckoutError.emptyList }
+        let sources = try shop.checkoutSources()
         let sameBasis = previous?.ledgerBasis == shop.basis
         let itemPackages = shop.itemPackages
         var selectedPacks: [UUID: LedgerPackSelection] = [:]
@@ -87,7 +88,7 @@ enum LedgerCheckoutAdapter {
             try selection.validateReference(in: shop)
             guard !usedForDinner.contains(selection.lineID), let line = activeByID[selection.lineID], let workspaceID else { continue }
             if let pick = line.tripPick {
-                guard let packages = try shop.physicalPackages(for: line, requested: shop.quantity(forLineID: line.id),
+                guard let packages = try shop.physicalPackages(for: line, requested: sources[line.id]?.quantity,
                                                                sourcePackages: itemPackages[line.id] ?? []),
                       try selection.describes(pick, packages: packages) else { continue }
             }
@@ -103,10 +104,11 @@ enum LedgerCheckoutAdapter {
         }
         let priorPackLineIDs = Set(previous?.ledgerPackSelections.map(\.lineID) ?? [])
         let reviewedPackLineIDs = Set(packSelections.filter { $0.shopID == shop.id }.map(\.lineID)).union(priorPackLineIDs)
+        let previousByID = Dictionary(uniqueKeysWithValues: (previous?.basket?.current.lines ?? []).map { ($0.id, $0) })
         let itemExclusions = shop.itemExclusions
         let sourceLines = try activeLines.compactMap { line -> BasketLine? in
             if usedForDinner.contains(line.id) || selectedPacks[line.id]?.isNoPurchase == true { return nil }
-            let requested = try shop.quantity(forLineID: line.id)
+            let requested = sources[line.id]?.quantity
             guard let quantity = line.tripPick?.amount ?? requested else { throw LedgerCheckoutError.missingQuantity }
             let exclusions = itemExclusions[line.id] ?? []
             if let selection = selectedPacks[line.id], let purchased = selection.purchasedQuantity, let price = selection.selectedResult.totalCost {
@@ -117,25 +119,26 @@ enum LedgerCheckoutAdapter {
             }
             let sourcePacks = itemPackages[line.id] ?? []
             let packs = try line.tripPick == nil ? sourcePacks : shop.physicalPackages(for: line, requested: requested, sourcePackages: sourcePacks) ?? []
-            let old = previous?.basket?.current.lines.first { old in
+            let retainedCost = previousByID[line.id].flatMap { old -> CostEvidence? in
+                guard sameBasis, !priorPackLineIDs.contains(line.id) else { return nil }
                 let matchesPick = line.tripPick != nil && old.quantity.unit == quantity.unit &&
                     old.quantity.amount == quantity.amount && old.quantity.confirmedConversion == quantity.confirmedConversion
-                return old.id == line.id && old.name == line.name && (old.quantity == quantity || matchesPick) &&
-                    (old.itemExclusions ?? []) == exclusions && (old.packages ?? []) == packs
+                guard old.name == line.name, old.quantity == quantity || matchesPick,
+                      (old.itemExclusions ?? []) == exclusions, (old.packages ?? []) == packs else { return nil }
+                return old.expectedCost
             }
-            let retainedCost = sameBasis && !priorPackLineIDs.contains(line.id) ? old?.expectedCost : nil
             return BasketLine(id: line.id, name: line.name, quantity: quantity,
                               expectedCost: retainedCost ?? .unknown(reason: pTr("Recheck the price for this shop")),
                               itemExclusions: exclusions, packages: packs)
         }
         var needs: [AllocationNeed] = [], details: [PickupNeedDetail] = []
         for line in sourceNeedLines where !handChecked.contains(line.id) {
-            guard let sourceQuantity = try shop.quantity(forLineID: line.id) else {
+            guard let source = sources[line.id], let sourceQuantity = source.quantity else {
                 if activeByID[line.id] == nil { continue }
                 throw LedgerCheckoutError.missingQuantity
             }
             let sourceAmount = sourceQuantity.amount
-            let named = try namedReservations(shop: shop, lineID: line.id, unit: sourceQuantity.unit, bindings: bindings)
+            let named = try namedReservations(shop: shop, contributions: source.contributions, unit: sourceQuantity.unit, bindings: bindings)
             let namedAmount = named.amount
             needs += named.needs
             details += named.details
@@ -144,25 +147,29 @@ enum LedgerCheckoutAdapter {
             // Twelve typed wraps with 6 + 4 + 2 linked portions have no residual.
             let remainder = try sourceAmount.subtracting(namedAmount)
             if remainder > .zero {
-                let measure = GroceryCountMeasure(quantity: sourceQuantity, literal: sourceQuantity.originalLiteral, name: line.name)
-                let portion = measure == .plain ? Quantity(amount: remainder, unit: sourceQuantity.unit, originalLiteral: sourceQuantity.originalLiteral)
-                    : sourceQuantity.projectedBalance(remainder, named: line.name)
+                let portion: Quantity
+                if remainder == sourceAmount {
+                    portion = sourceQuantity
+                } else {
+                    let measure = GroceryCountMeasure(quantity: sourceQuantity, literal: sourceQuantity.originalLiteral, name: line.name)
+                    portion = measure == .plain ? Quantity(amount: remainder, unit: sourceQuantity.unit, originalLiteral: sourceQuantity.originalLiteral)
+                        : sourceQuantity.projectedBalance(remainder, named: line.name)
+                }
                 needs.append(AllocationNeed(id: line.id, orderLineID: line.id, name: line.name, amount: portion, priority: .required))
-                details.append(PickupNeedDetail(id: line.id, mealName: line.name, exclusions: shop.contributions(forLineID: line.id).flatMap(\.exclusions), scheduledDay: nil, leadTimeMinutes: nil, completedSteps: []))
+                details.append(PickupNeedDetail(id: line.id, mealName: line.name, exclusions: source.contributions.flatMap(\.exclusions), scheduledDay: nil, leadTimeMinutes: nil, completedSteps: []))
             }
         }
         // A checkout deferral belongs to this shop even though its source line
         // stays in the editable list. Undo is the explicit way to buy it again.
         var deferredLineIDs = Set<UUID>()
-        if let previous, previous.id == shop.id, let basket = previous.basket {
-            let basketIDs = Set(basket.current.lines.map(\.id))
+        if let previous, previous.id == shop.id, previous.basket != nil {
             let sourceIDs = Set(shop.lines.map(\.id))
             let linesByID = Dictionary(uniqueKeysWithValues: sourceLines.map { ($0.id, $0) })
             let needsByLine = Dictionary(grouping: needs, by: \.orderLineID)
             let carriedByLine = Dictionary(grouping: previous.carriedMeals, by: \.orderLineID)
             for deferred in previous.deferred where deferred.sourceShopID == shop.id && deferred.status == "review" {
                 let original = deferred.line
-                guard sourceIDs.contains(original.id), !basketIDs.contains(original.id) else { continue }
+                guard sourceIDs.contains(original.id), previousByID[original.id] == nil else { continue }
                 guard let line = linesByID[original.id], line.name == original.name, line.quantity == original.quantity,
                       line.itemExclusions == original.itemExclusions, line.packages == original.packages,
                       needsByLine[line.id] == carriedByLine[line.id] else {
@@ -171,7 +178,16 @@ enum LedgerCheckoutAdapter {
                 deferredLineIDs.insert(line.id)
             }
         }
-        let lines = sourceLines.filter { !deferredLineIDs.contains($0.id) }
+        let purchases = sourceLines.filter { !deferredLineIDs.contains($0.id) }
+        let lines: [BasketLine]
+        if let basket = previous?.basket, previous?.id == shop.id {
+            // BasketPlan.apply updates existing rows in place and appends new rows.
+            // A restored grocery can therefore follow groceries entered after it.
+            let byID = Dictionary(uniqueKeysWithValues: purchases.map { ($0.id, $0) })
+            lines = basket.current.lines.compactMap { byID[$0.id] } + purchases.filter { previousByID[$0.id] == nil }
+        } else {
+            lines = purchases
+        }
         let plannedNeeds = needs.filter { activeByID[$0.orderLineID] != nil && !deferredLineIDs.contains($0.orderLineID) }
         let preview = shop.basis.retailerPreview
         guard let observedAt = preview?.capturedAt ?? shop.revisions.last?.createdAt else { throw LedgerCheckoutError.staleSource }
@@ -202,8 +218,9 @@ enum LedgerCheckoutAdapter {
         }
         let proposal: BasketProposal?
         if let basket = previous?.basket, !unchanged {
-            var changes = lines.filter { line in basket.current.lines.first(where: { $0.id == line.id }) != line }.map(BasketChange.upsert)
-            changes += basket.current.lines.filter { old in !lines.contains(where: { $0.id == old.id }) }.map { .remove($0.id) }
+            let lineIDs = Set(lines.map(\.id))
+            var changes = lines.filter { previousByID[$0.id] != $0 }.map(BasketChange.upsert)
+            changes += basket.current.lines.filter { !lineIDs.contains($0.id) }.map { .remove($0.id) }
             // Basis-only and purpose-only reviews still make a fresh revision,
             // so an old frozen snapshot cannot stand for newly reviewed terms.
             if changes.isEmpty { changes = lines.map(BasketChange.upsert) }
@@ -253,9 +270,15 @@ enum LedgerCheckoutAdapter {
 
     static func namedReservations(shop: ShoppingLedger, lineID: UUID, unit: UnitOfMeasure, bindings: [DinnerPortionBinding]) throws
         -> (amount: Rational, needs: [AllocationNeed], details: [PickupNeedDetail]) {
+        try namedReservations(shop: shop, contributions: shop.contributions(forLineID: lineID), unit: unit, bindings: bindings)
+    }
+
+    static func namedReservations(shop: ShoppingLedger, contributions: [LedgerContribution], unit: UnitOfMeasure, bindings: [DinnerPortionBinding]) throws
+        -> (amount: Rational, needs: [AllocationNeed], details: [PickupNeedDetail]) {
         var needs: [AllocationNeed] = [], details: [PickupNeedDetail] = []
         var namedAmount = Rational.zero
-        for contribution in shop.contributions(forLineID: lineID) {
+        for contribution in contributions {
+            let lineID = contribution.lineID
             if contribution.isHandCheckedUnmeasuredIngredient { continue }
             guard contribution.source.isMeal || contribution.source.isProtected else { continue }
             guard let quantity = contribution.quantity, let amount = try quantity.converted(to: unit) else { throw LedgerCheckoutError.missingQuantity }
@@ -409,6 +432,45 @@ struct PickupIngredientListLink: View {
     }
 }
 
+/// One display pass over the current private list. Eligibility here is only a presentation hint.
+struct LedgerCheckoutAmounts {
+    let shop: ShoppingLedger
+    let workspaceID: UUID?
+    let lines: [ShoppingLine]
+    let handChecked: Set<UUID>
+    private let inputs: ShoppingLedger.QuantityInputs
+    private let directBatches: Set<UUID>
+
+    init(shop: ShoppingLedger, workspaceID: UUID?) {
+        self.shop = shop
+        self.workspaceID = workspaceID
+        lines = shop.lines.filter { !$0.isTrashed && !$0.isHandled }
+        handChecked = shop.handCheckedOnlyLineIDs
+        inputs = shop.quantityInputsByLine()
+        directBatches = shop.directEntryBatchIDs
+    }
+
+    func matches(_ current: ShoppingLedger?, workspaceID: UUID?) -> Bool {
+        self.workspaceID == workspaceID && current == shop
+    }
+
+    func requested(_ line: ShoppingLine) -> Quantity? { try? inputs.quantity(for: line) }
+
+    /// Never replace a merged, measured, checked, allocated or package-only request with one number.
+    func editableAmount(_ line: ShoppingLine) -> LedgerContribution? {
+        guard let members = inputs.members[line.id], members.count == 1,
+              members[0].quantity == nil, members[0].reviewedPackages == nil,
+              shop.belongsInCurrentBasket(line) else { return nil }
+        return shop.ordinaryQuantitySource(for: line, contributions: members, typedItemBatches: directBatches)
+    }
+
+    var firstEditable: ShoppingLine? { lines.first { editableAmount($0) != nil } }
+
+    var firstMissing: ShoppingLine? {
+        lines.first { !handChecked.contains($0.id) && shop.belongsInCurrentBasket($0) && requested($0) == nil }
+    }
+}
+
 struct LedgerCheckoutEntry: View {
     @ObservedObject var ledger: LedgerModel
     @ObservedObject var pickup: PickupModel
@@ -475,7 +537,8 @@ struct LedgerCheckoutEntry: View {
                 .sheet(item: $correcting) { source in
                     NavigationStack {
                         LedgerContributionEditor(model: ledger, shopID: shop.id, contribution: source, forCheckout: true,
-                            authorize: { sourceIsCurrent && ledger.shop?.id == shop.id && pickup.canEditPrivateShoppingList(shop.id) })
+                            authorize: { sourceIsCurrent && !ledger.isRecoveredCopy && ledger.shop?.id == shop.id &&
+                                pickup.canEditPrivateShoppingList(shop.id) })
                     }
                 }
                 .onChange(of: ledger.revision) { _, revision in
@@ -494,15 +557,17 @@ struct LedgerCheckoutEntry: View {
     @ViewBuilder private func checkoutList(_ shop: ShoppingLedger) -> some View {
         let saved = pickup.journeys.first(where: { $0.id == shop.id })
         let hasPreview = LedgerCheckoutAdapter.hasPreview(shop, previous: saved)
-        checkoutSource(shop, saved: saved, hasPreview: hasPreview)
+        let amounts = LedgerCheckoutAmounts(shop: shop, workspaceID: ledger.sourceWorkspaceID)
+        let canEdit = canEditAmount(in: shop)
+        checkoutSource(shop, saved: saved, hasPreview: hasPreview, firstMissing: canEdit ? amounts.firstEditable : nil)
         if let proof = shop.initialCheckoutChange {
             NavigationLink(SavedCheckoutChangeView.title) {
                 SavedCheckoutChangeView(proof: proof, shopID: shop.id)
             }.accessibilityIdentifier("oneChange.savedReview")
         }
-        editableLines(shop)
+        editableLines(amounts, canEdit: canEdit)
         if hasPreview {
-            Button(shopText("Preview checkout")) { Task { await prepare() } }
+            Button(shopText("Preview checkout")) { Task { await prepare(amounts) } }
                 .buttonStyle(PrimaryAction()).accessibilityIdentifier("checkoutReview.prepare")
         }
         if let missingLineID,
@@ -519,20 +584,20 @@ struct LedgerCheckoutEntry: View {
         }
     }
 
-    /// Never replace a merged, measured, checked, allocated or package-only request with one number.
-    private func editableAmount(_ line: ShoppingLine, shop: ShoppingLedger) -> LedgerContribution? {
-        guard sourceIsCurrent, !ledger.isRecoveredCopy, !ledger.hasPendingSave,
-              pickup.canEditPrivateShoppingList(shop.id), shop.belongsInCurrentBasket(line),
-              let source = shop.ordinaryQuantitySource(for: line, contributions: shop.contributions(forLineID: line.id),
-                                                       typedItemBatches: shop.directEntryBatchIDs),
-              source.quantity == nil, source.reviewedPackages == nil else { return nil }
-        return source
+    private func canEditAmount(in shop: ShoppingLedger) -> Bool {
+        sourceIsCurrent && !ledger.isRecoveredCopy && !ledger.hasPendingSave && pickup.canEditPrivateShoppingList(shop.id)
     }
 
-    @ViewBuilder private func checkoutSource(_ shop: ShoppingLedger, saved: PickupJourney?, hasPreview: Bool) -> some View {
+    private func currentCorrection(_ line: ShoppingLine, amounts: LedgerCheckoutAmounts) -> LedgerContribution? {
+        guard let shop = ledger.shop, canEditAmount(in: shop), !ledger.saving,
+              amounts.matches(shop, workspaceID: ledger.sourceWorkspaceID) else { return nil }
+        return amounts.editableAmount(line)
+    }
+
+    @ViewBuilder private func checkoutSource(_ shop: ShoppingLedger, saved: PickupJourney?, hasPreview: Bool,
+                                             firstMissing: ShoppingLine?) -> some View {
         let basis = shop.basis
         let branch = basis.branch.isEmpty ? ledgerText("Store not set") : basis.branch
-        let firstMissing = shop.purchaseReviewLines.first { editableAmount($0, shop: shop) != nil }
         let cue = firstMissing.map { shopFormat("%@ needs an amount. Tap Set amount to update the list.", $0.name) }
         let detail = hasPreview ? (cue ?? shopText("Check the amounts below. Previewing won’t save a draft or place an order."))
             : shopText("There are no groceries to copy for this stop.")
@@ -569,16 +634,15 @@ struct LedgerCheckoutEntry: View {
         }
     }
 
-    @ViewBuilder private func editableLines(_ shop: ShoppingLedger) -> some View {
+    @ViewBuilder private func editableLines(_ amounts: LedgerCheckoutAmounts, canEdit: Bool) -> some View {
+        let shop = amounts.shop
         let restrictions = shop.listExclusions
-        let handChecked = shop.handCheckedOnlyLineIDs
-        let lines = shop.lines.filter { !$0.isTrashed && !$0.isHandled }
-        if !lines.isEmpty {
+        if !amounts.lines.isEmpty {
             Section(shopText("List quantities")) {
-                ForEach(lines) { line in
-                    if let source = editableAmount(line, shop: shop) {
+                ForEach(amounts.lines) { line in
+                    if canEdit, amounts.editableAmount(line) != nil {
                         let restriction = restrictions[line.id]
-                        Button { correcting = source } label: {
+                        Button { correcting = currentCorrection(line, amounts: amounts) } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 ShopActionLabel(line.name, detail: quickGroceryText("Set amount"), systemImage: "number")
                                 checkoutExclusion(restriction)
@@ -590,11 +654,11 @@ struct LedgerCheckoutEntry: View {
                         .accessibilityIdentifier("checkoutReview.amount." + line.id.uuidString)
                     } else {
                         NavigationLink { LedgerIngredientView(model: ledger, shopID: shop.id, lineID: line.id) } label: {
-                            let requested = try? shop.quantity(forLineID: line.id)
+                            let requested = amounts.requested(line)
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(verbatim: line.name).font(.headline).foregroundStyle(Theme.ink)
                                 if let exclusion = restrictions[line.id] { Text(verbatim: exclusion) }
-                                if handChecked.contains(line.id) {
+                                if amounts.handChecked.contains(line.id) {
                                     Text(tonightText("Checked by hand · unmeasured"))
                                     if let pick = line.tripPick {
                                         Text(shelfFormat("Picked · %@", pQuantity(pick.amount)))
@@ -842,18 +906,19 @@ struct LedgerCheckoutEntry: View {
         .shopPaper()
     }
 
-    @MainActor private func prepare() async {
+    @MainActor private func prepare(_ amounts: LedgerCheckoutAmounts) async {
         guard !processingReview else { return }
         processingReview = true
         defer { processingReview = false }
         await pickup.load()
-        guard sourceIsCurrent, let shop = ledger.shop else { return }
+        guard sourceIsCurrent, let shop = ledger.shop, amounts.matches(shop, workspaceID: ledger.sourceWorkspaceID) else { return }
         missingLineID = nil
         do {
             if pickup.pantryIsActive {
                 guard await pickup.refreshPantryStock() else { throw LedgerCheckoutError.staleSource }
             }
-            guard sourceIsCurrent, ledger.ready, !ledger.saving, !ledger.hasPendingSave, ledger.shop == shop else {
+            guard sourceIsCurrent, ledger.ready, !ledger.saving, !ledger.hasPendingSave,
+                  amounts.matches(ledger.shop, workspaceID: ledger.sourceWorkspaceID) else {
                 throw LedgerCheckoutError.staleSource
             }
             let previous = pickup.journeys.first { $0.id == shop.id }
@@ -870,21 +935,13 @@ struct LedgerCheckoutEntry: View {
         } catch LedgerCheckoutError.changedDeferredLine(let name) {
             self.error = ledgerFormat("%@ changed on the list after it was deferred. Open the saved checkout and undo its deferral before reviewing these changes.", name)
         } catch LedgerCheckoutError.missingQuantity {
-            let unmeasured = shop.handCheckedOnlyLineIDs
-            missingLineID = shop.purchaseReviewLines.first { line in
-                shop.belongsInCurrentBasket(line) && !unmeasured.contains(line.id) &&
-                    (try? shop.quantity(forLineID: line.id)) == nil
-            }?.id
-            if let missingLineID, let line = shop.lines.first(where: { $0.id == missingLineID }),
-               let source = editableAmount(line, shop: shop) {
-                correcting = source
-                self.missingLineID = nil
+            if let line = amounts.firstMissing {
+                if let source = currentCorrection(line, amounts: amounts) { correcting = source }
+                else { missingLineID = line.id }
                 error = nil
-                return
+            } else {
+                error = pTr("Review quantities, units and named portions. Unknown or overallocated amounts have not been replaced with zero.")
             }
-            error = missingLineID == nil
-                ? pTr("Review quantities, units and named portions. Unknown or overallocated amounts have not been replaced with zero.")
-                : nil
         } catch LedgerCheckoutError.emptyList {
             self.error = ledgerText("Your list has no items to buy.")
         } catch { self.error = pTr("Review quantities, units and named portions. Unknown or overallocated amounts have not been replaced with zero.") }

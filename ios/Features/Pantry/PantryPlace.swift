@@ -71,13 +71,14 @@ struct PantryPlacePicker: View {
     var compact = false
     var restrictedTo: InventoryLocation?
     var title = pantryText("Storage place")
+    var willPresent: (() -> Void)? = nil
     var returnToForm: (() -> Void)? = nil
     var requestedFocus: AccessibilityFocusState<Bool>.Binding? = nil
     @State private var presented = false
     @AccessibilityFocusState private var focused: Bool
 
     var body: some View {
-        Button { presented = true } label: {
+        Button { willPresent?(); presented = true } label: {
             if compact {
                 // A drawer name can be several lines at AX5. Keep the action reachable
                 // beside Done, with the complete path spoken and visible in review.

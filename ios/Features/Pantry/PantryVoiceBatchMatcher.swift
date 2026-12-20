@@ -18,9 +18,10 @@ enum PantryVoiceBatchMatcher {
         let qualified = storageQualifier(in: food)
         let query = words(in: qualified?.food ?? food)
         guard !query.isEmpty else { return [] }
+        let literal = exactLabel(food)
         return lots.filter { lot in
             // A literal product name may itself end with a storage phrase.
-            if exactLabel(lot.name) == exactLabel(food) { return true }
+            if exactLabel(lot.name) == literal { return true }
             if let qualified, lot.location != qualified.location { return false }
             let label = words(in: lot.name)
             return query.allSatisfy { term in

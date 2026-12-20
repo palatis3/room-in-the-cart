@@ -40,6 +40,15 @@ final class PantryVoiceBatchMatcherTests: XCTestCase {
         XCTAssertEqual(PantryVoiceBatchMatcher.uniqueExact(for: "  2%   MILK ", in: [milk]), milk)
     }
 
+    func testLiteralStoragePhraseStillMatchesAcrossLocationsWithoutOverridingAnAmbiguity() {
+        let literal = lot("2% Milk from the fridge", location: .cupboard)
+        let fridge = lot("2% Milk"), frozen = lot("2% Milk", location: .freezer)
+        let words = "  2%   MILK from the fridge  "
+        let lots = [literal, frozen, fridge]
+        XCTAssertEqual(PantryVoiceBatchMatcher.suggestions(for: words, in: lots), [literal, fridge])
+        XCTAssertNil(PantryVoiceBatchMatcher.uniqueExact(for: words, in: lots))
+    }
+
     func testSpanishAndEnglishInflectionsSuggestButDoNotSilentlySelect() {
         let eggs = lot("Eggs"), cafe = lot("Café"), pan = lot("Pan integral")
         let lots = [lot("Eggplant"), eggs, cafe, pan]

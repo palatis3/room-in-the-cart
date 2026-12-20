@@ -134,6 +134,39 @@ final class PantryMealMatcherTests: XCTestCase {
         XCTAssertThrowsError(try PantryMealMatcher.review(recipe: recipe, reviewedFoods: [UUID(): foodID],
             globallyFreeLots: [], unresolvedFoods: [], profile: nil))
     }
+    func testRankingUsesMeasuredFractionsAndOnlyBreaksFeasibleTiesWithFeedback() throws {
+        let food = UUID()
+        let stock = try lot("Beans", 2, foodID: food)
+        let beans = MealIngredient(name: "Beans", quantity: try quantity(1))
+        let extra = MealIngredient(name: "Extra beans", quantity: try quantity(1))
+        let rice = MealIngredient(name: "Rice", quantity: try quantity(1))
+        let sauce = MealIngredient(name: "Sauce", quantity: try quantity(1))
+        let salt = MealIngredient(name: "Salt", quantity: nil, checkedWithoutAmount: true)
+        let unknown = MealIngredient(name: "Lime", quantity: nil)
+        func review(_ title: String, _ ingredients: [MealIngredient]) throws -> PantryMealMatcher.Review {
+            var foods = [beans.id: food]
+            if ingredients.contains(extra) { foods[extra.id] = food }
+            return try PantryMealMatcher.review(recipe: MealTemplate(title: title, ingredients: ingredients),
+                reviewedFoods: foods, globallyFreeLots: [stock], unresolvedFoods: [], profile: nil)
+        }
+        let third = try review("One of three", [beans, rice, sauce])
+        let half = try review("One of two", [beans, rice, salt])
+        let double = try review("Two of four", [beans, extra, rice, sauce])
+        let unresolved = try review("Unknown amount", [beans, unknown])
+        let full = try review("All measured", [beans, salt])
+        let rows = [third, half, double, unresolved, full]
+        XCTAssertEqual(PantryMealMatcher.ranked(rows).map(\.id), [full.id, half.id, double.id, unresolved.id, third.id])
+
+        var workspace = LedgerWorkspace(mealTemplates: rows.map(\.recipe))
+        let now = stock.confirmedAt
+        for row in [double, unresolved, third] {
+            try workspace.updateMealFeedback(for: .recipe(id: row.id, revision: row.recipe.revision), owner: "A",
+                                             expectedRevision: nil, reactions: [.makeAgain], at: now)
+        }
+        let ranked = PantryMealMatcher.ranked(rows, feedback: workspace.mealFeedbackSignals(owner: "A", at: now))
+        XCTAssertEqual(ranked.map(\.id), [full.id, double.id, half.id, unresolved.id, third.id])
+    }
+
     func testRanksUseFirstThenCoverageAndReviewedEffortAndRemovesBlockedDinners() throws {
         let foodID = UUID()
         let ingredient = MealIngredient(name: "Beans", quantity: try quantity(1))

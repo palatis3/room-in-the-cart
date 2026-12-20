@@ -2,6 +2,25 @@ import XCTest
 @testable import CoreDomain
 
 final class ShoppingSearchEvidenceTests: XCTestCase {
+    func testListSearchMatchesEvidenceAcrossTypingSourceEditsAndTrash() throws {
+        var shop = ShoppingLedger()
+        let coffee = try shop.addManualLine(name: "Café", quantity: nil, notes: "Molido fino")
+        let tea = try shop.addManualLine(name: "Iced tea", quantity: nil, notes: "Original")
+        let department: (ShoppingLine) -> String = { _ in "Bebidas frías" }
+        func check(_ value: ShoppingLedger) {
+            for query in ["", "   ", "c", "cafe", "FÍNO", "original", "frías", "fino bebidas", "iced tea", "missing"] {
+                XCTAssertEqual(value.search(query, department: department),
+                    value.searchResults(query, department: department).map(\.line), query)
+            }
+        }
+        check(shop)
+        try shop.trash(lineID: tea)
+        check(shop)
+        try shop.restore(lineID: tea)
+        try shop.removeContribution(contributionID: XCTUnwrap(shop.contributions(forLineID: coffee).first?.id))
+        check(shop)
+    }
+
     func testSoldOutSubstituteAndNameMatchKeepSeparateLiteralSourcesInSavedOrder() throws {
         var shop = ShoppingLedger()
         let note = "La versión libre de azúcar se agotó. Compré la endulzada."

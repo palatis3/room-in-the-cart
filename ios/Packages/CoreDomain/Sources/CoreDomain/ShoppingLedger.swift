@@ -720,7 +720,28 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
     }
 
     public func search(_ query: String, department: ((ShoppingLine) -> String)? = nil) -> [ShoppingLine] {
-        searchResults(query, department: department).map(\.line)
+        let term = normalizedProduct(query)
+        // A phrase can span fields. Use the evidence matcher for that case.
+        // For a single word the list only needs membership, so a hit can
+        // stop at the first matching source without building attributed rows.
+        if term.contains(" ") { return searchResults(query, department: department).map(\.line) }
+        func matches(_ value: String) -> Bool {
+            !value.isEmpty && normalizedProduct(value).contains(term)
+        }
+        var sourceHits = Set<UUID>()
+        if !term.isEmpty {
+            for item in contributions where item.removedAt == nil && !sourceHits.contains(item.lineID) {
+                if matches(item.originalText) || matches(item.notes) { sourceHits.insert(item.lineID) }
+            }
+        }
+        return lines.compactMap { source -> ShoppingLine? in
+            guard !source.isTrashed else { return nil }
+            var line = source
+            if let department { line.aisle = department(source) }
+            guard term.isEmpty || sourceHits.contains(line.id) || matches(line.name)
+                || matches(line.notes) || matches(line.aisle) else { return nil }
+            return line
+        }.sorted { $0.originalOrder < $1.originalOrder }
     }
 
     public var recentlyChecked: [ShoppingLine] {
@@ -796,20 +817,47 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
             ? aggregate : Quantity(amount: total, unit: .count, originalLiteral: total.description)
     }
 
-    /// Construct one review of the list, including source notes and effective quantities.
-    /// Index contributions once so opening a kit editor on a large list stays linear.
-    public func shoppingKitRows() throws -> [ShoppingKitRow] {
+    /// A read-only snapshot for list views. Calculate amounts only for rows the view actually requests.
+    public struct QuantityInputs: Sendable {
+        fileprivate let shop: ShoppingLedger
+        public let members: [UUID: [LedgerContribution]]
+        fileprivate let edges: [UUID?: [AllocationEdge]]
+
+        public func quantity(for line: ShoppingLine) throws -> Quantity? {
+            try shop.quantity(for: line, members: members[line.id] ?? [], edges: edges[line.id] ?? [])
+        }
+    }
+
+    public func quantityInputsByLine() -> QuantityInputs {
         let sources = contributions.filter { $0.removedAt == nil }
         let members = Dictionary(grouping: sources, by: \.lineID)
+        guard !allocations.isEmpty else { return QuantityInputs(shop: self, members: members, edges: [:]) }
         let byID = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.lineID) })
         let edges = Dictionary(grouping: allocations) { byID[$0.demandContributionID] }
+        return QuantityInputs(shop: self, members: members, edges: edges)
+    }
+
+    /// Resolve the requested amounts once for this review. Keep sources in their original
+    /// order, including needs for a later stop, even if the current basket omits them.
+    public func checkoutSources() throws -> [UUID: (quantity: Quantity?, contributions: [LedgerContribution])] {
+        let inputs = quantityInputsByLine()
+        var result: [UUID: (quantity: Quantity?, contributions: [LedgerContribution])] = [:]
+        for line in lines where !line.isTrashed && !line.isHandled {
+            result[line.id] = (try inputs.quantity(for: line), inputs.members[line.id] ?? [])
+        }
+        return result
+    }
+
+    /// Construct one review of the list, including source notes and effective quantities.
+    public func shoppingKitRows() throws -> [ShoppingKitRow] {
+        let inputs = quantityInputsByLine()
         let exclusions = itemExclusions
         return try lines.filter { !$0.isTrashed }.map { line in
-            let items = members[line.id] ?? []
+            let items = inputs.members[line.id] ?? []
             var seen = Set<String>()
             let notes = ([line.notes] + items.map(\.notes)).filter { !$0.isEmpty && seen.insert($0).inserted }
             return ShoppingKitRow(id: line.id, name: line.name,
-                quantity: try quantity(for: line, members: items, edges: edges[line.id] ?? []),
+                quantity: try inputs.quantity(for: line),
                 notes: notes.joined(separator: "\n"), exclusions: exclusions[line.id] ?? [])
         }
     }

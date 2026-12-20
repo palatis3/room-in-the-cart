@@ -28,6 +28,18 @@ enum PantryShelfFilter: Hashable {
         let id: PantryPlace
         let lots: [InventoryLot]
         let repeatedNames: Set<String>
+
+        init(id: PantryPlace, lots: [InventoryLot]) {
+            self.id = id
+            self.lots = lots
+            var seen = Set<String>(), repeated = Set<String>()
+            for lot in lots {
+                let name = lot.name.lowercased()
+                if !seen.insert(name).inserted { repeated.insert(name) }
+            }
+            repeatedNames = repeated
+        }
+
         var symbol: String {
             switch id.location {
             case .fridge: "refrigerator"
@@ -38,31 +50,66 @@ enum PantryShelfFilter: Hashable {
     }
 
     func groups(in lots: [InventoryLot], matching query: String = "") -> [Group] {
-        // Search only the authorized snapshot. Each term may match the food or
-        // the printed shelf path (e.g. "cafe top" or "peas freezer").
-        let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
-        let matches = lots.filter { lot in
-            guard includes(lot) else { return false }
-            guard !terms.isEmpty else { return true }
-            let place = PantryPlace(location: lot.location, namedPlace: lot.namedPlace)
-            let label = [lot.name, place.path, pantryStorageTypeName(lot.location)].joined(separator: " ")
-            return terms.allSatisfy { label.localizedStandardContains($0) }
+        PantryShelfIndex(lots: lots).groups(for: self, matching: query)
+    }
+}
+
+/// One authorized snapshot in display order. Localized search uses the original
+/// printed names and paths so each word can match a different part of the label.
+struct PantryShelfIndex {
+    private struct Shelf {
+        let group: PantryShelfFilter.Group
+        let labels: [String]
+
+        init(place: PantryPlace, lots: [InventoryLot]) {
+            let rows = lots.sorted {
+                let order = $0.name.localizedStandardCompare($1.name)
+                return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
+            }
+            group = .init(id: place, lots: rows)
+            let suffix = " " + place.path + " " + pantryStorageTypeName(place.location)
+            labels = rows.map { $0.name + suffix }
         }
-        let grouped = Dictionary(grouping: matches) {
+    }
+
+    let locale = Locale.current
+    let availabilityByID: [UUID: InventoryLotAvailability]
+    private let shelves: [Shelf]
+
+    init(lots: [InventoryLot], availability: [InventoryLotAvailability] = []) {
+        availabilityByID = Dictionary(uniqueKeysWithValues: availability.map { ($0.id, $0) })
+        let grouped = Dictionary(grouping: lots) {
             PantryPlace(location: $0.location, namedPlace: $0.namedPlace)
         }
-        return Self.physicalOrder.flatMap { type in
+        shelves = PantryShelfFilter.physicalOrder.flatMap { type in
             grouped.keys.filter { $0.location == type }.sorted {
                 if ($0.namedPlace == nil) != ($1.namedPlace == nil) { return $0.namedPlace == nil }
                 return $0.path.localizedStandardCompare($1.path) == .orderedAscending
             }.map { place in
-                let rows = grouped[place, default: []].sorted {
-                    let order = $0.name.localizedStandardCompare($1.name)
-                    return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
-                }
-                let counts = Dictionary(grouping: rows) { $0.name.lowercased() }
-                return Group(id: place, lots: rows, repeatedNames: Set(counts.filter { $0.value.count > 1 }.keys))
+                Shelf(place: place, lots: grouped[place, default: []])
             }
+        }
+    }
+
+    func groups(for filter: PantryShelfFilter, matching query: String = "") -> [PantryShelfFilter.Group] {
+        let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        return shelves.compactMap { shelf in
+            let group = shelf.group
+            guard let first = group.lots.first, filter.includes(first) else { return nil }
+            guard !terms.isEmpty else { return group }
+            let matches = shelf.labels.indices.filter { index in
+                terms.allSatisfy { shelf.labels[index].localizedStandardContains($0) }
+            }
+            guard !matches.isEmpty else { return nil }
+            if matches.count == group.lots.count { return group }
+            return .init(id: group.id, lots: matches.map { group.lots[$0] })
+        }
+    }
+
+    func hasMatch(inAnyLocation query: String) -> Bool {
+        let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        return shelves.contains { shelf in
+            shelf.labels.contains { label in terms.allSatisfy { label.localizedStandardContains($0) } }
         }
     }
 }

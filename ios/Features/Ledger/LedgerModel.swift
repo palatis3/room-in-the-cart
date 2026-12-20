@@ -331,8 +331,11 @@ private enum LedgerDeletionJournal {
             candidate.listLayout.applyDepartmentMemory(to: candidate.shops, previous: workspace.shops)
             candidate.discardOrphanedMealFeedback()
             candidate.discardOrphanedRecipeShortcuts()
-            try candidate.validate()
-            guard candidate != workspace else { error = nil; return true }
+            guard candidate != workspace else {
+                try candidate.validate()
+                error = nil
+                return true
+            }
             guard let store else { return false }
             // Enroll only on the first real local write, within its existing atomic snapshot.
             // Older and imported libraries carry no eligible origin.
@@ -340,7 +343,8 @@ private enum LedgerDeletionJournal {
                candidate.dinnerPlanning.acceptedDinners.isEmpty {
                 candidate.firstDinnerFeedbackOrigin = store.workspaceID
             }
-            // Reserve this revision while the immutable snapshot is encoded off the UI thread.
+            // Reserve the revision before validating and encoding the entire
+            // immutable library, including shops outside the visible list.
             saving = true
             defer { saving = false }
             let payload = try await Self.encodeForSave(candidate)
@@ -444,6 +448,7 @@ private enum LedgerDeletionJournal {
     }
 
     @concurrent private static func encodeForSave(_ workspace: LedgerWorkspace) async throws -> Data {
+        try workspace.validate()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         return try encoder.encode(LedgerDocument(formatVersion: workspace.ledgerDocumentVersion, workspace: workspace))
