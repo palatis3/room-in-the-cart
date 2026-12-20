@@ -44,7 +44,17 @@ import DeviceSurfaces
     private var reminderSaveGeneration = UUID()
     private var pendingReminderCancellation = false
     private var pickupWorkspaceID: UUID?
+    // Reminder views observe this composition, while their rows are computed
+    // from the live pickup. Keep their invalidation independent of the inbox.
+    private struct ReminderListState: Equatable {
+        let workspaceID: UUID
+        let persona: DeviceReminderPersona?
+        let targets: [SurfaceReminderTarget]
+        let passedCutoffs: [UUID]
+    }
+    @Published private var reminderListState: ReminderListState?
     private var active = true
+    private var ledgerRefreshQueued = false
     private var reconciling = false
     private var reconcileAgain = false
     private enum Shortcut {
@@ -114,7 +124,19 @@ import DeviceSurfaces
             changes(ledger.$hasPendingLedgerDeletion), changes(ledger.$sourceWorkspaceID),
             changes(ledger.$revision), changes(ledger.$workspace.map(\.selectedShopID))
         ).eraseToAnyPublisher()
-        for publisher in [ledgerChanges, pickup.objectWillChange.eraseToAnyPublisher(), household.objectWillChange.eraseToAnyPublisher(), access.objectWillChange.eraseToAnyPublisher()] {
+        // The main-actor ledger publishes revision, pending state and saving
+        // synchronously at commit. Reconcile that final state once. Changes
+        // while awaiting a store read still request another pass below.
+        ledgerChanges.sink { [weak self] in
+            guard let self, !self.ledgerRefreshQueued else { return }
+            self.ledgerRefreshQueued = true
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.ledgerRefreshQueued = false
+                await self.sourceDidChange()
+            }
+        }.store(in: &subscriptions)
+        for publisher in [pickup.objectWillChange.eraseToAnyPublisher(), household.objectWillChange.eraseToAnyPublisher(), access.objectWillChange.eraseToAnyPublisher()] {
             publisher.receive(on: RunLoop.main).sink { [weak self] in Task { @MainActor in await self?.sourceDidChange() } }.store(in: &subscriptions)
         }
         NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)
@@ -176,6 +198,7 @@ import DeviceSurfaces
         resumeShoppingBinding = shoppingIntentBinding
         shoppingExpiry?.cancel()
         active = false; nonce = UUID(); entries = []; draft = nil; destinationChange = nil; destination = nil; pendingShortcut = nil; pendingHandle = nil
+        reminderListState = nil
         ownRequestPersona = nil
         if ledger != nil { captureRequests.takeRequest() }
         // A cold child/locked launch may never open the adult stores. Resolve
@@ -192,6 +215,7 @@ import DeviceSurfaces
     }
     func scopeChanged() {
         homeSummaries.revokeAll()
+        reminderListState = nil
         resumeShoppingBinding = nil; shoppingExpiry?.cancel()
         nonce = UUID(); entries = []; draft = nil; destinationChange = nil; destination = nil; pendingShortcut = nil; pendingHandle = nil
         ownRequestPersona = nil
@@ -259,6 +283,7 @@ import DeviceSurfaces
         let key = [String(privateAuthorized), household?.identity?.subject ?? "", household?.projection?.memberId ?? "", household?.projection?.role ?? "", ledger?.sourceWorkspaceID?.uuidString ?? ""].joined(separator: "|")
         if key != authorityKey {
             authorityKey = key; nonce = UUID(); entries = []; draft = nil; destinationChange = nil
+            reminderListState = nil
             // Initial binding must not erase an explicit entry for the same
             // live contributor. Identity or authority loss still clears it.
             if !preservesOwnRequest { destination = nil; ownRequestPersona = nil }
@@ -285,12 +310,26 @@ import DeviceSurfaces
         // Root binds before opening either model. No cleanup may treat that
         // incomplete (or uncertain-save) projection as an empty durable workspace.
         let sources = sourceSnapshot()
-        guard sources.permitsReconciliation else { entries = []; return }
+        guard sources.permitsReconciliation, let pickupOrigin = pickup?.sourceWorkspaceID else {
+            if !entries.isEmpty { entries = [] }
+            if let prior = reminderListState {
+                // A pending list save blocks cleanup, but an already verified
+                // pickup can still change or pass a cutoff independently.
+                if sources.pickupReady, pickup?.sourceWorkspaceID == prior.workspaceID,
+                   pickupWorkspaceID == prior.workspaceID, currentReminderPersona == prior.persona {
+                    refreshReminderList(workspace: prior.workspaceID)
+                } else {
+                    reminderListState = nil
+                }
+            }
+            return
+        }
         let checkpoint = SurfaceReconciliationGate(expected: sources)
         let start = nonce
         func requireCurrent() throws {
             try checkpoint.requireCurrent(sourceSnapshot())
-            guard generation == start, currentReminderPersona == household?.deviceReminderPersona else { throw SurfaceError.stale }
+            guard pickup?.sourceWorkspaceID == pickupOrigin, generation == start,
+                  currentReminderPersona == household?.deviceReminderPersona else { throw SurfaceError.stale }
         }
         do {
             try configure()
@@ -302,11 +341,12 @@ import DeviceSurfaces
             }
             let retiredIDs = try await ledger.retiredLedgerWorkspaceIDs()
             try requireCurrent()
-            let pickupSnapshot = try await pickup.archiveSnapshot()
+            guard try await pickup.validatedSurfaceWorkspaceID() == pickupOrigin else { throw SurfaceError.stale }
             try requireCurrent()
             let pickupTombstones = try await pickup.archiveTombstones()
             try requireCurrent()
-            pickupWorkspaceID = pickupSnapshot.workspaceID
+            pickupWorkspaceID = pickupOrigin
+            refreshReminderList(workspace: pickupOrigin)
             for id in retiredIDs {
                 try requireCurrent()
                 try await eraseLedgerWorkspace(id)
@@ -338,8 +378,9 @@ import DeviceSurfaces
             let pending = try await inbox?.pending(now: clock()) ?? []
             try requireCurrent()
             if inbox != nil { try journal?.prune(pendingIDs: Set(pending.map(\.id)), now: clock()) }
-            entries = pending.filter { $0.receipt.expiresAt > clock() }
-            if message != SurfaceCopy.text("The shared text draft expired and was removed.") { message = nil }
+            let current = pending.filter { $0.receipt.expiresAt > clock() }
+            if entries != current { entries = current }
+            if let message, message != SurfaceCopy.text("The shared text draft expired and was removed.") { self.message = nil }
             if let handle = pendingReminderTap {
                 let resolved = try? await resolve(handle, reminderOnly: true)
                 try requireCurrent()
@@ -705,13 +746,24 @@ import DeviceSurfaces
 
     var currentDate: Date { clock() }
     var reminderTargets: [SurfaceReminderTarget] {
-        privateAuthorized && reminderRoleAuthorized ? currentReminderTargets : []
+        privateAuthorized && reminderRoleAuthorized ? currentReminderTargets(at: clock()) : []
     }
-    private var currentReminderTargets: [SurfaceReminderTarget] {
+    private func refreshReminderList(workspace: UUID) {
+        let instant = clock()
+        let targets = reminderRoleAuthorized ? currentReminderTargets(at: instant) : []
+        let state = ReminderListState(workspaceID: workspace, persona: reminderPersona, targets: targets,
+            passedCutoffs: targets.compactMap { target in
+                guard let cutoff = target.cutoff, cutoff <= instant else { return nil }
+                return target.id
+            })
+        if state != reminderListState { reminderListState = state }
+    }
+
+    private func currentReminderTargets(at projectionInstant: Date) -> [SurfaceReminderTarget] {
         guard let pickup, let workspace = pickupWorkspaceID, pickup.sourceWorkspaceID == workspace else { return [] }
-        let projectionInstant = clock()
         return pickup.reminderJourneys.flatMap { journey in
-            journey.unfilledOffers(at: projectionInstant).filter(\.awaitingRetailerResponse).map { SurfaceReminderTarget(target: .offer(workspaceID: workspace, journeyID: journey.id, offerID: $0.id), title: $0.replacement, revision: journey.revision, cutoff: $0.deadline.cutoff, timeZoneID: $0.deadline.timeZoneID) }
+            let offers = journey.offers.isEmpty ? [] : journey.unfilledOffers(at: projectionInstant)
+            return offers.filter(\.awaitingRetailerResponse).map { SurfaceReminderTarget(target: .offer(workspaceID: workspace, journeyID: journey.id, offerID: $0.id), title: $0.replacement, revision: journey.revision, cutoff: $0.deadline.cutoff, timeZoneID: $0.deadline.timeZoneID) }
             + journey.deferred.filter { $0.status == "review" }.map { SurfaceReminderTarget(target: .deferral(workspaceID: workspace, journeyID: journey.id, needID: $0.id), title: $0.line.name, revision: journey.revision, cutoff: nil, timeZoneID: TimeZone.current.identifier) }
         }
     }
@@ -778,7 +830,7 @@ import DeviceSurfaces
         return { @MainActor [weak self] in
             guard let self else { return false }
             return self.reminderSaveGeneration == generation && !self.pendingReminderCancellation &&
-                self.household?.deviceReminderPersona == persona && self.currentReminderTargets.contains {
+                self.household?.deviceReminderPersona == persona && self.currentReminderTargets(at: self.clock()).contains {
                     $0.target == selected.target && $0.revision == selected.revision
                 }
         }

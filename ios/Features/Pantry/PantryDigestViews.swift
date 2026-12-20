@@ -153,13 +153,26 @@ extension PantryDigestAccess {
         } catch { await store.failClosed() }
     }
 
+    struct TonightRefresh: Equatable {
+        let ledgerRevision: Int64
+        let pantryRevision: Int64?
+        let ledgerSaving: Bool
+        let pickupSaving: Bool
+
+        func needsRefresh(from previous: Self) -> Bool {
+            ledgerRevision != previous.ledgerRevision || pantryRevision != previous.pantryRevision ||
+                (previous.ledgerSaving && !ledgerSaving) || (previous.pickupSaving && !pickupSaving)
+        }
+    }
+
     private func observingHomeChanges(_ content: some View, current: PantryDigestAccess?) -> some View {
-        content
-            .onChange(of: ledger.revision) { _, _ in refreshTonight(current) }
-            .onChange(of: ledger.saving) { _, saving in if !saving { refreshTonight(current) } }
-            .onChange(of: pickup.saving) { _, saving in if !saving { refreshTonight(current) } }
-            .onChange(of: pickup.pantrySnapshot?.state.revision) { _, _ in
-                refreshTonight(current)
+        // A revision and the end of its save often arrive together. Failed
+        // saves still need to recheck the widget even if no revision advanced.
+        let changes = TonightRefresh(ledgerRevision: ledger.revision, pantryRevision: pickup.pantrySnapshot?.state.revision,
+                                     ledgerSaving: ledger.saving, pickupSaving: pickup.saving)
+        return content
+            .onChange(of: changes) { previous, next in
+                if next.needsRefresh(from: previous) { refreshTonight(current) }
             }
             .onChange(of: store.generation) { _, _ in refreshHome(current) }
             .onChange(of: home.generation) { _, _ in refreshHome(current) }

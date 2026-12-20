@@ -353,10 +353,46 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(app.records, [healthy])
         XCTAssertEqual(app.unavailableRecords.map(\.id), [damagedID])
         XCTAssertEqual(try app.decode(try XCTUnwrap(app.records.first)), draft)
+        app.unavailableRecords.removeAll()
         await app.refresh()
-        XCTAssertEqual(app.unavailableRecords.count, 1)
+        XCTAssertEqual(app.unavailableRecords.map(\.id), [damagedID])
+        app.records.removeAll()
+        await app.refresh()
+        XCTAssertEqual(app.records, [healthy])
         try await app.store?.close()
         XCTAssertEqual(try Data(contentsOf: url), before)
+    }
+
+    @MainActor
+    func testOverlappingTabRefreshesFollowAnotherWritersSaveAndErasure() async throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("local.sqlite")
+        let app = AppModel(databaseURL: url)
+        await app.open()
+        let store = try XCTUnwrap(app.store)
+        let writer = try ComparisonStore(url: url)
+        let draft = makeDraft(unknownSecondYield: false)
+        let firstTab = Task { @MainActor in await app.refresh() }
+        let saved = try await writer.save(id: draft.id, title: draft.item,
+            payload: JSONEncoder().encode(SavedPayload(draft: draft)), savedAt: Date())
+        await app.refresh()
+        await firstTab.value
+        XCTAssertEqual(app.records, [saved])
+
+        app.error = "Try again"
+        await app.refresh()
+        XCTAssertNil(app.error)
+        XCTAssertEqual(app.records, [saved])
+        let history = Task { @MainActor in await app.refresh() }
+        _ = try await writer.erase(id: saved.id, expectedRevision: saved.revision, operationID: UUID(), at: Date())
+        await app.refresh()
+        await history.value
+        XCTAssertTrue(app.records.isEmpty)
+        try await writer.close()
+        try await store.close()
+        await app.refresh()
+        XCTAssertNotNil(app.error)
     }
 
     @MainActor

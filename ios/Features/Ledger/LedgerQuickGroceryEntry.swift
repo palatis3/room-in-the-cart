@@ -535,10 +535,10 @@ private struct QuickGroceryField: View {
         .onChange(of: available) { _, ready in
             if ready { finishCommittedEntry(announce: false) }
         }
-        .onChange(of: model.revision, initial: true) { _, _ in
-            recent = QuickGrocery.recentNames(in: model.workspace)
-            finishCommittedEntry()
+        .onChange(of: editing ? model.revision : nil, initial: true) { _, revision in
+            recent = revision == nil ? [] : QuickGrocery.recentNames(in: model.workspace)
         }
+        .onChange(of: model.revision, initial: true) { _, _ in finishCommittedEntry() }
         .onChange(of: model.workspace.selectedShopID) { old, next in
             guard old != nil || next != submitted?.preview.shopID else { return }
             if let receipt, model.shop?.importBatches.contains(where: { $0.id == receipt.batchID }) == true { return }

@@ -476,6 +476,7 @@ struct PickupPersistenceLocation {
     @Published private(set) var pantryIsActive = false
     @Published var error: String?
     private var store: ComparisonStore?
+    private var surfaceListingVersion: ComparisonListingVersion?
     private let databaseURL: URL?
     private let clock: () -> Date
     private let launchArguments: [String]
@@ -1135,6 +1136,20 @@ struct PickupPersistenceLocation {
             self.error = pTr("Could not open saved pickups. Retry; existing records have not been replaced.")
         }
     }
+    /// Shortcuts need a readable store, but never use its archived payloads.
+    /// Retain only the version of a fully readable listing. The store checks
+    /// retirement and writes through other connections even on a version hit.
+    func validatedSurfaceWorkspaceID() async throws -> UUID {
+        guard ready, !saving, !hasPendingSave, let store else { throw PickupModelError.missing }
+        let update = try await store.listing(ifChangedSince: surfaceListingVersion)
+        guard ready, !saving, !hasPendingSave, self.store === store else { throw PickupModelError.missing }
+        if let update {
+            if let invalid = update.listing.unavailable.first { throw invalid.reason }
+            surfaceListingVersion = update.version
+        }
+        return store.workspaceID
+    }
+
     func archiveSnapshot() async throws -> (workspaceID: UUID, records: [SavedComparison]) {
         if !ready { await load() }
         if pantryRestartAvailable, let store { return (store.workspaceID, []) }

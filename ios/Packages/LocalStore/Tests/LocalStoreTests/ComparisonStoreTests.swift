@@ -231,9 +231,74 @@ final class ComparisonStoreTests: XCTestCase {
 
     func testListingDoesNotSwallowConnectionFailures() async throws {
         let store = try ComparisonStore(url: url)
+        let initial = try await store.listing(ifChangedSince: nil)
+        let version = try XCTUnwrap(initial?.version)
         try await store.close()
         do { _ = try await store.listing(); XCTFail("Closed database must not look empty") }
         catch { XCTAssertEqual(error as? ComparisonStoreError, .closed) }
+        do { _ = try await store.listing(ifChangedSince: version); XCTFail("A closed database cannot confirm a listing") }
+        catch { XCTAssertEqual(error as? ComparisonStoreError, .closed) }
+    }
+
+    func testListingVersionSkipsUnchangedRowsAndDetectsLocalAndExternalWrites() async throws {
+        let store = try ComparisonStore(url: url)
+        let writer = try ComparisonStore(url: url)
+        let initial = try await store.listing(ifChangedSince: nil)
+        let empty = try XCTUnwrap(initial)
+        XCTAssertEqual(empty.listing, .empty)
+        let unchanged = try await store.listing(ifChangedSince: empty.version)
+        XCTAssertNil(unchanged)
+
+        let saved = try await store.save(id: UUID(), title: "Rice", payload: Data([1]), savedAt: Date())
+        let inserted = try await store.listing(ifChangedSince: empty.version)
+        let local = try XCTUnwrap(inserted)
+        XCTAssertEqual(local.listing.records, [saved])
+        _ = try await store.save(id: saved.id, title: saved.title, payload: saved.payload, savedAt: Date())
+        let retry = try await store.listing(ifChangedSince: local.version)
+        XCTAssertNil(retry)
+
+        let revised = try await writer.save(id: saved.id, title: "Arroz", payload: Data([2]), savedAt: saved.savedAt)
+        let changed = try await store.listing(ifChangedSince: local.version)
+        let external = try XCTUnwrap(changed)
+        XCTAssertEqual(external.listing.records, [revised])
+        _ = try await writer.erase(id: saved.id, expectedRevision: revised.revision, operationID: UUID(), at: Date())
+        let deleted = try await store.listing(ifChangedSince: external.version)
+        XCTAssertEqual(deleted?.listing, .empty)
+        try await writer.close()
+        try await store.close()
+    }
+
+    func testListingVersionDoesNotCrossConnectionsOrHideDamagedEnvelopes() async throws {
+        let original = try ComparisonStore(url: url)
+        let saved = try await original.save(id: UUID(), title: "Pack", payload: Data([1]), savedAt: Date())
+        try await original.close()
+        let first = try ComparisonStore(url: url)
+        let second = try ComparisonStore(url: url)
+        let baseline = try await first.listing(ifChangedSince: nil)
+        let reopened = try await second.listing(ifChangedSince: XCTUnwrap(baseline?.version))
+        XCTAssertEqual(reopened?.listing.records, [saved])
+        try await first.close()
+
+        try sql("DROP TRIGGER immutable_revision_update; UPDATE comparison_revisions SET envelope = x'7B'")
+        let damaged = try await second.listing(ifChangedSince: XCTUnwrap(reopened?.version))
+        XCTAssertEqual(damaged?.listing.unavailable.map(\.id), [saved.id])
+        let version = try XCTUnwrap(damaged?.version)
+        let unchanged = try await second.listing(ifChangedSince: version)
+        XCTAssertNil(unchanged)
+        try await second.close()
+    }
+
+    func testListingVersionCannotBypassOriginRetirement() async throws {
+        let reader = try ComparisonStore(url: url)
+        let initial = try await reader.listing(ifChangedSince: nil)
+        let version = try XCTUnwrap(initial?.version)
+        let owner = try ComparisonStore(url: url, inventoryEnabled: true)
+        let token = try await owner.inventorySourceToken()
+        _ = try await owner.eraseInventoryOrigin(expectedRevision: 0, sourceToken: token, operationID: UUID())
+        do { _ = try await reader.listing(ifChangedSince: version); XCTFail("A retired origin cannot return a listing") }
+        catch { XCTAssertEqual(error as? ComparisonStoreError, .erased) }
+        try await owner.close()
+        try await reader.close()
     }
 
     func testMalformedDatabaseIsNotRecreated() throws {
