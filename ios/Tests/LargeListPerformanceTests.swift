@@ -38,10 +38,10 @@ import CoreDomain
         defer { heartbeat.cancel() }
         await Task.yield()
         for index in 0..<20 {
+            let shop = try XCTUnwrap(model.shop)
+            XCTAssertEqual(shop.lines[index].id, originalIDs[index])
             let start = ProcessInfo.processInfo.systemUptime
-            let changed = await model.editShop(key: "performance-check-\(index)", shopID: shopID) {
-                try $0.setChecked(lineID: originalIDs[index], checked: true)
-            }
+            let changed = await model.changeGroceryCheck(shop.lines[index], in: shop, checked: true)
             commitMilliseconds.append((ProcessInfo.processInfo.systemUptime - start) * 1_000)
             XCTAssertTrue(changed, model.error ?? "Check failed")
             let searchStart = ProcessInfo.processInfo.systemUptime

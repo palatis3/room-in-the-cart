@@ -88,6 +88,7 @@ private enum LedgerDeletionJournal {
 @MainActor final class LedgerModel: ObservableObject {
     @Published private(set) var workspace = LedgerWorkspace() {
         didSet {
+            listSnapshot = nil
             if workspace.selectedShopID != oldValue.selectedShopID && !search.isEmpty {
                 search = ""
             }
@@ -186,6 +187,17 @@ private enum LedgerDeletionJournal {
 
     var shop: ShoppingLedger? {
         workspace.shops.first { $0.id == workspace.selectedShopID }
+    }
+
+    // One projection per committed workspace. A pending write never supplies
+    // rows, and every replacement (even a reload with the same IDs) retires it.
+    private var listSnapshot: GroceryListSnapshot?
+    var groceryList: GroceryListSnapshot? {
+        guard ready, let shop else { return nil }
+        if let listSnapshot, listSnapshot.locale == .current { return listSnapshot }
+        let list = GroceryListSnapshot(shop: shop, layout: workspace.listLayout)
+        listSnapshot = list
+        return list
     }
 
     /// A backup contains only the last committed workspace, never a pending form.
@@ -304,12 +316,44 @@ private enum LedgerDeletionJournal {
         await change(key: key, onShopSelected: nil, reviewedPantryBasis: reviewedPantryBasis, authorize: authorize, edit)
     }
 
+    enum CheckOrigin: Sendable { case list, inStore }
+
+    private enum Mutation: Sendable {
+        case edited(LedgerWorkspace)
+        case check(shopID: UUID, revision: UUID, lineID: UUID, checkedAt: Date?, checked: Bool, origin: CheckOrigin)
+    }
+
+    func changeGroceryCheck(_ line: ShoppingLine, in shop: ShoppingLedger, checked: Bool,
+                            origin: CheckOrigin = .list,
+                            authorize: (@MainActor () -> Bool)? = nil) async -> Bool {
+        let key = origin == .inStore ? "pick-\(line.id)" : "check-\(line.id)"
+        return await submit(key: key, onShopSelected: nil, authorize: authorize) { _ in
+            .check(shopID: shop.id, revision: shop.revisionID, lineID: line.id,
+                   checkedAt: line.checkedAt, checked: checked, origin: origin)
+        }
+    }
+
     private func change(key: String, onShopSelected: ((UUID) -> Void)?,
                         firstListDraft: FirstListDraftVersion? = nil, quickDraft: FirstListDraftVersion? = nil,
                         firstQuickPersona: Data? = nil,
                         reviewedPantryBasis: LedgerCanonicalPackStockEvidence.Basis? = nil,
                         authorize: (@MainActor () -> Bool)? = nil,
                         _ edit: (inout LedgerWorkspace) throws -> Void) async -> Bool {
+        await submit(key: key, onShopSelected: onShopSelected, firstListDraft: firstListDraft, quickDraft: quickDraft,
+                     firstQuickPersona: firstQuickPersona, reviewedPantryBasis: reviewedPantryBasis, authorize: authorize) { original in
+            // General editors may capture view or actor state. Evaluate them here.
+            var candidate = original
+            try edit(&candidate)
+            return .edited(candidate)
+        }
+    }
+
+    private func submit(key: String, onShopSelected: ((UUID) -> Void)?,
+                        firstListDraft: FirstListDraftVersion? = nil, quickDraft: FirstListDraftVersion? = nil,
+                        firstQuickPersona: Data? = nil,
+                        reviewedPantryBasis: LedgerCanonicalPackStockEvidence.Basis? = nil,
+                        authorize: (@MainActor () -> Bool)? = nil,
+                        mutation: (LedgerWorkspace) throws -> Mutation) async -> Bool {
         guard privatePantryWritable, !saving, ready, !hasPendingLedgerDeletion, !hasPendingPantryProjection, pendingPantryPack == nil else { return false }
         let originalAccess = privatePantryAuthorization
         let actionAccess: (@MainActor () -> Bool)?
@@ -326,28 +370,21 @@ private enum LedgerDeletionJournal {
                 if exclusive { mutationGate?.endExclusiveWrite(lease) } else { mutationGate?.endWrite(lease) }
             } }
             guard actionAccess?() != false else { throw LedgerModelError.notReady }
-            var candidate = workspace
-            try edit(&candidate)
-            candidate.listLayout.applyDepartmentMemory(to: candidate.shops, previous: workspace.shops)
-            candidate.discardOrphanedMealFeedback()
-            candidate.discardOrphanedRecipeShortcuts()
-            guard candidate != workspace else {
-                try candidate.validate()
+            let request = try mutation(workspace)
+            guard let store else { return false }
+            let base = revision
+            // Reserve the write before sending the immutable inputs to the worker.
+            // A second tap cannot overtake the first or publish an unsaved check.
+            saving = true
+            defer { saving = false }
+            let prepared = try await Self.prepareForSave(request, previous: workspace,
+                firstOrigin: base == 0 ? store.workspaceID : nil)
+            guard self.store === store, ready, revision == base, privatePantryWritable else { throw LedgerModelError.notReady }
+            guard let (candidate, payload) = prepared else {
+                guard actionAccess?() != false else { throw LedgerModelError.notReady }
                 error = nil
                 return true
             }
-            guard let store else { return false }
-            // Enroll only on the first real local write, within its existing atomic snapshot.
-            // Older and imported libraries carry no eligible origin.
-            if revision == 0, workspace == LedgerWorkspace(), candidate.mealTemplates.isEmpty,
-               candidate.dinnerPlanning.acceptedDinners.isEmpty {
-                candidate.firstDinnerFeedbackOrigin = store.workspaceID
-            }
-            // Reserve the revision before validating and encoding the entire
-            // immutable library, including shops outside the visible list.
-            saving = true
-            defer { saving = false }
-            let payload = try await Self.encodeForSave(candidate)
             guard payload.count <= LedgerStore.maximumPayloadBytes else {
                 error = ledgerText("This change is too large to save. Reduce the amount of data and try again.")
                 return false
@@ -447,11 +484,45 @@ private enum LedgerDeletionJournal {
         }
     }
 
-    @concurrent private static func encodeForSave(_ workspace: LedgerWorkspace) async throws -> Data {
-        try workspace.validate()
+    @concurrent private static func prepareForSave(_ request: Mutation, previous: LedgerWorkspace,
+                                                   firstOrigin: UUID?) async throws -> (LedgerWorkspace, Data)? {
+        var candidate: LedgerWorkspace
+        switch request {
+        case .edited(let edited):
+            candidate = edited
+        case .check(let shopID, let revision, let lineID, let checkedAt, let checked, let origin):
+            guard let index = previous.shops.firstIndex(where: { $0.id == shopID }) else { throw LedgerModelError.noShop }
+            let shop = previous.shops[index]
+            guard previous.selectedShopID == shopID, shop.revisionID == revision,
+                  let source = shop.lines.first(where: { $0.id == lineID }),
+                  source.checkedAt == checkedAt, !source.isHandled, !source.isTrashed,
+                  source.isChecked != checked || (origin == .inStore && !checked && source.hasPartialTripPick),
+                  !checked || shop.pickReviewLabel(for: source) == nil else { throw LedgerError.stalePreview }
+            candidate = previous
+            // The list's Undo restores the earlier pick. Unchecking in store
+            // removes the physical pick and its aisle observation together.
+            if origin == .list, !checked, source.tripUndo?.action == .pick {
+                try candidate.shops[index].undoTripChange(lineID: lineID, expectedRevision: revision)
+            } else {
+                try candidate.shops[index].setChecked(lineID: lineID, checked: checked)
+                if origin == .inStore, checked {
+                    candidate.listLayout.recordAislePick(for: lineID, in: candidate.shops[index])
+                }
+            }
+        }
+        candidate.listLayout.applyDepartmentMemory(to: candidate.shops, previous: previous.shops)
+        candidate.discardOrphanedMealFeedback()
+        candidate.discardOrphanedRecipeShortcuts()
+        guard candidate != previous else { try candidate.validate(); return nil }
+        if let firstOrigin, previous == LedgerWorkspace(), candidate.mealTemplates.isEmpty,
+           candidate.dinnerPlanning.acceptedDinners.isEmpty {
+            candidate.firstDinnerFeedbackOrigin = firstOrigin
+        }
+        try candidate.validate()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        return try encoder.encode(LedgerDocument(formatVersion: workspace.ledgerDocumentVersion, workspace: workspace))
+        let data = try encoder.encode(LedgerDocument(formatVersion: candidate.ledgerDocumentVersion, workspace: candidate))
+        return (candidate, data)
     }
 
     private func verifyPantryBasis(_ basis: LedgerCanonicalPackStockEvidence.Basis) async throws {

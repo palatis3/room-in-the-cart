@@ -370,6 +370,148 @@ import LocalStore
         XCTAssertEqual(review.status(for: model.shop, in: workspaceID), .stale)
     }
 
+    func testFilteredListReusesOnlyTheCommittedSnapshotThroughCheckAndUndo() async throws {
+        let root = try directory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("ledger.sqlite")
+        let model = LedgerModel(databaseURL: url)
+        await model.open()
+        var list = ShoppingLedger(title: "Market")
+        let pear = try list.addManualLine(name: "Pear", quantity: Quantity(amount: Rational(4), unit: .count, originalLiteral: "4"))
+        let tea = try list.addManualLine(name: "Tea", quantity: nil)
+        let original = list
+        let seeded = await model.change(key: "seed") {
+            $0.shops = [original]
+            $0.selectedShopID = original.id
+        }
+        XCTAssertTrue(seeded)
+        let before = try XCTUnwrap(model.groceryList)
+        let query = "pear"
+        let visible = before.rows(search: query, excluding: [])
+        XCTAssertEqual(visible.groups.flatMap(\.lines).map(\.id), [pear])
+        XCTAssertEqual(visible.count, 2)
+        XCTAssertEqual(before.rows(search: query, excluding: [pear]).groups.flatMap(\.lines), [])
+        XCTAssertEqual(before.rows(search: query, excluding: [tea]).count, 1)
+        XCTAssertEqual(try before.quantities.quantity(for: original.lines[0]), try original.quantity(forLineID: pear))
+        model.search = query
+        XCTAssertTrue(before === model.groceryList)
+
+        var sawPending = false
+        let picked = await model.changeGroceryCheck(original.lines[0], in: original, checked: true) {
+            if model.hasPendingSave {
+                sawPending = true
+                XCTAssertTrue(model.saving)
+                XCTAssertTrue(before === model.groceryList)
+                XCTAssertFalse(model.shop?.lines[0].isChecked ?? true)
+            }
+            return true
+        }
+        XCTAssertTrue(picked)
+        XCTAssertTrue(sawPending)
+        let after = try XCTUnwrap(model.groceryList)
+        XCTAssertFalse(before === after)
+        XCTAssertTrue(after.rows(search: query, excluding: []).groups.flatMap(\.lines).isEmpty)
+        XCTAssertEqual(after.checked.map(\.id), [pear])
+        let revision = model.revision
+        let stale = await model.changeGroceryCheck(original.lines[0], in: original, checked: true)
+        XCTAssertFalse(stale)
+        XCTAssertEqual(model.revision, revision)
+        XCTAssertFalse(model.hasPendingSave)
+        XCTAssertTrue(after === model.groceryList)
+
+        let undo = await model.changeGroceryCheck(after.checked[0], in: after.shop, checked: false)
+        XCTAssertTrue(undo)
+        XCTAssertEqual(model.search, query)
+        let reopened = LedgerModel(databaseURL: url)
+        await reopened.open()
+        for ledger in [model, reopened] {
+            let restored = try XCTUnwrap(ledger.groceryList)
+            XCTAssertEqual(restored.rows(search: query, excluding: []).groups.flatMap(\.lines).map(\.id), [pear])
+            XCTAssertTrue(restored.checked.isEmpty)
+            XCTAssertEqual(restored.shop.lines.map(\.id), [pear, tea])
+        }
+    }
+
+    func testInStoreCheckRecordsOneAisleAndUncheckingRemovesItWithThePick() async throws {
+        let root = try directory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("ledger.sqlite")
+        let model = LedgerModel(databaseURL: url)
+        await model.open()
+        var list = ShoppingLedger(basis: ShopBasis(branch: "Market"))
+        let id = try list.addManualLine(name: "Bananas", quantity: .init(amount: Rational(3), unit: .count, originalLiteral: "3"))
+        let original = list
+        let seeded = await model.change(key: "seed") {
+            $0.shops = [original]
+            $0.selectedShopID = original.id
+            _ = try $0.listLayout.matchStore(in: original, to: nil)
+            try $0.listLayout.setDepartment("Fruit", for: original.lines[0], in: original, remember: true)
+            try $0.listLayout.setAisleLearning(true, in: original)
+        }
+        XCTAssertTrue(seeded)
+        let layout = model.workspace.listLayout
+        let saved = await model.changeGroceryCheck(original.lines[0], in: original, checked: true, origin: .inStore)
+        XCTAssertTrue(saved)
+        let picked = try XCTUnwrap(model.shop)
+        var expected = layout
+        expected.recordAislePick(for: id, in: picked)
+        XCTAssertNotEqual(expected, layout)
+        XCTAssertEqual(model.workspace.listLayout, expected)
+        let removed = await model.changeGroceryCheck(picked.lines[0], in: picked, checked: false, origin: .inStore)
+        XCTAssertTrue(removed)
+        XCTAssertEqual(model.workspace.listLayout, layout)
+        let one = await model.editShop(key: "one", shopID: original.id) {
+            try $0.pickPart(lineID: id, amount: .one, expectedRevision: $0.revisionID)
+            // Editing notes retires the Undo snapshot. The in-store button
+            // then clears the remaining physical pick directly.
+            try $0.updateLine(lineID: id, name: "Bananas", notes: "Green", aisle: $0.lines[0].aisle)
+        }
+        XCTAssertTrue(one)
+        let partial = try XCTUnwrap(model.shop)
+        XCTAssertTrue(partial.lines[0].hasPartialTripPick)
+        XCTAssertNil(partial.lines[0].tripUndo)
+        let putBack = await model.changeGroceryCheck(partial.lines[0], in: partial, checked: false, origin: .inStore)
+        XCTAssertTrue(putBack)
+        let reopened = LedgerModel(databaseURL: url)
+        await reopened.open()
+        XCTAssertNil(try XCTUnwrap(reopened.shop).pickedQuantity(forLineID: id))
+        XCTAssertEqual(reopened.shop?.lines.first?.notes, "Green")
+        XCTAssertEqual(reopened.workspace.listLayout, layout)
+    }
+
+    func testRevokedCheckDoesNotPublishAChangedRowOrLeaveAReservation() async throws {
+        let root = try directory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("ledger.sqlite")
+        let model = LedgerModel(databaseURL: url)
+        await model.open()
+        var shop = ShoppingLedger()
+        _ = try shop.addManualLine(name: "Grapes", quantity: nil)
+        let saved = shop
+        let seeded = await model.change(key: "seed") {
+            $0.shops = [saved]
+            $0.selectedShopID = saved.id
+        }
+        XCTAssertTrue(seeded)
+        let source = try XCTUnwrap(model.groceryList)
+        let initial = model.revision
+        let replay = await model.editShop(key: "unchanged", shopID: saved.id, authorize: { !model.saving }) { _ in }
+        XCTAssertFalse(replay)
+        XCTAssertEqual(model.revision, initial)
+        XCTAssertFalse(model.hasPendingSave)
+        XCTAssertFalse(model.saving)
+        let denied = await model.changeGroceryCheck(saved.lines[0], in: saved, checked: true) { !model.saving }
+        XCTAssertFalse(denied)
+        XCTAssertFalse(model.saving)
+        XCTAssertFalse(model.hasPendingSave)
+        XCTAssertTrue(model.groceryList === source)
+        let reopened = LedgerModel(databaseURL: url)
+        await reopened.open()
+        XCTAssertEqual(reopened.shop, saved)
+        let retried = await model.changeGroceryCheck(saved.lines[0], in: saved, checked: true)
+        XCTAssertTrue(retried)
+    }
+
     func testSaveRecoveryDoesNotInsertAListRowDuringANormalCheck() async throws {
         let root = try directory()
         defer { try? FileManager.default.removeItem(at: root) }

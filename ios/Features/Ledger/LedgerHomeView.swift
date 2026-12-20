@@ -86,6 +86,36 @@ struct GroceryImportUndo {
     }
 }
 
+/// Immutable list inputs shared by search, check feedback and save-state updates.
+/// Pantry coverage is live, so it is part of the last visible result's key.
+@MainActor final class GroceryListSnapshot {
+    let shop: ShoppingLedger
+    let locale = Locale.current
+    private let layout: LedgerListLayout
+    private var last: (search: String, excluded: Set<UUID>, groups: [LedgerListLayout.Group], count: Int)?
+    lazy var checked = shop.recentlyChecked.filter { !$0.isHandled }
+    lazy var subtotal = shop.pickedCartSubtotal
+    lazy var quantities = shop.quantityInputsByLine()
+    lazy var exclusions = shop.listExclusions
+    lazy var packages = shop.itemPackages
+    lazy var typedBatches = shop.directEntryBatchIDs
+    lazy var departments = layout.departmentChoices(in: shop)
+
+    init(shop: ShoppingLedger, layout: LedgerListLayout) {
+        self.shop = shop
+        self.layout = layout
+    }
+
+    func rows(search: String, excluding excluded: Set<UUID>) -> (groups: [LedgerListLayout.Group], count: Int) {
+        if let last, last.search == search, last.excluded == excluded { return (last.groups, last.count) }
+        let groups = layout.groups(shop: shop, search: search, excluding: excluded)
+        let count = search.isEmpty ? groups.reduce(0) { $0 + $1.lines.count }
+            : layout.outstandingCount(in: shop, excluding: excluded)
+        last = (search, excluded, groups, count)
+        return (groups, count)
+    }
+}
+
 struct LedgerHomeView: View {
     @Environment(\.stapleProducts) private var staples
     private var dinnerPantry = ShoppingDinnerPantry()
@@ -236,16 +266,14 @@ struct LedgerHomeView: View {
 
     private var ledgerContent: some View {
         VStack(spacing: 0) {
-            if model.ready, let shop = model.shop {
+            if let list = model.groceryList {
+                let shop = list.shop
                 let dinner = dinnerPantry.status(in: shop, ledger: model)
                 let excluded = dinner.excludedFromBuying
-                let layout = model.workspace.listLayout
-                let groups = layout.groups(shop: shop, search: model.search, excluding: excluded)
-                let outstanding = model.search.isEmpty ? groups.reduce(0) { $0 + $1.lines.count }
-                    : layout.outstandingCount(in: shop, excluding: excluded)
+                let (groups, outstanding) = list.rows(search: model.search, excluding: excluded)
                 let count = groceryBuyingCount(outstanding, pending: dinner.pendingIDs.count)
-                let checked = shop.recentlyChecked.filter { !$0.isHandled }
-                let subtotal = shop.pickedCartSubtotal
+                let checked = list.checked
+                let subtotal = list.subtotal
                 // Let long names and large text scroll instead of taking over the viewport.
                 let inlineSummary = dynamicTypeSize.isAccessibilitySize || heightClass == .compact ||
                     (checked.first?.name.count ?? 0) > 60
@@ -284,7 +312,7 @@ struct LedgerHomeView: View {
                             RestoreGroceryButton(model: model, removal: recentRemoval)
                                 .id(recentRemoval.key)
                         }
-                        grocerySections(in: shop, groups: groups, dinner: dinner,
+                        grocerySections(in: list, groups: groups, dinner: dinner,
                                         hasExcludedLines: !excluded.isEmpty,
                                         hasCheckedItems: !checked.isEmpty)
                         if model.search.isEmpty {
@@ -471,16 +499,12 @@ struct LedgerHomeView: View {
         }
     }
 
-    @ViewBuilder private func grocerySections(in shop: ShoppingLedger, groups: [LedgerListLayout.Group],
+    @ViewBuilder private func grocerySections(in list: GroceryListSnapshot, groups: [LedgerListLayout.Group],
                                             dinner: ShoppingDinnerPantry.Status, hasExcludedLines: Bool,
                                             hasCheckedItems: Bool) -> some View {
-        let exclusions = shop.listExclusions
-        let packages = shop.itemPackages
-        let typedBatches = shop.directEntryBatchIDs
-        let departmentChoices = model.workspace.listLayout.departmentChoices(in: shop)
+        let shop = list.shop
         let groceryRow = { (line: ShoppingLine) in
-            row(line, shop: shop, groups: groups, packages: packages[line.id] ?? [], typedBatches: typedBatches,
-                exclusions: exclusions[line.id], departmentChoices: departmentChoices)
+            row(line, list: list, groups: groups)
                 .id(line.id)
         }
         if model.search.isEmpty {
@@ -909,7 +933,10 @@ struct LedgerHomeView: View {
             Button {
                 Task {
                     guard await changeCheck(line, shop: shop, checked: false) else { focus = .error; return }
-                    let visible = model.shop.map { model.workspace.listLayout.groups(shop: $0, search: model.search, excluding: dinnerPantry.status(in: $0, ledger: model).excludedFromBuying) } ?? []
+                    let visible = model.groceryList.map { list in
+                        list.rows(search: model.search,
+                                  excluding: dinnerPantry.status(in: list.shop, ledger: model).excludedFromBuying).groups
+                    } ?? []
                     if visible.contains(where: { $0.lines.contains(where: { $0.id == line.id }) }) {
                         returnToLine = line.id
                     } else { focus = .result }
@@ -932,11 +959,14 @@ struct LedgerHomeView: View {
         return saved
     }
 
-    private func row(_ line: ShoppingLine, shop: ShoppingLedger, groups: [LedgerListLayout.Group],
-                     packages: [BasketPackage], typedBatches: Set<UUID>,
-                     exclusions: String?, departmentChoices: [String]) -> some View {
-        let measure = TripMeasure(shop, line: line, packages: packages)
-        let contributions = shop.contributions(forLineID: line.id)
+    private func row(_ line: ShoppingLine, list: GroceryListSnapshot, groups: [LedgerListLayout.Group]) -> some View {
+        let shop = list.shop
+        let exclusions = list.exclusions[line.id]
+        let typedBatches = list.typedBatches
+        let departmentChoices = list.departments
+        let packages = list.packages[line.id] ?? []
+        let measure = (try? list.quantities.quantity(for: line)).map { TripMeasure(need: $0, packages: packages) }
+        let contributions = list.quantities.members[line.id] ?? []
         let source = shop.ordinaryQuantitySource(for: line, contributions: contributions, typedItemBatches: typedBatches)
         let quantity = shop.groceryRowAmount(line, measure: measure)
         let spokenAmount = shop.tripAmountLabel(line, measure: measure)
@@ -1130,25 +1160,6 @@ private struct ListCheckoutButton: View {
             .buttonStyle(.borderless)
             .disabled(ledger.saving || ledger.hasPendingSave || !pickup.canEditPrivateShoppingList(shopID))
             .accessibilityIdentifier("ledger.reviewCheckout")
-        }
-    }
-}
-
-extension LedgerModel {
-    func changeGroceryCheck(_ line: ShoppingLine, in shop: ShoppingLedger, checked: Bool,
-                            authorize: (@MainActor () -> Bool)? = nil) async -> Bool {
-        await editShop(key: "check-\(line.id)", shopID: shop.id, authorize: authorize) { current in
-            guard self.workspace.selectedShopID == shop.id, current.revisionID == shop.revisionID,
-                  let source = current.lines.first(where: { $0.id == line.id }),
-                  source.checkedAt == line.checkedAt, source.isChecked != checked, !source.isHandled, !source.isTrashed,
-                  !checked || current.pickReviewLabel(for: source) == nil else {
-                throw LedgerError.stalePreview
-            }
-            if !checked, source.tripUndo?.action == .pick {
-                try current.undoTripChange(lineID: line.id, expectedRevision: shop.revisionID)
-            } else {
-                try current.setChecked(lineID: line.id, checked: checked)
-            }
         }
     }
 }

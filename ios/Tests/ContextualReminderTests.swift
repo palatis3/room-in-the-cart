@@ -1,4 +1,5 @@
 import XCTest
+import Combine
 import CoreDomain
 import DeviceSurfaces
 import UserNotifications
@@ -126,6 +127,68 @@ import UserNotifications
         let exact = ContextualReminderRequest(target: target.target, sourceRevision: journey.revision, sourceSavedAt: journey.savedAt)
         XCTAssertNil(exact.resolve(in: [target, target], at: now))
         XCTAssertNil(exact.resolve(in: f.surfaces.reminderTargets, at: try XCTUnwrap(target.cutoff)))
+    }
+
+    func testEmptyInboxStillNotifiesReminderListWhenPickupRevisionAndOfferStatusChange() async throws {
+        let f = try await fixture()
+        let original = try XCTUnwrap(f.surfaces.reminderTargets.first { $0.cutoff != nil })
+        XCTAssertTrue(f.surfaces.entries.isEmpty)
+        var observed: [[SurfaceReminderTarget]] = []
+        let observation = f.surfaces.objectWillChange.sink { _ in
+            observed.append(f.surfaces.reminderTargets)
+        }
+        defer { observation.cancel() }
+
+        let edited = await f.pickup.change { $0.offers[0].householdPreference = "Check the new source" }
+        XCTAssertTrue(edited)
+        let revision = try XCTUnwrap(f.pickup.journey?.revision)
+        XCTAssertNotEqual(revision, original.revision)
+        await settle { observed.contains { rows in
+            rows.contains { $0.target == original.target && $0.revision == revision }
+        } }
+        observed.removeAll()
+        let answered = await f.pickup.change { $0.offers[0].retailerResponse = "Confirmed" }
+        XCTAssertTrue(answered)
+        await settle { observed.contains { rows in
+            rows.count == 1 && rows.first?.cutoff == nil
+        } }
+        XCTAssertTrue(f.surfaces.entries.isEmpty)
+    }
+
+    func testAnsweredOfferLeavesReminderListWhileUnrelatedLedgerSaveIsPending() async throws {
+        let f = try await fixture()
+        let pending = await f.ledger.startShop(title: "Other trip", authorize: { !f.ledger.hasPendingSave })
+        XCTAssertFalse(pending)
+        XCTAssertTrue(f.ledger.hasPendingSave)
+        XCTAssertTrue(f.surfaces.reminderTargets.contains { $0.cutoff != nil })
+        var observedRemoval = false
+        let observation = f.surfaces.objectWillChange.sink { _ in
+            let rows = f.surfaces.reminderTargets
+            if rows.count == 1 && rows.first?.cutoff == nil { observedRemoval = true }
+        }
+        defer { observation.cancel() }
+        let answered = await f.pickup.change { $0.offers[0].retailerResponse = "Confirmed" }
+        XCTAssertTrue(answered)
+        await settle { observedRemoval }
+        XCTAssertTrue(f.ledger.hasPendingSave)
+        XCTAssertTrue(f.surfaces.entries.isEmpty)
+    }
+
+    func testReminderListRechecksCutoffWithoutAPickupEdit() async throws {
+        var currentTime = now
+        let f = try await fixture(clock: { currentTime })
+        let offer = try XCTUnwrap(f.surfaces.reminderTargets.first { $0.cutoff != nil })
+        let cutoff = try XCTUnwrap(offer.cutoff)
+        var notified = false
+        let observation = f.surfaces.objectWillChange.sink { _ in
+            if currentTime >= cutoff { notified = true }
+        }
+        defer { observation.cancel() }
+        currentTime = cutoff
+        await f.surfaces.sourceDidChange()
+        await settle { notified }
+        XCTAssertEqual(f.pickup.journey?.revision, offer.revision)
+        XCTAssertTrue(f.surfaces.entries.isEmpty)
     }
 
     func testEditedSourceAndLockedWorkspaceInvalidatePreviouslyReviewedReminder() async throws {

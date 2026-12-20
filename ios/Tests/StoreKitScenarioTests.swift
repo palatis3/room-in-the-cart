@@ -644,7 +644,7 @@ import StoreKitTest
                 $0.identifier == request.identifier && $0.pendingAskToBuyConfirmation
             }
             let current = await storefront.currentTransactions()
-            let exactDeclined = await hasVerifiedCurrentDecline(UInt64(request.identifier))
+            let exactDeclined = await hasVerifiedCurrentEntitlement(UInt64(request.identifier))
             let diagnostic = "pending=\(pending) current=\(current.count) verifiedUnexpiredXcodeDecline=\(exactDeclined) appPaid=\(model.hasPaidAccess) purchaseFinished=\(purchase.finished)"
             FileHandle.standardError.write(Data(("StoreKitDeclineTimeout " + diagnostic + "\n").utf8))
             let attachment = XCTAttachment(string: diagnostic)
@@ -665,7 +665,7 @@ import StoreKitTest
         let currentCount = current.count
         let verifiedCount = current.filter { if case .verified = $0 { return true }; return false }.count
         let unverifiedCount = current.filter { if case .unverified = $0 { return true }; return false }.count
-        let returnedDeclinedRequest = await hasVerifiedCurrentDecline(UInt64(request.identifier))
+        let returnedDeclinedRequest = await hasVerifiedCurrentEntitlement(UInt64(request.identifier))
         let diagnostic = "purchaseFinished=\(purchase.finished); modelBusy=\(model.isBusy); pendingFlags=\(pendingCount); purchased=\(purchasedCount); failed=\(failedCount); deferred=\(deferredCount); currentWhilePending=\(pendingEntitlements.count); current=\(currentCount); verified=\(verifiedCount); unverified=\(unverifiedCount); verifiedUnexpiredDeclinedRequest=\(returnedDeclinedRequest); notice=\(String(describing: model.notice))"
         let attachment = XCTAttachment(string: diagnostic)
         attachment.name = "Ask to Buy decline — structural state only"; attachment.lifetime = .keepAlways
@@ -711,7 +711,7 @@ import StoreKitTest
         XCTAssertTrue(replay.appAccountToken == accountToken, "The replay must belong to the same test customer.")
     }
 
-    private func hasVerifiedCurrentDecline(_ identifier: UInt64) async -> Bool {
+    private func hasVerifiedCurrentEntitlement(_ identifier: UInt64) async -> Bool {
         var found = false
         for await result in StoreKit.Transaction.currentEntitlements {
             if case .verified(let transaction) = result, transaction.id == identifier,
@@ -881,10 +881,22 @@ import StoreKitTest
 
     func testRefundRevokesTransactionAndPreservesFree() async throws {
         let purchased = try await session.buyProduct(identifier: productID, options: [.appAccountToken(accountToken)])
+        // The session can return before the purchase is visible to the app.
+        // Establish the exact active term before issuing its one refund.
+        try await requireEnqueuedPurchase(String(purchased.id), productID: productID, accountToken: accountToken)
+        try await eventually("The purchase to refund is current for this test customer") {
+            guard let result = await StoreKit.Transaction.latest(for: self.productID),
+                  case .verified(let transaction) = result, transaction.id == purchased.id,
+                  transaction.revocationDate == nil else { return false }
+            return await self.hasVerifiedCurrentEntitlement(purchased.id)
+        }
         try session.refundTransaction(identifier: UInt(purchased.id))
-        try await eventually("Refund records the revocation") {
-            guard let result = await StoreKit.Transaction.latest(for: self.productID), case .verified(let transaction) = result else { return false }
-            return transaction.revocationDate != nil
+        try await AppStore.sync()
+        try await eventually("The same purchase is revoked and no longer current") {
+            guard let result = await StoreKit.Transaction.latest(for: self.productID),
+                  case .verified(let transaction) = result, transaction.id == purchased.id,
+                  transaction.environment == .xcode, transaction.revocationDate != nil else { return false }
+            return await !self.hasVerifiedCurrentEntitlement(purchased.id)
         }
         let (storefront, model) = try await loadedModel()
         defer { model.stop() }

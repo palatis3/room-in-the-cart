@@ -23,6 +23,13 @@ public struct ComparisonListing: Equatable, Sendable {
     public let unavailable: [UnavailableComparison]
 }
 
+/// Valid only for the connection that produced the corresponding listing.
+public struct ComparisonListingVersion: Equatable, Sendable {
+    fileprivate let connection: UUID
+    fileprivate let localChanges: Int64
+    fileprivate let dataVersion: Int64
+}
+
 /// Permanent erasure evidence. Contains no title, payload, or payload digest.
 /// Its origin is `comparisons/{workspaceID.uuidString}` and its source identity is `id`.
 public struct ComparisonTombstone: Equatable, Sendable, Identifiable {
@@ -59,6 +66,7 @@ public enum ComparisonStoreError: Error, Equatable, Sendable {
 public actor ComparisonStore {
     public nonisolated let workspaceID: UUID
     public nonisolated static let maximumPayloadBytes = 1_048_576
+    private let connectionID = UUID()
     let database: ComparisonDatabase
     let inventoryEnabled: Bool
 
@@ -183,6 +191,23 @@ public actor ComparisonStore {
     public func listing() throws -> ComparisonListing {
         try database.requireInventoryOriginLive()
         return try database.listing(Self.select + " ORDER BY r.saved_at DESC, c.id ASC")
+    }
+
+    /// A nil result means the caller's listing is still current. Check origin
+    /// retirement even on a cache hit and read the version before the rows.
+    public func listing(ifChangedSince previous: ComparisonListingVersion?) throws
+        -> (listing: ComparisonListing, version: ComparisonListingVersion)? {
+        try database.transaction(immediate: false) {
+            try database.requireInventoryOriginLive()
+            // SQLite's data_version tracks other connections. total_changes()
+            // also catches writes made through this actor, including erasures.
+            let version = try ComparisonListingVersion(connection: connectionID,
+                localChanges: database.integer("SELECT total_changes()"),
+                dataVersion: database.integer("PRAGMA data_version"))
+            guard previous != version else { return nil }
+            let listing = try database.listing(Self.select + " ORDER BY r.saved_at DESC, c.id ASC")
+            return (listing, version)
+        }
     }
 
     public func load(id: UUID) throws -> SavedComparison? {

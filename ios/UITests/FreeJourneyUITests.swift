@@ -1021,6 +1021,22 @@ import XCTest
         let recount = app.buttons["pantry.recount"]
         reveal(recount)
         XCTAssertEqual(recount.label, "Record how much is left")
+        // A found-item editor is still underneath this scan. Only the
+        // freezer batch may own the recount or dismiss its review.
+        recount.tap()
+        tap(app.buttons["pantry.addOne"])
+        tap(app.buttons["pantry.review"])
+        tap(app.buttons["pantry.cancelReview"])
+        let proposed = app.textFields["pantry.amount"]
+        XCTAssertTrue(proposed.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertEqual(proposed.value as? String, "1")
+        tap(app.buttons["pantry.review"])
+        tap(app.buttons["pantry.confirm"])
+        XCTAssertTrue(lotBar.waitForExistence(timeout: 10))
+        reveal(location, initiallyUpward: false)
+        XCTAssertEqual(location.identifier, locationPrefix + freezerLotID.uuidString)
+        reveal(amount, initiallyUpward: false)
+        XCTAssertTrue(amount.label.contains("1 unit"), amount.debugDescription)
         tap(lotBar.buttons.element(boundBy: 0))
         XCTAssertTrue(app.navigationBars["Scan products"].waitForExistence(timeout: 8))
         let fridge = app.buttons["productBatch.openLot.0"]
@@ -3779,6 +3795,38 @@ import XCTest
         XCTAssertTrue(app.buttons["pantry.recordOneUse"].waitForExistence(timeout: 8))
         receiptTap(app.buttons["pantry.voiceCancel"])
         XCTAssertTrue(app.buttons["pantry.usageHistory"].waitForExistence(timeout: 8))
+
+        // The receipt and its pushed batch share a pantry model. Editing a
+        // recount must stay in this batch and leave the receipt on the stack.
+        func proposedSummary(_ wording: String) -> XCUIElement {
+            // The batch underneath still exposes its saved amount until Confirm.
+            app.staticTexts.matching(NSPredicate(format: "identifier == %@ AND label == %@",
+                "pantry.lotSummary", "Jars, " + wording)).firstMatch
+        }
+        receiptTap(app.buttons["pantry.recount"])
+        let amount = app.textFields["pantry.amount"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 8))
+        XCTAssertEqual(amount.value as? String, "2")
+        receiptTap(app.buttons["pantry.addOne"])
+        receiptTap(app.buttons["pantry.review"])
+        let edit = app.buttons["pantry.cancelReview"]
+        XCTAssertTrue(edit.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertEqual(edit.label, "Edit entry")
+        XCTAssertTrue(proposedSummary("3 units").wait(for: \.isHittable, toEqual: true, timeout: 8))
+        receiptTap(edit)
+        XCTAssertTrue(amount.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertEqual(amount.value as? String, "3", "Edit must preserve the proposed amount.")
+        receiptTap(app.buttons["pantry.subtractOne"])
+        receiptTap(app.buttons["pantry.subtractOne"])
+        receiptTap(app.buttons["pantry.review"])
+        let save = app.buttons["pantry.confirm"]
+        XCTAssertTrue(save.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertTrue(proposedSummary("1 unit").wait(for: \.isHittable, toEqual: true, timeout: 8))
+        receiptTap(save)
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Jars"].waitForExistence(timeout: 10), app.debugDescription)
+        reveal(summary, initiallyUpward: false)
+        XCTAssertTrue(summary.label.contains("Jars") && summary.label.contains("1 unit"), summary.debugDescription)
 
         receiptTap(app.navigationBars.buttons.firstMatch)
         reveal(openLot)

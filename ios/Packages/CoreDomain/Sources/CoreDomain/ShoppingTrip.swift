@@ -171,8 +171,9 @@ extension ShoppingLedger {
         return packs.isEmpty ? nil : packs
     }
 
-    func cumulativePick(for line: ShoppingLine, total: Quantity, requested: Quantity, at: Date) throws -> PhysicalGroceryPick {
-        let labels = itemPackages[line.id] ?? []
+    func cumulativePick(for line: ShoppingLine, total: Quantity, requested: Quantity, at: Date,
+                        sourcePackages: [BasketPackage]? = nil) throws -> PhysicalGroceryPick {
+        let labels = sourcePackages ?? itemPackages[line.id] ?? []
         var pick = PhysicalGroceryPick(amount: total, at: at)
         if let previous = line.tripPick, previous.packageBasis != labels {
             guard let before = try previous.amount.converted(to: total.unit), total.amount > before else { return previous }

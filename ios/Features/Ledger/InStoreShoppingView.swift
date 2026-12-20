@@ -1613,15 +1613,9 @@ struct InStoreShoppingView: View {
         let visit = feedbackVisit
         Task {
             guard !checked || !dinnerPantry.status(in: shop, ledger: model).excludedFromBuying.contains(line.id) else { return }
-            guard !model.hasPendingSave, await model.change(key: "pick-\(line.id)", reviewedPantryBasis: nil, authorize: authorize, { workspace in
-                guard workspace.selectedShopID == shopID, let index = workspace.shops.firstIndex(where: { $0.id == shopID }),
-                      workspace.shops[index].revisionID == shop.revisionID,
-                      let current = workspace.shops[index].lines.first(where: { $0.id == line.id && !$0.isHandled && !$0.isTrashed }),
-                      !checked || workspace.shops[index].pickReviewLabel(for: current) == nil
-                else { throw LedgerError.stalePreview }
-                try workspace.shops[index].setChecked(lineID: line.id, checked: checked)
-                if checked { workspace.listLayout.recordAislePick(for: line.id, in: workspace.shops[index]) }
-            }) else { return }
+            guard shop.id == shopID, !model.hasPendingSave,
+                  await model.changeGroceryCheck(line, in: shop, checked: checked, origin: .inStore, authorize: authorize)
+            else { return }
             guard visit == feedbackVisit, scene == .active, authorize(), model.shop?.id == shopID else { return }
             cue = checked && !reduceMotion ? GroceryCheckCue(lineID: line.id) : nil
             if cue != nil { pickCount += 1 }

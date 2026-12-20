@@ -17,11 +17,14 @@ struct DinnerPlanningHome: View {
         self.ledger = ledger
         self.pickupOpening = pickupOpening
         self.needsPantrySetup = needsPantrySetup
-        let model = DinnerFeatureModel(store: ledger, access: access, phase: phase, ideaCatalog: ideaCatalog,
-            basketPrepAccess: basketPrepAccess, milestoneAccess: milestoneAccess)
-        model.observe(ledger.objectWillChange)
-        if let runtimeChanges { model.observeRuntime(runtimeChanges) }
-        _model = StateObject(wrappedValue: model)
+        // Defer both construction and subscriptions to the StateObject lifetime.
+        _model = StateObject(wrappedValue: {
+            let model = DinnerFeatureModel(store: ledger, access: access, phase: phase, ideaCatalog: ideaCatalog,
+                basketPrepAccess: basketPrepAccess, milestoneAccess: milestoneAccess)
+            model.observe(ledger.objectWillChange)
+            if let runtimeChanges { model.observeRuntime(runtimeChanges) }
+            return model
+        }())
     }
     var body: some View {
         DinnerWorkspaceView(model: model, needsPantrySetup: needsPantrySetup, pickupOpening: pickupOpening,

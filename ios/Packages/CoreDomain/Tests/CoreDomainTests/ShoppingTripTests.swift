@@ -2,6 +2,82 @@ import XCTest
 @testable import CoreDomain
 
 final class ShoppingTripTests: XCTestCase {
+    func testCheckAndUndoRestorePartialPackPriceWithoutChangingOtherRows() throws {
+        var shop = ShoppingLedger(basis: .init(currency: .usd))
+        let batch = try shop.stageImport(text: "2 × 15 oz beans\n1 × 8 oz lentils\nLimes", source: .paste)
+        try shop.commitImport(batch)
+        let beans = batch.lines[0].proposedLineID
+        let lentils = batch.lines[1].proposedLineID
+        let limes = batch.lines[2].proposedLineID
+        let duplicate = try shop.stageImport(text: "2 × 15 oz beans")
+        try shop.commitImport(duplicate, decisions: [duplicate.lines[0].id: .mergeDuplicate(beans)])
+        try shop.setChecked(lineID: lentils, checked: true)
+        try shop.recordPickedPrice(lineID: lentils, expectedRevision: shop.revisionID, total: .init(minorUnits: 250),
+                                   membership: false, weighted: false, conditionsConfirmed: false)
+        try shop.markUnavailable(lineID: limes, expectedRevision: shop.revisionID)
+        try shop.pickPart(lineID: beans, amount: Rational(15), expectedRevision: shop.revisionID)
+        try shop.recordPickedPrice(lineID: beans, expectedRevision: shop.revisionID, total: .init(minorUnits: 175),
+                                   membership: false, weighted: false, conditionsConfirmed: false, discount: .init(minorUnits: 25))
+        try shop.attachQuote(.init(basisRevision: shop.basisRevision, ledgerRevision: shop.revision))
+        let before = shop
+        let partial = try XCTUnwrap(before.lines.first { $0.id == beans })
+        let otherRows = before.lines.filter { $0.id != beans }
+        XCTAssertEqual(before.pickedCartSubtotal.total.minorUnits, 400)
+
+        try shop.setChecked(lineID: beans, checked: true)
+        XCTAssertEqual(shop.revision, before.revision + 1)
+        XCTAssertEqual(shop.revisions.last?.parentID, before.revisionID)
+        XCTAssertNil(shop.quoteReference)
+        XCTAssertEqual(shop.lines.filter { $0.id != beans }, otherRows)
+        XCTAssertEqual(shop.contributions, before.contributions)
+        XCTAssertEqual(shop.allocations, before.allocations)
+        XCTAssertEqual(shop.lines.first { $0.id == beans }?.tripPick?.packages, before.itemPackages[beans])
+        XCTAssertNil(shop.priceForCurrentPick(lineID: beans))
+        XCTAssertEqual(shop.pickedCartSubtotal.total.minorUnits, 250)
+        let checked = shop
+        try shop.setChecked(lineID: beans, checked: true)
+        XCTAssertThrowsError(try shop.undoTripChange(lineID: beans, expectedRevision: before.revisionID))
+        XCTAssertEqual(shop, checked)
+
+        shop = try reopen(shop)
+        try shop.undoTripChange(lineID: beans, expectedRevision: checked.revisionID)
+        shop = try reopen(shop)
+        XCTAssertEqual(shop.revision, checked.revision + 1)
+        XCTAssertEqual(shop.revisions.last?.parentID, checked.revisionID)
+        let restored = try XCTUnwrap(shop.lines.first { $0.id == beans })
+        XCTAssertNil(restored.tripUndo)
+        XCTAssertEqual(restored.tripPick, partial.tripPick)
+        XCTAssertEqual(restored.pickedPrice, partial.pickedPrice)
+        XCTAssertEqual(try shop.outstandingQuantity(forLineID: beans)?.amount, try Rational(15))
+        XCTAssertEqual(shop.pickedCartSubtotal, before.pickedCartSubtotal)
+        XCTAssertEqual(shop.lines.filter { $0.id != beans }, otherRows)
+    }
+
+    func testUncheckingStillRetiresPricesOnInactiveLegacyRows() throws {
+        var shop = ShoppingLedger(basis: .init(currency: .usd))
+        let batch = try shop.stageImport(text: "Milk\nBread\nRice", source: .paste)
+        try shop.commitImport(batch)
+        for row in batch.lines {
+            try shop.setChecked(lineID: row.proposedLineID, checked: true)
+            try shop.recordPickedPrice(lineID: row.proposedLineID, expectedRevision: shop.revisionID, total: .init(minorUnits: 100),
+                                       membership: false, weighted: false, conditionsConfirmed: false)
+        }
+        var archive = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(shop)) as? [String: Any])
+        var rows = try XCTUnwrap(archive["lines"] as? [[String: Any]])
+        rows[0]["handledAt"] = rows[0]["checkedAt"]
+        rows[0]["handledBy"] = "Another shopper"
+        rows[1]["trashedAt"] = rows[1]["checkedAt"]
+        archive["lines"] = rows
+        shop = try JSONDecoder().decode(ShoppingLedger.self, from: JSONSerialization.data(withJSONObject: archive))
+        try shop.validate()
+        XCTAssertEqual(shop.lines.compactMap(\.pickedPrice).count, 3)
+        try shop.setChecked(lineID: batch.lines[2].proposedLineID, checked: false)
+        XCTAssertTrue(shop.lines.compactMap(\.pickedPrice).isEmpty)
+        XCTAssertTrue(shop.lines[0].isHandled)
+        XCTAssertTrue(shop.lines[1].isTrashed)
+        XCTAssertFalse(shop.lines[2].isChecked)
+    }
+
     func testTwoStoresShareOneDinnerNeedAndUndoSurvivesRestart() throws {
         var basis = ShopBasis(); basis.branch = "A"
         var shop = ShoppingLedger(basis: basis)

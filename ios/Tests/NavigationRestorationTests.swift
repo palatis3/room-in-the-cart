@@ -279,6 +279,37 @@ import SQLite3
         XCTAssertEqual(reopened.shopPath, [list])
     }
 
+    func testRapidNavigationCannotOverwriteIncomingLinkOrSuspendedCheckpoint() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("navigation.json")
+        let navigation = NavigationRestorationModel(store: NavigationSnapshotStore(url: url))
+        let reader = NavigationSnapshotStore(url: url)
+        let finder = RestorableDestination.savedComparisons(actorID: UUID(), workspaceID: UUID())
+        navigation.select(.shop)
+        navigation.setPath([finder], for: .records)
+        navigation.select(.records)
+        let first = reader.load()
+        XCTAssertEqual(first.selection, .records)
+        XCTAssertEqual(first.records, [finder])
+
+        for _ in 0..<4 {
+            navigation.select(.dinners)
+            navigation.select(.records)
+        }
+        navigation.preferIncomingLink()
+        let reset = reader.load()
+        XCTAssertEqual(reset.selection, .shop)
+        XCTAssertTrue(reset.records.isEmpty)
+
+        navigation.select(.pantry)
+        navigation.select(.dinners)
+        navigation.suspend()
+        let onDisk = try JSONDecoder().decode(NavigationSnapshot.self, from: Data(contentsOf: url))
+        XCTAssertEqual(onDisk.selection, .dinners)
+        XCTAssertEqual(reader.load(), onDisk)
+    }
+
     func testMissingMalformedAndFutureNavigationFilesUsePantryRoot() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

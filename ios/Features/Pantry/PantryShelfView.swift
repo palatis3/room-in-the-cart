@@ -201,7 +201,7 @@ struct PantryShelfView: View {
         }
         .accessibilityHidden(sheet != nil)
         .onChange(of: model.review?.command.id) { _, _ in
-            guard let review = model.review, sheet != nil, let editingSession,
+            guard let review = model.review, sheet?.ownsReview(review.command) == true, let editingSession,
                   adding || editingLot == review.proposedLot.id else { return }
             reviewedEdit = PantryShelfEdit(session: editingSession, adding: adding, scope: scope, proposed: review.proposedLot)
         }

@@ -25,6 +25,17 @@ enum PantrySheet: Identifiable {
         }
     }
 
+    // A receipt or scan can push a saved lot backed by the very same model.
+    // Only the editor for this operation may present or cancel its review.
+    func ownsReview(_ command: InventoryCommand) -> Bool {
+        switch (self, command.change) {
+        case (.add, .create), (.found, .create), (.review, _): true
+        case (.recount(let lotID), .count): command.lotID == lotID
+        case (.purchase(let row), .revise): command.lotID == row.id
+        default: false
+        }
+    }
+
     var id: String {
         switch self { case .found(let shelf): return "found-" + shelf.id.uuidString; case .add: return "add"; case .recount(let id): return "recount-\(id)"; case .purchase(let row): return "purchase-\(row.id)"; case .review: return "review"; case .receipt, .resumeReceipt: return "receipt"; case .products: return "products"; case .prices: return "prices"; case .aliases: return "aliases" }
     }
@@ -1067,7 +1078,9 @@ struct PantryAddFoodEntryView: View {
         .privacySensitive()
         .navigationBarBackButtonHidden(model.busy || model.pending != nil)
         .interactiveDismissDisabled(model.busy || model.pending != nil)
-        .modifier(PantryEntryPresentation(model: model, accessAllowed: accessAllowed, sheet: $sheet, didSave: { dismiss() }))
+        .modifier(PantryEntryPresentation(model: model, accessAllowed: accessAllowed, sheet: $sheet,
+            handlesReview: sheet != nil || model.review.map { PantrySheet.add.ownsReview($0.command) } == true,
+            didSave: { dismiss() }))
     }
 }
 
@@ -1087,6 +1100,28 @@ struct PantryEntryPresentation: ViewModifier {
     var revealSavedLot: (UUID) -> Void = { _ in }
     var didSave: () -> Void = {}
     @State private var lotToReveal: UUID?
+    @State private var editorReviewLotID: UUID?
+
+    // SwiftUI clears the binding before dismissal finishes. Keep only the
+    // editor route for that transition, never a review or inventory snapshot.
+    private struct Presentation: Identifiable {
+        let id: String
+        let generation: UUID
+        let editor: PantrySheet?
+    }
+
+    private var presentation: Binding<Presentation?> {
+        Binding(get: {
+            guard accessAllowed, model.phase != .accessDenied, let sheet else { return nil }
+            return Presentation(id: sheet.id, generation: model.generation, editor: sheet.isFoodEditor ? sheet : nil)
+        }, set: { value in
+            guard value == nil else { return }
+            if model.pending == nil, let review = model.review, sheet?.ownsReview(review.command) == true {
+                model.cancelReview()
+            }
+            sheet = nil
+        })
+    }
 
     func body(content: Content) -> some View {
         content
@@ -1098,55 +1133,67 @@ struct PantryEntryPresentation: ViewModifier {
             if !allowed { sheet = nil; model.accessLost() }
         }
         .onChange(of: model.review?.command.id) { _, id in
-            if id != nil && accessAllowed && handlesReview && sheet?.isFoodEditor != true { sheet = .review }
+            guard let id, accessAllowed, handlesReview, let command = model.review?.command, command.id == id else { return }
+            if let sheet {
+                guard sheet.isFoodEditor, sheet.ownsReview(command) else { return }
+                editorReviewLotID = command.lotID
+            } else { sheet = .review }
         }
         .onChange(of: model.savedLotID) { _, id in
-            if let id, handlesReview {
-                lotToReveal = id
-                sheet = nil
-                didSave()
+            guard let id, accessAllowed, handlesReview else { return }
+            // A standalone review can also recover an interrupted save.
+            if let sheet, sheet.id != "review" {
+                guard sheet.isFoodEditor, editorReviewLotID == id else { return }
             }
+            lotToReveal = id
+            sheet = nil
+            didSave()
         }
         .onChange(of: model.phase) { _, phase in
             if phase == .accessDenied { sheet = nil }
         }
-        .sheet(isPresented: Binding(get: { accessAllowed && model.phase != .accessDenied && sheet != nil }, set: { shown in
-            if !shown {
-                if model.pending == nil && (sheet?.id == "review" || sheet?.isFoodEditor == true) { model.cancelReview() }
-                sheet = nil
-            }
-        }), onDismiss: {
+        .sheet(item: presentation, onDismiss: {
+            editorReviewLotID = nil
             if let id = lotToReveal, accessAllowed { revealSavedLot(id) }
             lotToReveal = nil
-        }) {
-            NavigationStack {
-                if #available(iOS 18, *) {
-                    sheetRoot.navigationDestination(isPresented: reviewingEntry) { entryReview }
-                } else if case .recount = sheet {
-                    // A recount may already be two sheets deep in a recipe. Keep review in that editor.
-                    sheetRoot.navigationDestination(isPresented: reviewingEntry) { entryReview }
-                } else {
-                    // On iOS 17 a push between the two observed forms can spin in layout.
-                    // Present review separately to preserve the draft beneath it.
-                    sheetRoot.sheet(isPresented: reviewingEntry) { NavigationStack { entryReview } }
+        }) { opened in
+            if accessAllowed, model.phase != .accessDenied, opened.generation == model.generation,
+               let route = sheet ?? (model.phase == .ready ? opened.editor : nil) {
+                NavigationStack {
+                    if #available(iOS 18, *) {
+                        sheetContent(route).navigationDestination(isPresented: reviewingEntry) { entryReview }
+                    } else if case .recount = route {
+                        // A recount may already be two sheets deep in a recipe. Keep review in that editor.
+                        sheetContent(route).navigationDestination(isPresented: reviewingEntry) { entryReview }
+                    } else {
+                        // On iOS 17 a push between the two observed forms can spin in layout.
+                        // Present review separately to preserve the draft beneath it.
+                        sheetContent(route).sheet(isPresented: reviewingEntry) { NavigationStack { entryReview } }
+                    }
                 }
+                .allowsHitTesting(sheet != nil)
+                .accessibilityHidden(sheet == nil)
             }
         }
-    }
-
-    @ViewBuilder private var sheetRoot: some View {
-        if let value = sheet { sheetContent(value) }
     }
 
     // The scan can open a batch and record a use inside this editor.
     // Only a manual stock edit belongs on the editor's review screen.
     private var reviewingEntry: Binding<Bool> {
         Binding(get: {
-            guard accessAllowed, sheet?.isFoodEditor == true else { return false }
-            if let pending = model.pending { return pending.consumption == nil }
-            return model.review != nil
+            guard accessAllowed, model.phase != .accessDenied else { return false }
+            // A successful save closes the entire editor. Avoid also popping
+            // its review to the form underneath during the sheet animation.
+            if #available(iOS 18, *), model.pending == nil, let editorReviewLotID,
+               model.savedLotID == editorReviewLotID, sheet == nil || sheet?.isFoodEditor == true { return true }
+            guard let sheet, sheet.isFoodEditor else { return false }
+            if let pending = model.pending { return pending.consumption == nil && sheet.ownsReview(pending.command) }
+            guard let review = model.review else { return false }
+            return sheet.ownsReview(review.command)
         }, set: { shown in
-            if !shown && sheet?.isFoodEditor == true { model.cancelReview() }
+            if !shown, let sheet, sheet.isFoodEditor, let review = model.review, sheet.ownsReview(review.command) {
+                model.cancelReview()
+            }
         })
     }
 

@@ -51,6 +51,10 @@ extension NavigationSnapshot {
 }
 
 final class NavigationSnapshotStore {
+    // Stores can be recreated for the same file. Keep ordinary taps off the
+    // main thread, but order reads, suspension and access invalidation after
+    // any queued navigation so an older write can never reinstate a route.
+    private static let checkpoints = DispatchQueue(label: "dev.roominthecart.navigation.checkpoints")
     private let url: URL
     init(url: URL) { self.url = url }
     static func applicationStore() -> NavigationSnapshotStore {
@@ -60,13 +64,18 @@ final class NavigationSnapshotStore {
         if ProcessInfo.processInfo.arguments.contains("--ui-testing") {
             directory = base.appendingPathComponent("UITestWorkspace", isDirectory: true)
             if ProcessInfo.processInfo.arguments.contains("--reset-test-workspace") {
-                try? FileManager.default.removeItem(at: directory.appendingPathComponent("navigation.json"))
+                checkpoints.sync {
+                    _ = try? FileManager.default.removeItem(at: directory.appendingPathComponent("navigation.json"))
+                }
             }
         }
         #endif
         return .init(url: directory.appendingPathComponent("navigation.json"))
     }
     func load() -> NavigationSnapshot {
+        Self.checkpoints.sync { Self.read(from: url) }
+    }
+    private static func read(from url: URL) -> NavigationSnapshot {
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
               size <= 16_384, let data = try? Data(contentsOf: url),
               let value = try? JSONDecoder().decode(NavigationSnapshot.self, from: data),
@@ -74,6 +83,12 @@ final class NavigationSnapshotStore {
         return value
     }
     func save(_ value: NavigationSnapshot) {
+        Self.checkpoints.sync { Self.write(value, to: url) }
+    }
+    func enqueue(_ value: NavigationSnapshot) {
+        Self.checkpoints.async { [url] in Self.write(value, to: url) }
+    }
+    private static func write(_ value: NavigationSnapshot, to url: URL) {
         guard let bytes = try? JSONEncoder().encode(value), bytes.count <= 16_384 else { return }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
@@ -136,10 +151,14 @@ final class NavigationSnapshotStore {
     }
     func select(_ tab: AdultTab) {
         guard selection != tab || snapshot.selection != tab else { return }
-        selection = tab; snapshot.selection = tab; store.save(snapshot)
+        selection = tab; snapshot.selection = tab; store.enqueue(snapshot)
     }
     func setPath(_ path: [RestorableDestination], for tab: AdultTab) {
-        snapshot[tab] = Array(path.prefix(4)); reconcile(); store.save(snapshot)
+        snapshot[tab] = Array(path.prefix(4))
+        let requested = snapshot
+        reconcile()
+        // Reconciliation already saved any correction synchronously.
+        if requested == snapshot { store.enqueue(snapshot) }
     }
     /// Follow a committed picker action only while its originating list is still open.
     func replaceShoppingList(_ source: RestorableDestination, with shopID: UUID) {

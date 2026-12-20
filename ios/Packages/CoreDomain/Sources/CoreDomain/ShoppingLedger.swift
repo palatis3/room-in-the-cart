@@ -686,7 +686,11 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
 
     /// A duplicate import describes the same purchase. Separate additive sources each describe their own packs.
     public var itemPackages: [UUID: [BasketPackage]] {
-        let supplies = contributions.filter { $0.removedAt == nil && $0.source.canSupplyExistingQuantity }
+        itemPackages(from: contributions)
+    }
+
+    private func itemPackages(from sources: [LedgerContribution]) -> [UUID: [BasketPackage]] {
+        let supplies = sources.filter { $0.removedAt == nil && $0.source.canSupplyExistingQuantity }
         let roots = duplicateRoots(for: supplies)
         var byRoot: [UUID: BasketPackage] = [:]
         var conflicts = Set<UUID>()
@@ -1268,9 +1272,10 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
     }
 
     public mutating func setChecked(lineID: UUID, checked: Bool, at: Date = Date()) throws {
-        if checked, try lines[lineIndex(lineID)].isChecked { return }
+        let checkedIndex = checked ? try lineIndex(lineID) : nil
+        if let checkedIndex, lines[checkedIndex].isChecked { return }
         try mutate("setChecked", at: at) { next in
-            let index = try next.lineIndex(lineID)
+            let index = try checkedIndex ?? next.lineIndex(lineID)
             let before = next.lines[index]
             next.lines[index].pickedPrice = nil
             if checked {
@@ -1278,11 +1283,16 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
                 // previous pick or stop observation needs a restoration snapshot.
                 next.lines[index].tripUndo = before.inStorePickedAt != nil || before.stopObservation != nil
                     ? GroceryTripUndo(before, action: .pick, at: at) : nil
-                let amount = try next.quantity(forLineID: lineID)
+                // Validation guarantees that duplicate and reservation edges stay
+                // within one line. Its sources explain both the amount and the packs.
+                let members = next.contributions(forLineID: lineID)
+                let amount = try next.quantity(for: before, members: members, edges: next.allocations)
                 next.lines[index].tripPick = try amount.flatMap {
-                    $0.amount > .zero ? try next.cumulativePick(for: before, total: $0, requested: $0, at: at) : nil
+                    guard $0.amount > .zero else { return nil }
+                    let labels = next.itemPackages(from: members)[lineID] ?? []
+                    return try next.cumulativePick(for: before, total: $0, requested: $0, at: at, sourcePackages: labels)
                 }
-                if amount == nil, let packages = GroceryPackageCount(reviewedSources: next.contributions(forLineID: lineID)) {
+                if amount == nil, let packages = GroceryPackageCount(reviewedSources: members) {
                     next.lines[index].packagePick = GroceryPackagePick(packages: packages, at: at)
                 }
                 next.lines[index].checkedAt = at
@@ -1821,14 +1831,23 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
         var next = self
         let result = try action(&next)
         guard next.basis.currency == basis.currency else { throw LedgerError.invalid("tripCurrency") }
-        if operation == "updateBasis", changesOnlyBudget(to: next.basis) {
+        if operation == "setChecked" {
+            // The check cleared its own price. No name, source, allocation or basis
+            // changed. Keep the usual cleanup of inactive prices in older records.
+            for index in next.lines.indices where next.lines[index].pickedPrice != nil &&
+                (next.lines[index].isHandled || next.lines[index].isTrashed) {
+                next.lines[index].pickedPrice = nil
+            }
+        } else if operation == "updateBasis", changesOnlyBudget(to: next.basis) {
             // The quote still expires below. The items in hand and their shelf prices haven't changed.
             for index in lines.indices where lines[index].pickedPrice != nil || lines[index].tripUndo?.price != nil {
                 next.lines[index] = updatingPickedPrices(for: lines[index], to: next.basisRevision)
             }
-        } else {
+        } else if operation != "undoTripPick" {
+            // Undo restores the prior pick, observation and price directly. It
+            // consumes the undo snapshot and leaves requested amounts unchanged.
             try next.reconcileTripNeeds(previous: self)
-            if operation != "pickedPrice" && operation != "undoTripPick" && operation != "cartBudget" {
+            if operation != "pickedPrice" && operation != "cartBudget" {
                 next.discardChangedPickPrices(previous: self)
             }
         }

@@ -3,13 +3,16 @@ import LocalStore
 import CoreDomain
 
 @MainActor final class AppModel: ObservableObject {
-    @Published var records: [SavedComparison] = []
-    @Published var unavailableRecords: [UnavailableComparison] = []
-    @Published var error: String?
+    @Published var records: [SavedComparison] = [] { didSet { listingVersion = nil } }
+    @Published var unavailableRecords: [UnavailableComparison] = [] { didSet { listingVersion = nil } }
+    @Published var error: String? { didSet { if error != nil { listingVersion = nil } } }
     @Published var ready = false
     @Published private(set) var hasLoadedRecords = false
     private(set) var store: ComparisonStore?
     private let databaseURL: URL
+    private var listingVersion: ComparisonListingVersion?
+    private var refreshInFlight: Task<Void, Never>?
+    private var refreshPending = false
 
     init(databaseURL: URL? = nil) {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -48,15 +51,44 @@ import CoreDomain
     }
 
     func refresh() async {
-        guard let store else { return }
-        do {
-            let listing = try await store.listing()
-            if records != listing.records { records = listing.records }
-            if unavailableRecords != listing.unavailable { unavailableRecords = listing.unavailable }
-            if error != nil { error = nil }
-            if !hasLoadedRecords { hasLoadedRecords = true }
+        guard store != nil else { return }
+        // A save or erase may request another refresh while a tab is reading.
+        // Wait for the last requested read before returning to either caller.
+        refreshPending = true
+        if let refreshInFlight {
+            await refreshInFlight.value
+            return
         }
-        catch { Diagnostics.record(.localReadFailed); self.error = tr("Could not open saved comparisons. Your records have not been removed. Try again.") }
+        let task = Task { await refreshListings() }
+        refreshInFlight = task
+        await task.value
+    }
+
+    private func refreshListings() async {
+        defer { refreshInFlight = nil }
+        while refreshPending, let store {
+            refreshPending = false
+            let previous = listingVersion
+            do {
+                let update = try await store.listing(ifChangedSince: previous)
+                guard !refreshPending, self.store === store else { continue }
+                guard let update else {
+                    // A caller replaced the visible rows while SQLite checked the version.
+                    if previous != listingVersion { refreshPending = true }
+                    continue
+                }
+                let listing = update.listing
+                if records != listing.records { records = listing.records }
+                if unavailableRecords != listing.unavailable { unavailableRecords = listing.unavailable }
+                if error != nil { error = nil }
+                if !hasLoadedRecords { hasLoadedRecords = true }
+                listingVersion = update.version
+            } catch {
+                guard !refreshPending, self.store === store else { continue }
+                Diagnostics.record(.localReadFailed)
+                self.error = tr("Could not open saved comparisons. Your records have not been removed. Try again.")
+            }
+        }
     }
 
     func decode(_ record: SavedComparison) throws -> ComparisonDraft {

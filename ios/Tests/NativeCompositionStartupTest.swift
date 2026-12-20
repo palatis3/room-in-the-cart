@@ -3,6 +3,8 @@ import Combine
 import SwiftUI
 import DeviceSurfaces
 import CoreDomain
+import LocalStore
+import SQLite3
 @testable import RoomInTheCart
 
 #if DEBUG
@@ -724,6 +726,58 @@ import CoreDomain
         XCTAssertEqual(ledger.revision, revision)
     }
 
+    func testTonightRefreshCombinesCommitAndSaveCompletionWithoutLosingRetries() {
+        typealias Refresh = PantryDigestRuntime.TonightRefresh
+        let start = Refresh(ledgerRevision: 1, pantryRevision: 2, ledgerSaving: false, pickupSaving: false)
+        let saving = Refresh(ledgerRevision: 1, pantryRevision: 2, ledgerSaving: true, pickupSaving: false)
+        let saved = Refresh(ledgerRevision: 2, pantryRevision: 2, ledgerSaving: false, pickupSaving: false)
+        let pickupSaving = Refresh(ledgerRevision: 2, pantryRevision: 2, ledgerSaving: false, pickupSaving: true)
+        let stocked = Refresh(ledgerRevision: 2, pantryRevision: 3, ledgerSaving: false, pickupSaving: false)
+        XCTAssertFalse(saving.needsRefresh(from: start))
+        XCTAssertTrue(saved.needsRefresh(from: saving))
+        XCTAssertFalse(saved.needsRefresh(from: saved))
+        XCTAssertTrue(start.needsRefresh(from: saving), "A failed ledger write can leave the widget invalidated")
+        XCTAssertTrue(saved.needsRefresh(from: pickupSaving), "Recheck pickup failures without a revision change")
+        XCTAssertTrue(saved.needsRefresh(from: start), "A quick commit may never show a saving frame")
+        XCTAssertTrue(stocked.needsRefresh(from: saved))
+    }
+
+    func testPickupSurfaceRechecksExternalDamageAndNeverAcceptsAnUnreadableVersion() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        let cleanup = SQLiteFixtureDirectory(base, test: self)
+        let url = base.appendingPathComponent("pickup.sqlite")
+        let store = try ComparisonStore(url: url)
+        let pickup = PickupModel(store: store, launchArguments: [])
+        cleanup.track(store, pickup)
+        let food = UUID()
+        var journey = PickupJourney(id: UUID(), savedAt: Date())
+        journey.stockLots = [.init(id: food, foodID: food, name: "Rice",
+            usable: .init(amount: .one, unit: .count, originalLiteral: "1"), confirmedAt: journey.savedAt, source: .pantry)]
+        try await store.save(id: journey.id, title: "Fictional", payload: JSONEncoder().encode(journey), savedAt: Date())
+        await pickup.load()
+        XCTAssertTrue(pickup.ready, pickup.error ?? "")
+        let original = try await pickup.validatedSurfaceWorkspaceID()
+        let unchanged = try await pickup.validatedSurfaceWorkspaceID()
+        XCTAssertEqual(original, store.workspaceID)
+        XCTAssertEqual(unchanged, original)
+
+        // Simulate an unreadable envelope written through an independent connection.
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &db), SQLITE_OK)
+        let result = sqlite3_exec(db, "DROP TRIGGER immutable_revision_update; UPDATE comparison_revisions SET envelope = x'7B'",
+                                  nil, nil, nil)
+        sqlite3_close(db)
+        XCTAssertEqual(result, SQLITE_OK)
+        for _ in 0..<2 {
+            do {
+                _ = try await pickup.validatedSurfaceWorkspaceID()
+                XCTFail("An unchanged workspace ID cannot authorize cleanup from an unreadable pickup")
+            } catch { XCTAssertEqual(error as? ComparisonStoreError, .corruptRecord) }
+        }
+        try await store.close()
+    }
+
     func testLargeListSearchLeavesWidgetAloneAndCommittedChangesRefreshIt() async throws {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let cleanup = SQLiteFixtureDirectory(base, test: self)
@@ -773,12 +827,16 @@ import CoreDomain
 
         now += 60
         let line = try XCTUnwrap(savedShop.lines.first)
+        var inboxChanges = 0
+        let observation = composition.$entries.dropFirst().sink { _ in inboxChanges += 1 }
+        defer { observation.cancel() }
         let checked = await ledger.editShop(key: "surface-performance-check", shopID: shop.id) {
             try $0.setChecked(lineID: line.id, checked: true)
         }
         XCTAssertTrue(checked)
         let updated = try await publishedWidget(widget, at: now)
         XCTAssertEqual(updated.routeHandle, route)
+        XCTAssertEqual(inboxChanges, 0, "A grocery check should not republish an unchanged empty inbox")
 
         now += 60
         let newPickup = await ledger.startShop(title: "Next fictional pickup")
