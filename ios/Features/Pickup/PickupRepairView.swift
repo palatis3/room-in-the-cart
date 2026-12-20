@@ -262,6 +262,9 @@ struct PickupRepairView: View {
                 ShopActionLabel(pTr("Preview a dated cook instruction"), systemImage: "doc.text")
             }
             .accessibilityLabel(pTr("Preview a dated cook instruction"))
+            // The new instruction reaches the journey only after the repair
+            // commits. Never open a preview of the previous revision mid-save.
+            .disabled(submittingRepair || model.saving || model.hasPendingSave)
         }.navigationTitle(pTr("Repair the meal"))
             .onChange(of: PickupOrderSource(model: model), initial: true) { _, source in
                 if needSource == nil || (lineID == nil && purpose.isEmpty && amount.isEmpty && priority == .required) {

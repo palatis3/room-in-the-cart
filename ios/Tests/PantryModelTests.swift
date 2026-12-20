@@ -103,6 +103,7 @@ final class PantryModelTests: XCTestCase {
         let model = PantryModel(repository: PantryRepository(store: store, authorize: { allowed }))
         await model.load()
         let lot = try await add(model)
+        XCTAssertEqual(model.shelfIndex?.groups(for: .all).first?.lots.first?.id, lot.id)
         allowed = false
 
         await model.loadOnAppearance(accessAllowed: true, holdsLoadedReview: true)
@@ -119,6 +120,7 @@ final class PantryModelTests: XCTestCase {
         allowed = false
         await model.loadOnAppearance(accessAllowed: false, holdsLoadedReview: true)
         XCTAssertNil(model.snapshot)
+        XCTAssertNil(model.shelfIndex)
         XCTAssertEqual(model.phase, .accessDenied)
         await model.loadOnAppearance(accessAllowed: true, holdsLoadedReview: true)
         XCTAssertNil(model.snapshot)
@@ -127,6 +129,7 @@ final class PantryModelTests: XCTestCase {
         allowed = true
         await model.loadDigestReview { true }
         XCTAssertEqual(model.snapshot?.lots.first?.id, lot.id)
+        XCTAssertEqual(model.shelfIndex?.groups(for: .all).first?.lots.first?.id, lot.id)
     }
 
     func testSavedBatchStartsVerificationAfterAnInitialPermissionPause() async throws {

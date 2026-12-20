@@ -172,18 +172,40 @@ public enum PantryMealMatcher {
 
     /// Use the library order for ties. Unknown effort sorts after reviewed effort.
     public static func ranked(_ reviews: [Review], feedback: [MealFeedbackSource: MealFeedbackSignal] = [:]) -> [Review] {
-        let eligible = reviews.filter { $0.eligibility.eligible && $0.hasConfirmedPantryFood }
-        let scored = eligible.enumerated().map { entry in
-            (review: entry.element, index: entry.offset,
-             covered: entry.element.ingredients.filter(\.covered).count)
+        // Compute ingredient counts once for both sorting and feedback ties.
+        struct Score {
+            let review: Review
+            let index: Int
+            let covered: Int
+            let measuredCount: Int
+            let measuredCovered: Bool
+            let feasible: Bool
+        }
+        let scored = reviews.enumerated().compactMap { entry -> Score? in
+            let review = entry.element
+            guard review.eligibility.eligible, review.hasConfirmedPantryFood else { return nil }
+            var covered = 0, measured = 0
+            var allMeasuredCovered = true, feasible = true
+            for row in review.ingredients {
+                let hasEnough = row.covered
+                if hasEnough { covered += 1 }
+                guard row.ingredient.checkedWithoutAmount != true else { continue }
+                measured += 1
+                if !hasEnough { allMeasuredCovered = false }
+                if row.hasUnresolvedStock || row.ingredient.quantity == nil || row.coverage?.issues.isEmpty == false {
+                    feasible = false
+                }
+            }
+            return Score(review: review, index: entry.offset, covered: covered, measuredCount: max(1, measured),
+                         measuredCovered: measured > 0 && allMeasuredCovered, feasible: feasible)
         }
         let ordered = scored.sorted { lhs, rhs in
             let left = lhs.review, right = rhs.review
             if left.useFirstLotIDs.isEmpty != right.useFirstLotIDs.isEmpty { return !left.useFirstLotIDs.isEmpty }
-            if left.measuredIngredientsCovered != right.measuredIngredientsCovered { return left.measuredIngredientsCovered }
+            if lhs.measuredCovered != rhs.measuredCovered { return lhs.measuredCovered }
             // Compare proportions without rounding or favoring recipes with more rows.
-            let leftCoverage = lhs.covered * max(1, right.numericIngredients.count)
-            let rightCoverage = rhs.covered * max(1, left.numericIngredients.count)
+            let leftCoverage = lhs.covered * rhs.measuredCount
+            let rightCoverage = rhs.covered * lhs.measuredCount
             if leftCoverage != rightCoverage { return leftCoverage > rightCoverage }
             if left.eligibility.softDifferences.count != right.eligibility.softDifferences.count {
                 return left.eligibility.softDifferences.count < right.eligibility.softDifferences.count
@@ -196,25 +218,20 @@ public enum PantryMealMatcher {
         guard !feedback.isEmpty else { return ordered.map(\.review) }
 
         // Only recipes with the same supply, preference and effort evidence can change order.
-        func canTie(_ a: Review, _ b: Review) -> Bool {
-            guard a.useFirstLotIDs.isEmpty == b.useFirstLotIDs.isEmpty,
-                  a.measuredIngredientsCovered == b.measuredIngredientsCovered else { return false }
-            let leftCoverage: Int = a.ingredients.filter(\.covered).count * max(1, b.numericIngredients.count)
-            let rightCoverage: Int = b.ingredients.filter(\.covered).count * max(1, a.numericIngredients.count)
-            guard leftCoverage == rightCoverage,
-                  a.eligibility.softDifferences.count == b.eligibility.softDifferences.count else { return false }
-            return a.recipe.eligibilityEvidence?.effort == b.recipe.eligibilityEvidence?.effort
-        }
-        func feasible(_ review: Review) -> Bool {
-            review.numericIngredients.allSatisfy { !$0.hasUnresolvedStock && $0.ingredient.quantity != nil && ($0.coverage?.issues.isEmpty ?? true) }
+        func canTie(_ a: Score, _ b: Score) -> Bool {
+            a.review.useFirstLotIDs.isEmpty == b.review.useFirstLotIDs.isEmpty &&
+                a.measuredCovered == b.measuredCovered &&
+                a.covered * b.measuredCount == b.covered * a.measuredCount &&
+                a.review.eligibility.softDifferences.count == b.review.eligibility.softDifferences.count &&
+                a.review.recipe.eligibilityEvidence?.effort == b.review.recipe.eligibilityEvidence?.effort
         }
         var result: [Review] = []
         var start = 0
         while start < ordered.count {
-            let first = ordered[start].review
+            let first = ordered[start]
             var end = start + 1
-            if feasible(first) {
-                while end < ordered.count && feasible(ordered[end].review) && canTie(first, ordered[end].review) { end += 1 }
+            if first.feasible {
+                while end < ordered.count && ordered[end].feasible && canTie(first, ordered[end]) { end += 1 }
             }
             var group = ordered[start..<end].map { row in
                 (review: row.review, index: row.index,

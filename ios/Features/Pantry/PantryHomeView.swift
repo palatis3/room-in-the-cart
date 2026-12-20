@@ -532,7 +532,7 @@ struct PantryHomeView: View {
                                 .buttonStyle(PrimaryAction())
                         }
                     }
-                    if model.phase == .ready, let snapshot = model.snapshot {
+                    if model.phase == .ready, let snapshot = model.snapshot, let index = model.shelfIndex {
                         introduction(snapshot, hasCheckCard: digestAccess != nil && !checks.isEmpty)
                         if !showingSearch {
                             if let digestAccess, let first = checks.first {
@@ -540,7 +540,7 @@ struct PantryHomeView: View {
                             }
                             shortcuts(snapshot)
                         }
-                        shelfRows(snapshot)
+                        shelfRows(snapshot, index: index)
                     } else {
                         Section { Text(pantryPhase(model.phase)) }
                     }
@@ -557,8 +557,8 @@ struct PantryHomeView: View {
         }
     }
 
-    @ViewBuilder private func shelfRows(_ snapshot: PantryRepository.Snapshot) -> some View {
-        let groups = shelfFilter.groups(in: snapshot.lots, matching: query)
+    @ViewBuilder private func shelfRows(_ snapshot: PantryRepository.Snapshot, index: PantryShelfIndex) -> some View {
+        let groups = index.groups(for: shelfFilter, matching: query)
         let count = groups.reduce(0) { $0 + $1.lots.count }
         locationFilter(count: count)
             .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
@@ -585,7 +585,7 @@ struct PantryHomeView: View {
                     }
                     .accessibilityIdentifier("pantry.search.barcode")
                 }
-                if hasQuery && shelfFilter != .all && !PantryShelfFilter.all.groups(in: snapshot.lots, matching: query).isEmpty {
+                if hasQuery && shelfFilter != .all && index.hasMatch(inAnyLocation: query) {
                     Button { searching = false; shelfFilter = .all } label: {
                         PantryRouteLabel(pantryText("Search all locations"), systemImage: "magnifyingglass")
                     }
@@ -599,7 +599,7 @@ struct PantryHomeView: View {
         ForEach(groups) { group in
             Section {
                 ForEach(group.lots) { lot in
-                    let label = PantryShelfLotLabel(lot: lot, availability: snapshot.availability.lots.first { $0.id == lot.id },
+                    let label = PantryShelfLotLabel(lot: lot, availability: index.availabilityByID[lot.id],
                         distinguishesBatches: group.repeatedNames.contains(lot.name.lowercased()))
                     Group {
                         if let openShelfLot {
@@ -1573,6 +1573,7 @@ private struct PantryFoodEditor: View {
     @State private var checkedAmount = false
     private enum Field { case name, amount }
     @FocusState private var editing: Field?
+    @State private var choosingPlaceFromKeyboard = false
     @AccessibilityFocusState private var amountErrorFocused: Bool
     @AccessibilityFocusState private var placeFocused: Bool
     @State private var choosingUnit = false
@@ -1913,12 +1914,15 @@ private struct PantryFoodEditor: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if accessAllowed && model.phase == .ready {
-                // Keep the presenting view mounted if the keyboard resigns during a place sheet.
+            // Build the keyboard actions only when used. The place sheet still
+            // needs its presenter if opening the sheet resigns the field.
+            if accessAllowed && model.phase == .ready && (editing != nil || choosingPlaceFromKeyboard) {
                 HStack(spacing: 12) {
                     if canChoosePlace {
                         PantryPlacePicker(selection: placeSelection, lots: lots, id: "pantry.keyboardPlace",
-                                          physicalOnly: purchase != nil, compact: true, returnToForm: {
+                                          physicalOnly: purchase != nil, compact: true,
+                                          willPresent: { choosingPlaceFromKeyboard = true }, returnToForm: {
+                            choosingPlaceFromKeyboard = false
                             editing = nil
                             Task { @MainActor in
                                 await Task.yield()
@@ -1975,41 +1979,53 @@ private struct PantryUnitPresentation: ViewModifier {
 private struct PantryBatchFoodChoices: View {
     @ObservedObject var model: PantryModel
     @Binding var selection: UUID?
-    @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
 
-    private struct Choice: Identifiable {
-        let food: InventoryLot
-        let detail: String
-        var id: UUID { food.foodID }
+    var body: some View {
+        // Keep the query in the child so typing only filters the prepared choices.
+        PantryBatchFoodSearch(selection: $selection, options: model.phase == .ready
+            ? PantryBatchFoodChoice.choices(in: model.snapshot?.lots ?? []) : nil)
+    }
+}
+
+struct PantryBatchFoodChoice: Identifiable {
+    let food: InventoryLot
+    let distinguishesBatches: Bool
+    var id: UUID { food.foodID }
+
+    var detail: String {
+        let day = food.confirmedAt.formatted(date: .abbreviated, time: .omitted)
+        let text = pantryPlacePath(food.location, food.namedPlace) + " · " + pantryFormat("Last checked %@", day)
+        return distinguishesBatches ? text + " · " + food.packageBatchLabel : text
     }
 
-    private var choices: [Choice] {
-        let grouped = Dictionary(grouping: model.snapshot?.lots ?? [], by: \.foodID)
+    static func choices(in lots: [InventoryLot]) -> [Self] {
+        let grouped = Dictionary(grouping: lots, by: \.foodID)
         let foods = grouped.values.compactMap { batches in
             batches.max { lhs, rhs in
                 lhs.confirmedAt == rhs.confirmedAt ? lhs.id.uuidString < rhs.id.uuidString : lhs.confirmedAt < rhs.confirmedAt
             }
         }
         let names = Dictionary(grouping: foods) { $0.name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current) }
-        return foods.map { food in
-            let name = food.name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
-            let day = food.confirmedAt.formatted(date: .abbreviated, time: .omitted)
-            var detail = pantryPlacePath(food.location, food.namedPlace) + " · " + pantryFormat("Last checked %@", day)
-            if (names[name]?.count ?? 0) > 1 { detail += " · " + food.packageBatchLabel }
-            return Choice(food: food, detail: detail)
+        return names.values.flatMap { matches in
+            matches.map { Self(food: $0, distinguishesBatches: matches.count > 1) }
         }.sorted { lhs, rhs in
             let order = lhs.food.name.localizedStandardCompare(rhs.food.name)
             return order == .orderedSame ? lhs.id.uuidString < rhs.id.uuidString : order == .orderedAscending
         }
     }
+}
+
+private struct PantryBatchFoodSearch: View {
+    @Binding var selection: UUID?
+    let options: [PantryBatchFoodChoice]?
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
 
     var body: some View {
-        let options = choices
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let matches = options.filter { search.isEmpty || $0.food.name.localizedStandardContains(search) }
         JournalList {
-            if model.phase == .ready {
+            if let options {
+                let matches = search.isEmpty ? options : options.filter { $0.food.name.localizedStandardContains(search) }
                 Section {
                     ForEach(matches) { choice in
                         Button {

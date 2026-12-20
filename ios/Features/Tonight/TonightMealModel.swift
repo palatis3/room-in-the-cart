@@ -63,6 +63,31 @@ import RecordArchive
         let id: String
         let recipe: ImportedRecipe
     }
+    /// One search pass over the current adult's library. No owner means no visible pins.
+    struct RecipeFilter {
+        let query: String
+        private let pinned: Set<CookSoonPin.Recipe>?
+
+        init(query: String, pinnedOnly: Bool, pins: [CookSoonPin], owner: @autoclosure () -> String?) {
+            self.query = query
+            if !pinnedOnly {
+                pinned = nil
+            } else if let owner = owner() {
+                pinned = Set(pins.lazy.filter { $0.owner == owner }.map(\.recipe))
+            } else {
+                pinned = []
+            }
+        }
+
+        func matches(_ template: MealTemplate) -> Bool {
+            (pinned?.contains(.reviewed(template.id)) ?? true) && template.matchesRecipeSearch(query)
+        }
+
+        func matches(_ source: Source) -> Bool {
+            (pinned?.contains(.imported(source.id)) ?? true) &&
+                (query.isEmpty || PrivateRecipeSearch.matches(query, title: source.recipe.title, ingredients: source.recipe.ingredients))
+        }
+    }
     struct SavedRecipe: Identifiable, Equatable {
         let id: String
         let template: MealTemplate
@@ -207,7 +232,9 @@ import RecordArchive
         // Two persisted copies with the same identity but different contents are
         // ambiguous. Do not silently pick whichever happens to sort first.
         let unique = Self.recipes(in: input.workspace)
-        let resolved = selectedVersions.values.filter { selected in savedRecipes.contains { $0.template == selected } }
+        guard !selectedVersions.isEmpty else { return unique }
+        let saved = savedRecipes
+        let resolved = selectedVersions.values.filter { selected in saved.contains { $0.template == selected } }
         return (unique + resolved.filter { selected in !unique.contains { $0.id == selected.id } })
             .sorted { $0.title == $1.title ? $0.id.uuidString < $1.id.uuidString : $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
@@ -217,6 +244,10 @@ import RecordArchive
             guard let first = values.first, values.allSatisfy({ $0 == first }), !first.ingredients.isEmpty else { return nil }
             return first
         }.sorted { $0.title == $1.title ? $0.id.uuidString < $1.id.uuidString : $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+    var hasSavedRecipes: Bool {
+        guard let input else { return false }
+        return !input.workspace.mealTemplates.isEmpty || !input.workspace.dinnerPlanning.acceptedDinners.isEmpty
     }
     var savedRecipes: [SavedRecipe] {
         guard let input else { return [] }
@@ -234,9 +265,11 @@ import RecordArchive
     }
 
     var conflictingRecipes: [SavedRecipe] {
-        let groups = Dictionary(grouping: savedRecipes, by: { $0.template.id })
-        return savedRecipes.filter { source in
-            groups[source.template.id]?.contains { $0.template != source.template } == true
+        let saved = savedRecipes
+        let groups = Dictionary(grouping: saved, by: { $0.template.id })
+        return saved.filter { source in
+            guard let versions = groups[source.template.id], versions.count > 1 else { return false }
+            return versions.contains { $0.template != source.template }
         }
     }
     func selectVersion(_ source: SavedRecipe) throws {
@@ -268,9 +301,11 @@ import RecordArchive
                 $0.allIngredientsCovered && Self.canChoose($0)
         }
     }
-    var needsReview: [PantryMealMatcher.Review] {
-        let suggestions = Set(suggestions.map(\.id))
-        return reviews.filter { !suggestions.contains($0.id) }
+    /// Both sections must reflect the same ranking, including time-limited meal feedback.
+    var recipeSections: (matches: [PantryMealMatcher.Review], needsReview: [PantryMealMatcher.Review]) {
+        let matches = suggestions
+        let ids = Set(matches.map(\.id))
+        return (matches, reviews.filter { !ids.contains($0.id) })
     }
     func invalidate() {
         clearPairing()

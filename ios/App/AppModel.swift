@@ -51,10 +51,10 @@ import CoreDomain
         guard let store else { return }
         do {
             let listing = try await store.listing()
-            records = listing.records
-            unavailableRecords = listing.unavailable
-            error = nil
-            hasLoadedRecords = true
+            if records != listing.records { records = listing.records }
+            if unavailableRecords != listing.unavailable { unavailableRecords = listing.unavailable }
+            if error != nil { error = nil }
+            if !hasLoadedRecords { hasLoadedRecords = true }
         }
         catch { Diagnostics.record(.localReadFailed); self.error = tr("Could not open saved comparisons. Your records have not been removed. Try again.") }
     }

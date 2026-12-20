@@ -984,15 +984,11 @@ struct DinnerLibraryView: View {
         return CapturePrivateIdentity.current(access: workspaceAccess, household: household)
     }
 
-    private func visible(_ key: CookSoonPin.Recipe) -> Bool {
-        guard pinnedOnly else { return true }
-        guard let owner = identity?.mealFeedbackOwner else { return false }
-        return model.workspace.cookSoonPins.contains(.init(owner: owner, recipe: key))
-    }
-    @ViewBuilder private func pin(_ key: CookSoonPin.Recipe) -> some View {
-        if let liveLedger, let original = identity {
-            RecipePinButton(ledger: liveLedger, recipe: key, owner: original.mealFeedbackOwner,
-                            authorize: { identity == original })
+    private typealias PinOwner = (identity: CapturePrivateIdentity, digest: String)
+    @ViewBuilder private func pin(_ key: CookSoonPin.Recipe, as owner: PinOwner?) -> some View {
+        if let liveLedger, let owner {
+            RecipePinButton(ledger: liveLedger, recipe: key, owner: owner.digest,
+                            authorize: { identity == owner.identity })
         }
     }
     private var sourceScope: SourceScope? {
@@ -1017,19 +1013,6 @@ struct DinnerLibraryView: View {
         finishedSourceRead = original
     }
 
-    private var filtering: Bool { pinnedOnly || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    private var accepted: [AcceptedDinner] {
-        model.state.acceptedDinners.filter { $0.template.matchesRecipeSearch(query) && visible(.reviewed($0.template.id)) }
-    }
-    private var earlier: [MealTemplate] {
-        model.workspace.mealTemplates.filter { $0.matchesRecipeSearch(query) && visible(.reviewed($0.id)) }
-    }
-    private var imported: [TonightMealModel.Source] {
-        guard let sourceScope, finishedSourceRead == sourceScope else { return [] }
-        return sources.filter {
-            visible(.imported($0.id)) && PrivateRecipeSearch.matches(query, title: $0.recipe.title, ingredients: $0.recipe.ingredients)
-        }
-    }
     @ViewBuilder private var libraryTools: some View {
         Section {
             NavigationLink {
@@ -1048,6 +1031,14 @@ struct DinnerLibraryView: View {
 
     @State private var showPreview = false
     var body: some View {
+        let owner = identity.map { (identity: $0, digest: $0.mealFeedbackOwner) }
+        let filter = TonightMealModel.RecipeFilter(query: query, pinnedOnly: pinnedOnly,
+            pins: model.workspace.cookSoonPins, owner: owner?.digest)
+        let filtering = pinnedOnly || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let accepted = model.state.acceptedDinners.filter { filter.matches($0.template) }
+        let earlier = model.workspace.mealTemplates.filter { filter.matches($0) }
+        let currentScope = sourceScope
+        let imported = currentScope != nil && currentScope == finishedSourceRead ? sources.filter { filter.matches($0) } : []
         JournalList {
             Group {
                 Section {
@@ -1077,7 +1068,7 @@ struct DinnerLibraryView: View {
                                 if !isFavorite { MakeDinnerFavorite(model: model, dinner: .saved(template)) }
                                 SavedDinnerHandoffLink(recipe: template)
                                     .disabled(!model.paid && !isFavorite)
-                                pin(.reviewed(template.id))
+                                pin(.reviewed(template.id), as: owner)
                             }
                             NavigationLink(tonightText("Plan for a day")) {
                                 DinnerTemplateEditor(model: model, purpose: .manual, initial: template, planForDay: true)
@@ -1089,7 +1080,7 @@ struct DinnerLibraryView: View {
                 }
                 if !filtering { libraryTools }
                 if filtering, accepted.isEmpty, earlier.isEmpty, imported.isEmpty,
-                   !sourceReadFailed, sourceScope == nil || finishedSourceRead == sourceScope {
+                   !sourceReadFailed, currentScope == nil || finishedSourceRead == currentScope {
                     Text(tonightText("No matching recipes")).accessibilityIdentifier("dinner.recipeNoMatch")
                 }
                 if !accepted.isEmpty || (!filtering && earlier.isEmpty) {
@@ -1116,7 +1107,7 @@ struct DinnerLibraryView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(isFreeReusable ? DinnerTint.sage : DinnerTint.lavender)
                             .listRowInsets(EdgeInsets())
-                            pin(.reviewed(dinner.template.id))
+                            pin(.reviewed(dinner.template.id), as: owner)
                             if let evidence = dinner.template.sourceEvidence {
                                 NavigationLink(captureText("Original recipe source")) {
                                     RecipeSourceReview(model: model, templateID: dinner.template.id, evidence: evidence)
@@ -1160,7 +1151,7 @@ struct DinnerLibraryView: View {
                         DinnerSectionTitle(dinnerText("Accepted dinners"), symbol: "book.closed")
                     }
                 }
-                if let sourceScope, sourceScope == finishedSourceRead, sourceReadFailed {
+                if let currentScope, currentScope == finishedSourceRead, sourceReadFailed {
                     Section(tonightText("Saved sources to review")) {
                         Text(dinnerText("Your saved recipe sources couldn’t be opened."))
                         Button(recordsText("Try again")) { Task { await loadSources() } }
@@ -1174,7 +1165,7 @@ struct DinnerLibraryView: View {
                                 WorkingRouteLabel(source.recipe.title,
                                     detail: tonightText("Saved source — review servings and ingredient amounts"), systemImage: "doc.text")
                             }
-                            pin(.imported(source.id))
+                            pin(.imported(source.id), as: owner)
                         }
                     }
                 }
@@ -1185,7 +1176,7 @@ struct DinnerLibraryView: View {
             .onChange(of: model.paid) { _, paid in
                 if !paid, let id = planning?.id, !model.state.freeReusableDinnerIDs.contains(id) { planning = nil }
             }
-            .task(id: sourceScope) {
+            .task(id: currentScope) {
                 query = ""; pinnedOnly = false; planning = nil
                 await loadSources()
             }

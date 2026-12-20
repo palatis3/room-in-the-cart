@@ -652,10 +652,11 @@ struct VoicePantryRow {
 
     private func choiceSection(_ index: Int) -> some View {
         let row = rows[index]
-        let suggestions = PantryVoiceBatchMatcher.suggestions(for: row.food, in: lots)
+        // A use opened from a batch already has a fixed identity, even while editing the amount.
+        let suggestions = startingLot == nil ? PantryVoiceBatchMatcher.suggestions(for: row.food, in: lots) : []
         let selected = lots.first { $0.id == row.lotID }
         let unnamed = row.food.isEmpty
-        let unmatched = !unnamed && suggestions.isEmpty && !lots.isEmpty
+        let unmatched = startingLot == nil && !unnamed && suggestions.isEmpty && !lots.isEmpty
         let candidates = row.showsAllLots || unnamed ? lots : suggestions
         return Section {
             if rows.count > 1 {

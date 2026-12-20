@@ -1751,6 +1751,43 @@ func receiptMoney(_ minor: Int64, currencyCode: String) -> String {
     return (Decimal(minor) / 100).formatted(.currency(code: currencyCode).presentation(.isoCode))
 }
 
+/// A save starts a new first page even if a read of the previous cursor is still in flight.
+struct ReceiptHistoryPages {
+    private(set) var refreshID: UUID?
+    private var pendingGeneration: UUID?
+    private(set) var request: UUID?
+    private(set) var cursor: UUID?
+    private(set) var facts: [ReceiptAcquisition] = []
+    private(set) var hasPutaway = false
+    private(set) var hasMore = true
+    var loading: Bool { pendingGeneration != nil || request != nil }
+
+    mutating func reload(generation: UUID) {
+        self = Self()
+        refreshID = UUID()
+        pendingGeneration = generation
+    }
+
+    mutating func begin(generation: UUID) -> UUID? {
+        guard request == nil, hasMore, pendingGeneration == nil || pendingGeneration == generation else { return nil }
+        pendingGeneration = nil
+        request = UUID()
+        return request
+    }
+
+    mutating func append(_ page: [ReceiptAcquisition], for id: UUID, hasReviewedPurchases: Bool, permittedLines: Set<UUID>?) {
+        guard request == id else { return }
+        hasPutaway = hasReviewedPurchases
+        cursor = page.last?.id
+        facts.append(contentsOf: page.filter { permittedLines?.contains($0.lineID) ?? true })
+        hasMore = page.count == 30
+    }
+
+    mutating func finish(_ id: UUID) {
+        if request == id { request = nil }
+    }
+}
+
 struct PantryReceiptHistory: View {
     @ObservedObject var model: PantryModel
     var receiptID: UUID? = nil
@@ -1758,14 +1795,11 @@ struct PantryReceiptHistory: View {
     var openOnFirstVisit: Binding<PantrySheet?>? = nil
     var showsDone = true
     var isReadOnly = false
-    @State private var hasPutaway = false
-    @State private var lastReadID: UUID?
-    @State private var facts: [ReceiptAcquisition] = []
-    @State private var hasMore = true
-    @State private var busy = false
+    @State private var pages = ReceiptHistoryPages()
+    @State private var savingCorrection = false
+    private var busy: Bool { savingCorrection || pages.loading }
     @State private var resumeRoute: ReceiptDraftRoute?
     @State private var newReceipt = false
-    @State private var savedReceiptRefresh: UUID?
     @State private var message: String?
     @State private var learning: ReceiptAcquisition?
     @State private var correcting: ReceiptAcquisition?
@@ -1776,10 +1810,9 @@ struct PantryReceiptHistory: View {
     private(set) var dates = ReceiptDateDisplay()
 
     var body: some View {
-        let loading = busy || savedReceiptRefresh != nil
         JournalList(sectionSpacing: 12) {
             if let message { Text(message) }
-            if loading && facts.isEmpty { ProgressView(pantryText("Working…")) }
+            if busy && pages.facts.isEmpty { ProgressView(pantryText("Working…")) }
             if !isReadOnly, receiptID == nil, permittedLines == nil, model.canEdit {
                 Section {
                     ReceiptStartButton(model: model, presentingReceipt: newReceipt, identifier: "receipt.history.start",
@@ -1795,7 +1828,7 @@ struct PantryReceiptHistory: View {
                     }
                 }
             }
-            if hasPutaway, receiptID == nil, permittedLines == nil, model.canEdit {
+            if pages.hasPutaway, receiptID == nil, permittedLines == nil, model.canEdit {
                 NavigationLink {
                     PutawayHistory(model: model, isReadOnly: isReadOnly)
                 } label: {
@@ -1805,7 +1838,7 @@ struct PantryReceiptHistory: View {
                 }.accessibilityIdentifier("receipt.putawayHistory")
                 if !isReadOnly { RecurringShopLink(model: model) }
             }
-            if facts.isEmpty && !hasPutaway && !loading && !hasMore && model.phase == .ready {
+            if pages.facts.isEmpty && !pages.hasPutaway && !busy && !pages.hasMore && model.phase == .ready {
                 Section {
                     if !isReadOnly, receiptID == nil, permittedLines == nil {
                         HistoryPanel(pantryText("No confirmed receipt lines yet."),
@@ -1819,15 +1852,15 @@ struct PantryReceiptHistory: View {
                     }
                 }
             }
-            if !facts.isEmpty {
+            if !pages.facts.isEmpty {
                 Section {
-                    ForEach(facts) { row in confirmedLine(row) }
+                    ForEach(pages.facts) { row in confirmedLine(row) }
                 } header: {
                     HistoryHeading(putawayText("Pantry quantities and price revisions"), symbol: "shippingbox")
                         .accessibilityIdentifier("receipt.history.confirmedLines")
                 }
             }
-            if hasMore && savedReceiptRefresh == nil && (!busy || !facts.isEmpty) {
+            if pages.hasMore && model.phase == .ready && (!busy || !pages.facts.isEmpty) {
                 Button(pantryText("Load receipt lines")) { Task { await loadPage() } }
                     .frame(minHeight: 44).disabled(busy)
             }
@@ -1835,17 +1868,17 @@ struct PantryReceiptHistory: View {
         .privacySensitive()
         .onChange(of: model.snapshot?.state.workspaceID) { _, scope in
             if scope == nil {
-                newReceipt = false; savedReceiptRefresh = nil
-                hasPutaway = false; facts = []; lastReadID = nil; learning = nil; correcting = nil; price = ""; hasMore = false
+                newReceipt = false; pages = ReceiptHistoryPages()
+                learning = nil; correcting = nil; price = ""
             }
         }
         .navigationTitle(pantryText("Receipt history"))
         .toolbar {
             if showsDone { ToolbarItem(placement: .cancellationAction) { Button(pantryText("Done")) { dismiss() } } }
         }
-        .task {
+        .task(id: pages.refreshID) { [refreshID = pages.refreshID] in
             if model.phase == .idle { await model.load() }
-            if model.phase == .ready {
+            if !Task.isCancelled, refreshID == pages.refreshID, model.phase == .ready {
                 if !isReadOnly, receiptID == nil, permittedLines == nil, model.canEdit,
                    let openOnFirstVisit, openOnFirstVisit.wrappedValue?.id == "receipt" {
                     openOnFirstVisit.wrappedValue = nil
@@ -1854,11 +1887,6 @@ struct PantryReceiptHistory: View {
                 }
                 await loadPage()
             }
-        }
-        .task(id: savedReceiptRefresh) {
-            guard let token = savedReceiptRefresh, token == model.generation else { return }
-            await loadPage()
-            if !Task.isCancelled, savedReceiptRefresh == token { savedReceiptRefresh = nil }
         }
         .sheet(isPresented: $newReceipt) {
             if model.phase == .ready, model.snapshot != nil {
@@ -1885,8 +1913,9 @@ struct PantryReceiptHistory: View {
 
     private func confirmedLine(_ row: ReceiptAcquisition) -> some View {
         VStack(alignment: .leading, spacing: 8) {
+            let purchaseDay = dates.purchaseDay(row)
             Text(row.name).marketJournalTitle(.title3)
-            Text(row.merchant + " · " + dates.purchaseDay(row))
+            Text(row.merchant + " · " + purchaseDay)
                 .font(.subheadline).foregroundStyle(Theme.secondary)
             let received = Text(pantryFormat("Received %@", pantryQuantity(row.received)))
             let usable = Text(pantryFormat("Usable %@", pantryQuantity(row.usable))).fontWeight(.semibold)
@@ -1909,7 +1938,7 @@ struct PantryReceiptHistory: View {
             let revision = pantryFormat("Receipt revision %@", String(row.revision))
             Text(revision).font(.caption).foregroundStyle(Theme.secondary)
             if !isReadOnly {
-                let actionValue = [row.name, row.merchant, dates.purchaseDay(row), revision].joined(separator: ", ")
+                let actionValue = [row.name, row.merchant, purchaseDay, revision].joined(separator: ", ")
                 if model.supportsReceiptAliases {
                     Button { learning = row } label: {
                         receiptLineAction(pantryText("Remember this product spelling"), symbol: "text.book.closed")
@@ -1943,14 +1972,13 @@ struct PantryReceiptHistory: View {
     private func refreshAfterSavingReceipt() {
         guard model.canEdit else { return }
         // The saved sheet can reveal history before its dismissal completes.
-        facts = []; lastReadID = nil; hasMore = true
-        savedReceiptRefresh = model.generation
+        pages.reload(generation: model.generation)
     }
 
     private func saveCorrection(_ original: ReceiptAcquisition, total: Money?) {
         guard !busy, let state = reviewedState, original.paidLineTotal != total,
               total.map({ $0.minorUnits >= 0 }) ?? true else { return }
-        busy = true
+        savingCorrection = true
         Task {
             do {
                 try await model.correctReceiptPrice(original, total: total, reviewedState: state)
@@ -1961,34 +1989,32 @@ struct PantryReceiptHistory: View {
                     reviewedState = model.snapshot?.state
                     correcting = latest
                     correctionMessage = pantryText("Review the current price and your correction, then confirm again.")
-                    busy = false
+                    savingCorrection = false
                     return
                 }
                 message = pantryText("The receipt changed or the price is invalid. Reopen the latest revision.")
             }
-            correcting = nil; facts = []; lastReadID = nil; hasMore = true; busy = false
-            await loadPage()
+            correcting = nil; savingCorrection = false
+            refreshAfterSavingReceipt()
         }
     }
 
     private func loadPage() async {
-        guard !busy, hasMore else { return }
         let token = model.generation
-        busy = true
-        defer { busy = false }
+        guard !Task.isCancelled, !savingCorrection, let request = pages.begin(generation: token) else { return }
+        defer { pages.finish(request) }
         do {
-            var hasReviewedPurchases = hasPutaway
-            if lastReadID == nil, receiptID == nil, permittedLines == nil {
+            var hasReviewedPurchases = pages.hasPutaway
+            let cursor = pages.cursor
+            if cursor == nil, receiptID == nil, permittedLines == nil {
                 hasReviewedPurchases = try await !model.reviewedReceiptHeaders(after: nil).isEmpty
+                guard !Task.isCancelled, token == model.generation, pages.request == request else { return }
             }
-            let page = try await model.receiptHistory(after: lastReadID, receiptID: receiptID)
+            let page = try await model.receiptHistory(after: cursor, receiptID: receiptID)
             guard !Task.isCancelled, token == model.generation, model.canEdit else { return }
-            hasPutaway = hasReviewedPurchases
-            lastReadID = page.last?.id
-            facts.append(contentsOf: page.filter { permittedLines?.contains($0.lineID) ?? true })
-            hasMore = page.count == 30
+            pages.append(page, for: request, hasReviewedPurchases: hasReviewedPurchases, permittedLines: permittedLines)
         } catch {
-            guard !Task.isCancelled, token == model.generation else { return }
+            guard !Task.isCancelled, token == model.generation, pages.request == request else { return }
             message = receiptError(error)
         }
     }

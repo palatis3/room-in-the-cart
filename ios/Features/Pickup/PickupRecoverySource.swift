@@ -115,12 +115,14 @@ struct PickupCheckoutMealSource: Codable, Equatable {
         }
         var expectedNeeds: [AllocationNeed] = [], expectedDetails: [PickupNeedDetail] = []
         let handChecked = shop.handCheckedOnlyLineIDs
+        let sources = try shop.checkoutSources()
         for line in shop.lines where !line.isTrashed && !line.isHandled && !handChecked.contains(line.id) {
-            guard let quantity = try shop.quantity(forLineID: line.id) else {
+            guard let source = sources[line.id], let quantity = source.quantity else {
                 if !shop.belongsInCurrentBasket(line) { continue }
                 throw PickupMealRecoveryError.invalid
             }
-            let named = try LedgerCheckoutAdapter.namedReservations(shop: shop, lineID: line.id, unit: quantity.unit, bindings: bindings)
+            let named = try LedgerCheckoutAdapter.namedReservations(shop: shop, contributions: source.contributions,
+                                                                    unit: quantity.unit, bindings: bindings)
             expectedNeeds += named.needs; expectedDetails += named.details
         }
         let expectedMealIDs = Set(expectedDetails.filter { $0.sourceOccurrenceID != nil }.map(\.id))

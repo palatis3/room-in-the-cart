@@ -284,13 +284,41 @@ import RecordArchive
         XCTAssertFalse(TonightMealModel.canChoose(review))
     }
 
+    func testCookSoonSearchReadsOneOwnerAndKeepsReviewedAndImportedPinsSeparate() {
+        let recipe = MealTemplate(title: "Rice bowl", ingredients: [
+            MealIngredient(name: "Corn", quantity: q(1), originalWording: "Maíz")
+        ])
+        let source = TonightMealModel.Source(id: recipe.id.uuidString,
+            recipe: ImportedRecipe(title: "Rice salad", ingredients: ["Maíz"]))
+        let pins = [CookSoonPin(owner: "A", recipe: .reviewed(recipe.id)),
+                    CookSoonPin(owner: "B", recipe: .imported(source.id))]
+        var reads = 0
+        func owner() -> String? { reads += 1; return "A" }
+        let all = TonightMealModel.RecipeFilter(query: "maiz rice", pinnedOnly: false, pins: pins, owner: owner())
+        XCTAssertTrue(all.matches(recipe))
+        XCTAssertTrue(all.matches(source))
+        XCTAssertEqual(reads, 0)
+        let reviewed = TonightMealModel.RecipeFilter(query: "maiz rice", pinnedOnly: true, pins: pins, owner: owner())
+        XCTAssertTrue(reviewed.matches(recipe))
+        XCTAssertFalse(reviewed.matches(source))
+        XCTAssertEqual(reads, 1)
+        let imported = TonightMealModel.RecipeFilter(query: "", pinnedOnly: true, pins: pins, owner: "B")
+        XCTAssertFalse(imported.matches(recipe))
+        XCTAssertTrue(imported.matches(source))
+        let locked = TonightMealModel.RecipeFilter(query: "", pinnedOnly: true, pins: pins, owner: nil)
+        XCTAssertFalse(locked.matches(recipe))
+        XCTAssertFalse(locked.matches(source))
+        let noMatch = TonightMealModel.RecipeFilter(query: "pasta", pinnedOnly: true, pins: pins, owner: "A")
+        XCTAssertFalse(noMatch.matches(recipe))
+    }
+
     func testNoShopBrowseRequiresExplicitMatchAndAllowsKnownShortfallWithoutClaimingFullCoverage() async throws {
         let food = UUID(), ingredient = MealIngredient(name: "Wraps", quantity: q(4))
         let recipe = MealTemplate(title: "Dinner", ingredients: [ingredient]), model = TonightMealModel()
         let read = input(recipe: recipe, food: food)
         await model.refresh(authorize: { true }, load: { read })
         XCTAssertTrue(model.suggestions.isEmpty)
-        XCTAssertEqual(model.needsReview.map(\.recipe), [recipe])
+        XCTAssertEqual(model.recipeSections.needsReview.map(\.recipe), [recipe])
         XCTAssertTrue(read.workspace.shops.isEmpty)
         try model.match(recipeID: recipe.id, ingredientID: ingredient.id, foodID: food)
         let review = try XCTUnwrap(model.suggestions.first)
@@ -1264,7 +1292,9 @@ extension TonightMealModelTests {
             await model.refresh(authorize: { true }, load: { pantry })
             try model.match(recipeID: ready.id, ingredientID: readyIngredient.id, foodID: pantry.foods[0].id)
             try model.match(recipeID: usesBatch.id, ingredientID: priorityIngredient.id, foodID: useFirst.foodID)
-            XCTAssertEqual(model.suggestions.first?.id, usesBatch.id)
+            let sections = model.recipeSections
+            XCTAssertEqual(sections.matches.map(\.id), model.batch == nil ? [usesBatch.id, ready.id] : [usesBatch.id])
+            XCTAssertEqual(sections.needsReview.map(\.id), model.batch == nil ? [] : [ready.id])
             XCTAssertEqual(model.pantryIdeas.first?.id, model.batch == nil ? ready.id : usesBatch.id)
             if model.batch != nil { XCTAssertEqual(model.pantryIdeas.map(\.id), [usesBatch.id]) }
         }

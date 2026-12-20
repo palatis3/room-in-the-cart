@@ -4896,8 +4896,15 @@ import XCTest
         app.createEmptyShoppingList { tap($0) }
         app.renameSelectedPickup("Next week groceries")
         startAnotherPickupFromList()
-        fill("Friday groceries", into: "ledgerShopName")
+        // Create closes the name sheet and keyboard together.
+        let name = editableElement("ledgerShopName")
+        tap(name)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        name.typeText("Friday groceries")
+        let entered = expectation(for: NSPredicate(format: "value == %@", "Friday groceries"), evaluatedWith: name)
+        wait(for: [entered], timeout: 8)
         tap(element("ledgerCreateShop"))
+        XCTAssertTrue(name.waitForNonExistence(timeout: 8))
         tap(element("ledgerImport"))
         fill("Two milks, bread and cereal for next week", into: "ledgerImportText")
         tap(element("ledger.capture"))
@@ -5195,7 +5202,7 @@ import XCTest
         func reviewedField(named name: String, in screen: any XCUIElementSnapshot) -> (any XCUIElementSnapshot)? {
             var pending = [screen]
             while let node = pending.popLast() {
-                if node.elementType == .textField,
+                if node.elementType == .textField || node.elementType == .textView,
                    node.identifier == name || node.label == name || node.placeholderValue == name {
                     return node
                 }
@@ -5213,7 +5220,7 @@ import XCTest
                 let center = CGPoint(x: frame.midX, y: frame.midY)
                 if let field, !frame.isEmpty, viewport.contains(center) {
                     let identity = field.identifier.isEmpty ? name : field.identifier
-                    if app.textFields.matching(identifier: identity).firstMatch.isHittable {
+                    if app.descendants(matching: field.elementType).matching(identifier: identity).firstMatch.isHittable {
                         // Resolve the native field once. Element-relative taps and typing
                         // each resolve it again while the keyboard changes the form.
                         let origin = app.coordinate(withNormalizedOffset: .zero)
@@ -5456,9 +5463,14 @@ import XCTest
         enableSwitch("I reviewed identity, exclusions and usable quantity")
         tap(app.buttons["Confirm this separate stock lot"])
         choose("Affected meal need", value: "Wrap dinner")
-        fill("Set aside two lunch wraps first. Use the two checked freezer wraps for dinner. Keep sesame excluded.", into: "Exact food, portions, exclusions and instructions")
+        let repair = "Set aside two lunch wraps first. Use the two checked freezer wraps for dinner. Keep sesame excluded."
+        try fillReviewedFields([("Exact food, portions, exclusions and instructions", repair)])
         tap(app.buttons["Save reviewed repair instructions"])
-        tap(app.buttons["Preview a dated cook instruction"])
+        reveal(app.staticTexts.matching(NSPredicate(format: "label == %@", repair)).firstMatch)
+        let previewCook = app.buttons["Preview a dated cook instruction"]
+        reveal(previewCook)
+        XCTAssertTrue(previewCook.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        tap(previewCook)
         tap(app.buttons["Prepare complete dated instruction"])
         let instruction = app.textViews["Editable cook instruction"]
         reveal(instruction)

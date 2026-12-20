@@ -4,6 +4,166 @@ import CoreDomain
 @testable import RoomInTheCart
 
 final class LedgerCheckoutAdapterTests: XCTestCase {
+    func testFiveHundredLineCheckoutReviewAndRecovery() throws {
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        var shop = ShoppingLedger(basis: basis())
+        let text = (0..<500).map { "\($0 % 5 + 1) Arroz item \($0)" }.joined(separator: "\n")
+        let batch = try shop.stageImport(text: text, source: .paste)
+        try shop.commitImport(batch, at: at)
+        let original = try LedgerCheckoutAdapter.review(shop: shop, workspaceRevision: 1, previous: nil)
+        XCTAssertEqual(original.lines.count, 500)
+        var previous = PickupJourney(id: shop.id, savedAt: at)
+        previous.basket = try BasketPlan(id: shop.id, revisionID: UUID(), lines: original.lines, createdAt: at)
+        previous.ledgerBasis = shop.basis
+        previous.ledgerSourceRevisionID = shop.revisionID
+        previous.context = original.context
+        previous.plannedNeeds = original.needs
+        previous.needDetails = original.details
+        let owner = UUID()
+        try shop.updateContribution(contributionID: XCTUnwrap(batch.lines.last?.id), quantity: quantity(9), notes: "", at: at)
+
+        // Time pure review and source validation separately from parsing, storage and UI.
+        var timings: [[String: Double]] = []
+        for _ in 0..<5 {
+            let start = ProcessInfo.processInfo.systemUptime
+            let fresh = try LedgerCheckoutAdapter.review(shop: shop, workspaceRevision: 2, previous: nil)
+            let reopened = ProcessInfo.processInfo.systemUptime
+            let edited = try LedgerCheckoutAdapter.review(shop: shop, workspaceRevision: 2, previous: previous)
+            let validation = ProcessInfo.processInfo.systemUptime
+            let source = PickupCheckoutMealSource(ledgerWorkspaceID: owner, shop: shop, needs: edited.sourceNeeds,
+                                                  details: edited.details, bindings: [])
+            try source.validate()
+            let end = ProcessInfo.processInfo.systemUptime
+            timings.append(["freshReviewMS": (reopened - start) * 1_000, "editedReviewMS": (validation - reopened) * 1_000,
+                            "sourceValidationMS": (end - validation) * 1_000])
+            XCTAssertEqual(edited.lines, fresh.lines)
+            XCTAssertEqual(edited.needs, fresh.needs)
+            XCTAssertEqual(edited.needs.map(\.orderLineID), original.lines.map(\.id))
+            let last = try XCTUnwrap(edited.lines.last)
+            XCTAssertEqual(last.quantity.amount, try Rational(9))
+            XCTAssertEqual(edited.proposal?.changes, [.upsert(last)])
+        }
+        let data = try JSONSerialization.data(withJSONObject: timings, options: [.sortedKeys])
+        let attachment = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
+        attachment.name = "500-line-checkout-performance"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        print("CHECKOUT_500 " + String(decoding: data, as: UTF8.self))
+    }
+
+    func testCheckoutAmountsFindLastMissingGroceryAndRejectAnOlderDisplay() throws {
+        var shop = ShoppingLedger(basis: basis())
+        let workspace = UUID()
+        let rows = (0..<499).map { "2 Arroz item \($0)" } + ["Limes"]
+        let batch = try shop.stageImport(text: rows.joined(separator: "\n"), source: .paste)
+        try shop.commitImport(batch)
+        let amounts = LedgerCheckoutAmounts(shop: shop, workspaceID: workspace)
+        XCTAssertEqual(amounts.lines.count, 500)
+        let last = try XCTUnwrap(amounts.lines.last)
+        XCTAssertEqual(amounts.firstEditable, last)
+        XCTAssertEqual(amounts.firstMissing, last)
+        XCTAssertNil(amounts.requested(last))
+        XCTAssertEqual(amounts.lines.compactMap(amounts.editableAmount).map(\.id), [try XCTUnwrap(batch.lines.last?.id)])
+        XCTAssertThrowsError(try LedgerCheckoutAdapter.review(shop: shop, workspaceRevision: 1, previous: nil)) {
+            XCTAssertEqual($0 as? LedgerCheckoutError, .missingQuantity)
+        }
+        XCTAssertTrue(amounts.matches(shop, workspaceID: workspace))
+        XCTAssertFalse(amounts.matches(shop, workspaceID: UUID()))
+        let source = try XCTUnwrap(amounts.editableAmount(last))
+        try shop.updateContribution(contributionID: source.id, quantity: quantity(3), notes: "")
+        XCTAssertFalse(amounts.matches(shop, workspaceID: workspace))
+        let refreshed = LedgerCheckoutAmounts(shop: shop, workspaceID: workspace)
+        XCTAssertNil(refreshed.firstEditable)
+        XCTAssertNil(refreshed.firstMissing)
+        let checkout = try LedgerCheckoutAdapter.review(shop: shop, workspaceRevision: 2, previous: nil)
+        XCTAssertEqual(refreshed.lines.compactMap(refreshed.requested), checkout.lines.map(\.quantity))
+    }
+
+    @MainActor func testRestoringEarlierGroceryPreviewsSavedOrderAndReopensWithoutAnotherReview() async throws {
+        let directory = try temporaryDirectory()
+        let cleanup = SQLiteFixtureDirectory(directory, test: self)
+        let ledgerURL = directory.appendingPathComponent("ledger.sqlite")
+        let pickupURL = directory.appendingPathComponent("pickup.sqlite")
+        let ledger = LedgerModel(databaseURL: ledgerURL), pickup = PickupModel(databaseURL: pickupURL)
+        cleanup.track(ledger, pickup)
+        await ledger.open()
+        await pickup.load()
+        var shop = ShoppingLedger(basis: basis())
+        let milk = try shop.addManualLine(name: "Milk", quantity: quantity(1))
+        let pears = try shop.addManualLine(name: "Pears", quantity: quantity(2))
+        try shop.handle(lineID: milk, by: "Another shopper")
+        let seeded = await ledger.change(key: "seed") { $0.shops = [shop]; $0.selectedShopID = shop.id }
+        XCTAssertTrue(seeded)
+        let first = try LedgerCheckoutAdapter.review(shop: shop, workspaceRevision: ledger.revision, previous: nil)
+        XCTAssertEqual(first.lines.map(\.id), [pears])
+        let started = try await LedgerCheckoutAdapter.apply(first, ledger: ledger, pickup: pickup)
+        XCTAssertTrue(started)
+        let restored = await ledger.editShop(key: "restore", shopID: shop.id) { try $0.reopen(lineID: milk) }
+        XCTAssertTrue(restored)
+        let review = try LedgerCheckoutAdapter.review(shop: XCTUnwrap(ledger.shop), workspaceRevision: ledger.revision, previous: pickup.journey)
+        XCTAssertEqual(review.lines.map(\.id), [pears, milk])
+        let applied = try await LedgerCheckoutAdapter.apply(review, ledger: ledger, pickup: pickup)
+        XCTAssertTrue(applied)
+        XCTAssertTrue(review.matchesSavedDraft(pickup.journey))
+        let quote = CheckoutQuote(scope: .wholeCheckout, context: review.context, pricing: .inclusiveTotal(.exact(.init(minorUnits: 750))))
+        let quoted = await pickup.setQuote(quote, cap: review.cap)
+        XCTAssertTrue(quoted)
+
+        let reopenedLedger = LedgerModel(databaseURL: ledgerURL), reopenedPickup = PickupModel(databaseURL: pickupURL)
+        cleanup.track(reopenedLedger, reopenedPickup)
+        await reopenedLedger.open()
+        await reopenedPickup.load()
+        let resumed = try LedgerCheckoutAdapter.review(shop: XCTUnwrap(reopenedLedger.shop), workspaceRevision: reopenedLedger.revision,
+                                                       previous: reopenedPickup.journey)
+        XCTAssertEqual(resumed.lines, review.lines)
+        XCTAssertFalse(resumed.needsApplication)
+        XCTAssertNil(resumed.proposal)
+        XCTAssertEqual(reopenedPickup.journey?.quote, quote)
+    }
+
+    func testReviewKeepsPricesByIdentityAndChecksMixedUnitMealSources() throws {
+        var shop = try wrapShop()
+        let rice = try shop.addManualLine(name: "Rice", quantity: .init(amount: .one, unit: .kilogram, originalLiteral: "1 kg"),
+                                          exclusions: ["spice"])
+        let supply = try XCTUnwrap(shop.contributions(forLineID: rice).first)
+        let duplicate = try shop.stageImport(text: "1000 g Rice")
+        try shop.commitImport(duplicate, decisions: [try XCTUnwrap(duplicate.lines.first?.id): .mergeDuplicate(rice)])
+        let reserved = try shop.addProtectedNeed(name: "Rice",
+            quantity: .init(amount: try Rational(250), unit: .gram, originalLiteral: "250 g"),
+            purpose: "Lunch", within: supply.id, exclusions: ["spice"])
+        let pears = try shop.addManualLine(name: "Pears", quantity: quantity(2))
+        let milk = try shop.addManualLine(name: "Milk", quantity: quantity(1))
+        let first = try LedgerCheckoutAdapter.review(shop: shop, workspaceRevision: 1, previous: nil)
+        let priced = first.lines.enumerated().map { index, line in
+            BasketLine(id: line.id, name: line.name, quantity: line.quantity, expectedCost: .exact(.init(minorUnits: Int64(200 + index))),
+                       itemExclusions: line.itemExclusions ?? [])
+        }
+        var previous = PickupJourney(id: shop.id, savedAt: Date())
+        previous.basket = try BasketPlan(id: shop.id, revisionID: UUID(), lines: Array(priced.reversed()), createdAt: Date())
+        previous.ledgerBasis = shop.basis
+        try shop.handle(lineID: milk, by: "Another shopper")
+        let edited = try XCTUnwrap(shop.contributions(forLineID: pears).first)
+        try shop.updateContribution(contributionID: edited.id, quantity: quantity(3), notes: "")
+        let review = try LedgerCheckoutAdapter.review(shop: shop, workspaceRevision: 2, previous: previous)
+        XCTAssertEqual(Array(review.lines.dropFirst()), Array(priced.prefix(2).reversed()))
+        let changed = try XCTUnwrap(review.lines.first)
+        XCTAssertEqual(changed.id, pears)
+        guard case .unknown = changed.expectedCost else { return XCTFail("The old price covered two pears") }
+        XCTAssertEqual(review.proposal?.changes, [.upsert(changed), .remove(milk)])
+        let riceNeeds = review.needs.filter { $0.orderLineID == rice }
+        XCTAssertEqual(riceNeeds.map(\.id), [reserved, rice])
+        XCTAssertEqual(riceNeeds.map(\.amount.amount), [try Rational(1, 4), try Rational(3, 4)])
+        XCTAssertEqual(review.lines.first { $0.id == rice }?.itemExclusions, ["spice"])
+        XCTAssertEqual(review.details.first { $0.id == rice }?.exclusions, ["spice", "spice"])
+
+        let source = PickupCheckoutMealSource(ledgerWorkspaceID: UUID(), shop: shop, needs: review.sourceNeeds,
+                                              details: review.details, bindings: [])
+        try source.validate()
+        let missingMeal = PickupCheckoutMealSource(ledgerWorkspaceID: source.ledgerWorkspaceID, shop: shop, needs: source.needs,
+                                                   details: source.details.filter { $0.sourceOccurrenceID == nil }, bindings: [])
+        XCTAssertThrowsError(try missingMeal.validate())
+    }
+
     @MainActor func testChosenSeasoningSurvivesCheckoutApplyAndResumeWithoutNumericDemand() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

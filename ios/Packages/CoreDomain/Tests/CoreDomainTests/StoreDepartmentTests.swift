@@ -8,6 +8,20 @@ final class StoreDepartmentTests: XCTestCase {
         return shop
     }
 
+    func testWholeTripCountMatchesUnfilteredAislesDuringSearch() throws {
+        var shop = try list("Market", ["Apples", "Milk", "Bread", "Pears", "Limes"])
+        var layout = LedgerListLayout()
+        try layout.setDepartment("Chilled", for: shop.lines[1], in: shop, remember: true)
+        try layout.setStoreOrder(["Chilled"], in: shop)
+        try shop.setChecked(lineID: shop.lines[2].id, checked: true)
+        try shop.trash(lineID: shop.lines[3].id)
+        let excluded: Set<UUID> = [shop.lines[4].id]
+        let all = layout.groups(shop: shop, excluding: excluded).flatMap(\.lines)
+        XCTAssertEqual(layout.groups(shop: shop, search: "milk", excluding: excluded).flatMap(\.lines).count, 1)
+        XCTAssertEqual(all.count, 2)
+        XCTAssertEqual(layout.outstandingCount(in: shop, excluding: excluded), all.count)
+    }
+
     func testTwoBranchesRecallExactProductsAndSearchAndKeepHistoricalLists() throws {
         let north = try list("Market North", ["Oat milk", "Oat milk vanilla", "Paper"])
         let south = try list("Market South", ["Oat milk"])

@@ -38,7 +38,20 @@ final class PantryModel: ObservableObject, PantryErasureObserver {
     enum Action { case haveEnough, someLeft, opened, move(InventoryLocation), usedUp, recount(String, UnitOfMeasure) }
     typealias Pending = PantryPendingStore.Entry
 
-    @Published private(set) var snapshot: PantryRepository.Snapshot?
+    @Published private(set) var snapshot: PantryRepository.Snapshot? {
+        didSet { cachedShelf = nil }
+    }
+    // Build only for shelf presentation. Replacing or revoking the snapshot
+    // drops its derived rows and availability together, even at the same revision.
+    private var cachedShelf: PantryShelfIndex?
+    var shelfIndex: PantryShelfIndex? {
+        guard phase == .ready, let snapshot else { return nil }
+        if let cachedShelf, cachedShelf.locale == .current { return cachedShelf }
+        let shelf = PantryShelfIndex(lots: snapshot.lots, availability: snapshot.availability.lots)
+        cachedShelf = shelf
+        return shelf
+    }
+
     @Published private(set) var review: PantryRepository.Review?
     @Published private(set) var pending: Pending?
     @Published private(set) var phase: Phase = .idle
