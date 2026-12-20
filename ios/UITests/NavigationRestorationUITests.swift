@@ -1349,6 +1349,14 @@ extension XCUIApplication {
         let field = descendants(matching: .any).matching(identifier: "ledgerShopName").firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 8), file: file, line: line)
         field.tap()
+        // On a new device the typing lesson can still be animating when
+        // Select All or Save closes the name sheet.
+        XCTAssertTrue(keyboards.firstMatch.waitForExistence(timeout: 8), file: file, line: line)
+        let tip = staticTexts["Speed up your typing by sliding your finger across the letters to compose a word."]
+        if tip.exists {
+            buttons["Continue"].tap()
+            XCTAssertTrue(tip.waitForNonExistence(timeout: 5), file: file, line: line)
+        }
         field.press(forDuration: 1.2)
         let selectAll = descendants(matching: .any).matching(NSPredicate(
             format: "label == %@ AND (elementType == %d OR elementType == %d)", "Select All",
@@ -1357,8 +1365,6 @@ extension XCUIApplication {
         selectAll.tap()
         field.typeText(title)
         XCTAssertEqual(field.value as? String, title, file: file, line: line)
-        let done = keyboards.buttons["Done"]
-        if done.isHittable { done.tap() }
         buttons["ledgerSaveShopName"].tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 8), file: file, line: line)
     }

@@ -585,7 +585,15 @@ import UIKit
             tap(element("ledgerCommitFacts"))
             XCTAssertTrue(app.navigationBars["Describe this pickup"].waitForNonExistence(timeout: 8))
         }
-        func enterFacts(_ entries: [(String, String)]) {
+        func reviewWhileEditing() {
+            // Review resigns the field itself, without an extra keyboard transition.
+            let doneID = "ledgerFactsKeyboardDone"
+            let review = element("ledgerReviewFacts")
+            revealContent(review, above: app.buttons[doneID])
+            tap(review)
+            XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
+        }
+        func enterFacts(_ entries: [(String, String)], reviewAfterEntry: Bool = false) {
             // A growing editor can expose both a caption and an input with
             // the same name. Scroll beside the fields and verify the input.
             let editors = [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue]
@@ -599,12 +607,13 @@ import UIKit
                 field.tap()
                 XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), id)
                 field.typeText(value)
-                if index == entries.count - 1 {
+                if index == entries.count - 1 && !reviewAfterEntry {
                     app.finishKeyboardEntry(field, expected: value, doneID: doneID)
                 } else {
                     XCTAssertEqual(field.value as? String, value, id)
                 }
             }
+            if reviewAfterEntry { reviewWhileEditing() }
         }
         openFacts()
         enterFacts([("ledgerBranch", "West Market")])
@@ -612,14 +621,14 @@ import UIKit
         // Keep the keyboard open through the two amounts and their source.
         enterFacts([("Known fees (USD, unknown if blank)", "2.40"),
                     ("Retailer total (USD, unknown if blank)", "37.20"),
-                    ("ledgerRetailerPreviewSource", "West retailer page")])
-        tap(element("ledgerReviewFacts"))
+                    ("ledgerRetailerPreviewSource", "West retailer page")], reviewAfterEntry: true)
         assertText("Retailer preview: $37.20")
+        assertText("West retailer page")
         saveFacts()
 
         openFacts()
-        replaceRetailerField(element("ledgerBranch"), with: "East Market")
-        tap(element("ledgerReviewFacts"))
+        replaceRetailerField(element("ledgerBranch"), with: "East Market", finish: false)
+        reviewWhileEditing()
         assertText("West Market"); assertText("Retailer preview: $37.20")
         assertText("East Market"); assertText("Fees: Unknown")
         saveFacts()
@@ -1211,7 +1220,7 @@ import UIKit
         XCTAssertEqual(header.value as? String, "Expanded")
     }
 
-    private func replaceRetailerField(_ field: XCUIElement, with text: String, above inputBar: XCUIElement? = nil) {
+    private func replaceRetailerField(_ field: XCUIElement, with text: String, above inputBar: XCUIElement? = nil, finish: Bool = true) {
         revealContent(field, above: inputBar)
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
@@ -1227,6 +1236,7 @@ import UIKit
             app.typeText(text)
             XCTAssertEqual(field.value as? String, text)
         }
+        guard finish else { return }
         let done = inputBar ?? app.buttons["Done"]
         if done.isHittable { done.tap() }
     }

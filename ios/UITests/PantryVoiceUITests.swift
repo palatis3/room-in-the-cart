@@ -419,11 +419,12 @@ import XCTest
         wait(for: [counted], timeout: 8)
         XCTAssertTrue(app.buttons["pantry.keyboardPlace"].wait(for: \.isHittable, toEqual: true, timeout: 5))
         app.choosePantryPlace()
-        // Check the form's own toolbar. UIKit can retain the dismissed
-        // keyboard and the inline place picker is below the fold at AX5.
+        // UIKit can retain dismissed input nodes in the accessibility tree.
+        // Both the toolbar and the software keyboard must stop accepting taps.
         let done = app.buttons["pantry.editorDone"]
+        let keyboard = app.keyboards.firstMatch
         let resigned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            !done.exists || !done.isHittable
+            (!done.exists || !done.isHittable) && (!keyboard.exists || !keyboard.isHittable)
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [resigned], timeout: 8), .completed)
         XCTAssertTrue(app.buttons["pantry.review"].isEnabled)

@@ -4896,8 +4896,15 @@ import XCTest
         app.createEmptyShoppingList { tap($0) }
         app.renameSelectedPickup("Next week groceries")
         startAnotherPickupFromList()
-        fill("Friday groceries", into: "ledgerShopName")
+        // Create closes the name sheet and keyboard together.
+        let name = editableElement("ledgerShopName")
+        tap(name)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        name.typeText("Friday groceries")
+        let entered = expectation(for: NSPredicate(format: "value == %@", "Friday groceries"), evaluatedWith: name)
+        wait(for: [entered], timeout: 8)
         tap(element("ledgerCreateShop"))
+        XCTAssertTrue(name.waitForNonExistence(timeout: 8))
         tap(element("ledgerImport"))
         fill("Two milks, bread and cereal for next week", into: "ledgerImportText")
         tap(element("ledger.capture"))
