@@ -246,19 +246,14 @@ import XCTest
         let toggle = app.switches[id]; reveal(toggle)
         let expected = on ? "1" : "0"
         if toggle.value as? String != expected {
-            // Target the native thumb. A rightward drag can also start a
-            // navigation gesture in this form.
+            // The row includes the caption. Tap the current native thumb once
+            // in either direction so a drag cannot be captured by the form.
             XCTAssertEqual(toggle.switches.count, 1, id)
             let control = toggle.switches.firstMatch
             XCTAssertTrue(control.isEnabled && control.isHittable, id)
             XCTAssertEqual(control.value as? String, on ? "0" : "1", id)
-            let left = control.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))
-            let right = control.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5))
-            if on {
-                left.tap()
-            } else {
-                right.press(forDuration: 0.1, thenDragTo: left)
-            }
+            let thumb = CGVector(dx: on ? 0.25 : 0.75, dy: 0.5)
+            control.coordinate(withNormalizedOffset: thumb).tap()
             // Expanding the quantity fields can recreate the native switch.
             // Observe the current form row by its stable identifier.
             let changed = app.switches.matching(identifier: id)
