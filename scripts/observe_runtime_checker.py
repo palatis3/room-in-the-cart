@@ -19,9 +19,13 @@ from check_ios_performance_environment import configured_environment
 LIBRARY = 'libMainThreadChecker.dylib'
 MAX_LIBRARY = 8 * 1024 * 1024
 MAX_INVENTORY = 2 * 1024 * 1024
+# simctl can report the system profile directly, an image under Volumes,
+# or its cryptex mount. Only accept those roots and the exact runtime leaf.
 RUNTIME_BUNDLE = re.compile(
-    r'/(?:private/)?var/run/com\.apple\.security\.cryptexd/mnt/[A-Za-z0-9][A-Za-z0-9_.-]*/'
-    r'Library/Developer/CoreSimulator/Profiles/Runtimes/iOS ([0-9.]+)\.simruntime')
+    r'/(?:(?:private/)?var/run/com\.apple\.security\.cryptexd/mnt/[A-Za-z0-9][A-Za-z0-9_.-]*/'
+    r'|Library/Developer/CoreSimulator/Volumes/iOS_[0-9]+[A-Z][0-9]+[a-z]?/)?'
+    r'Library/Developer/CoreSimulator/Profiles/Runtimes/iOS ([0-9]+(?:\.[0-9]+){1,2})\.simruntime')
+VOLUME_PREFIX = '/Library/Developer/CoreSimulator/Volumes/iOS_'
 require = provenance.require
 
 
@@ -55,6 +59,8 @@ def selected_runtime(data, env):
     bundle = runtime.get('bundlePath')
     match = RUNTIME_BUNDLE.fullmatch(bundle) if isinstance(bundle, str) else None
     require(match is not None and match[1] == runtime['version'], 'runtime_bundle_root')
+    if bundle.startswith(VOLUME_PREFIX):
+        require(bundle.startswith(VOLUME_PREFIX + runtime['buildversion'] + '/'), 'runtime_volume_build')
     return {'deviceID': device_id, 'deviceType': device['deviceTypeIdentifier'],
             'identifier': runtime['identifier'], 'version': runtime['version'],
             'build': runtime['buildversion'], 'bundlePathSHA256': hashlib.sha256(bundle.encode()).hexdigest()}, Path(bundle)
@@ -102,7 +108,9 @@ def checker_identity(bundle, deadline):
     # Only normal runtime files: no leaf or intermediate redirection to another
     # library. /var -> /private/var is allowed by the exact runtime-root policy.
     require(not path.is_symlink() and path.resolve() == bundle.resolve() / path.relative_to(bundle), 'checker_redirected')
-    require(RUNTIME_BUNDLE.fullmatch(str(bundle.resolve())) is not None, 'resolved_runtime_root')
+    selected = RUNTIME_BUNDLE.fullmatch(str(bundle))
+    resolved = RUNTIME_BUNDLE.fullmatch(str(bundle.resolve()))
+    require(selected is not None and resolved is not None and selected[1] == resolved[1], 'resolved_runtime_root')
     before = path.stat()
     require(stat.S_ISREG(before.st_mode) and 0 < before.st_size <= MAX_LIBRARY, 'checker_size_type')
     with path.open('rb') as source:

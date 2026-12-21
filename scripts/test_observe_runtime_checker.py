@@ -142,6 +142,23 @@ class RuntimeCheckerTests(unittest.TestCase):
             with self.subTest(size=len(bad)), self.assertRaises((ValueError, struct.error)):
                 observer.arm64_uuid(bad)
 
+    def test_system_profile_and_matching_core_simulator_volume(self):
+        runtime = self.data['runtimes'][0]
+        runtime['buildversion'] = '24A434'
+        profile = '/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.0.simruntime'
+        volume = '/Library/Developer/CoreSimulator/Volumes/iOS_24A434'
+        with patch.object(observer, 'RUNTIME_BUNDLE', HOSTED_RUNTIME_BUNDLE):
+            for root in (profile, volume + profile):
+                runtime['bundlePath'] = root
+                info, path = observer.selected_runtime(self.data, ENV)
+                self.assertEqual(path, Path(root))
+                self.assertEqual(info['build'], '24A434')
+            for bad in (volume.replace('24A434', '24A435') + profile, volume + '/..' + profile,
+                        profile.replace('27.0', '27.1'), '/tmp' + profile, '/usr/local' + profile):
+                runtime['bundlePath'] = bad
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    observer.selected_runtime(self.data, ENV)
+
     def test_bounded_inventory_uses_only_readonly_simctl_and_discards_stderr(self):
         def fake(args, **kwargs):
             self.assertEqual(args, ['xcrun', 'simctl', 'list', '-j'])
