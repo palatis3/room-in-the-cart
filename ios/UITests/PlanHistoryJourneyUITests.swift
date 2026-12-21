@@ -193,7 +193,7 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         let example = app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", spanish ? "Compra de ejemplo" : "Example groceries")).firstMatch
         XCTAssertTrue(example.waitForExistence(timeout: 8))
         let subtotal = app.descendants(matching: .any).matching(identifier: "membership.sample.subtotal").firstMatch
-        reveal(subtotal)
+        revealAmount(subtotal)
         let tacos = subtotal.label + (subtotal.value as? String ?? "")
         let soupChoice = app.buttons[spanish ? "Sopa de tortilla" : "Tortilla soup"]
         if spanish {
@@ -208,11 +208,11 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         }
         soupChoice.tap()
         XCTAssertTrue(soupChoice.isSelected)
-        reveal(subtotal)
+        revealAmount(subtotal)
         let soup = subtotal.label + (subtotal.value as? String ?? "")
         XCTAssertNotEqual(soup, tacos)
         let missing = app.descendants(matching: .any).matching(identifier: "membership.sample.unpriced").firstMatch
-        reveal(missing)
+        revealAmount(missing)
         XCTAssertEqual(missing.value as? String, spanish ? "Falta el precio" : "Price missing")
 
         tap(app.buttons["membership.sample.membership"])
@@ -222,7 +222,7 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         XCTAssertEqual(returnToExample.label, spanish ? "Volver al ejemplo" : "Back to the example")
         returnToExample.tap()
         XCTAssertTrue(returnToExample.waitForNonExistence(timeout: 5))
-        reveal(subtotal, towardTop: true)
+        revealAmount(subtotal, towardTop: true)
         XCTAssertEqual(subtotal.label + (subtotal.value as? String ?? ""), soup)
         XCTAssertFalse(app.buttons["membership.subscribe"].exists)
         let image = XCTAttachment(screenshot: app.screenshot())
@@ -260,13 +260,30 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         XCTAssertFalse(app.buttons["membership.subscribe"].exists)
     }
 
+    // The grouped amount is read-only and has no activation point. Verify the
+    // visible accessibility frame and announced value without requesting a tap.
+    private func revealAmount(_ element: XCUIElement, towardTop: Bool = false,
+                              file: StaticString = #filePath, line: UInt = #line) {
+        let window = app.windows.firstMatch.frame
+        let bar = app.navigationBars.firstMatch
+        let top = bar.exists ? max(window.minY, bar.frame.maxY) : window.minY
+        let content = CGRect(x: window.minX, y: top, width: window.width, height: window.maxY - top)
+        reveal(element, towardTop: towardTop, within: content, readOnlyAmount: true, file: file, line: line)
+    }
+
     private func reveal(_ element: XCUIElement, towardTop: Bool = false, within content: CGRect? = nil,
-                        file: StaticString = #filePath, line: UInt = #line) {
+                        readOnlyAmount: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
         let window = app.windows.firstMatch.frame
         for step in 0..<24 {
             let frame = element.exists ? element.frame : .zero
             if let content {
-                if !frame.isEmpty, content.contains(frame), element.isHittable { return }
+                if !frame.isEmpty, content.contains(frame) {
+                    if readOnlyAmount {
+                        if let value = element.value as? String, !value.isEmpty { return }
+                    } else if element.isHittable {
+                        return
+                    }
+                }
                 let pullDown = frame.isEmpty ? (step < 16) == towardTop : frame.midY < content.midY
                 let center = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
                 let offset = content.height * (pullDown ? 0.22 : -0.22)
