@@ -197,7 +197,7 @@ private enum MembershipFixtureScenario: String {
     func load(productID: String) async throws -> MembershipOffer {
         guard !seatOnly, productID == product else { throw reject() }
         return .init(productID: product, storefrontCountryCode: scenario == .mx ? "MEX" : "USA",
-                     displayName: "Household (test)", displayPrice: scenario == .mx ? "MX$499.00" : "$49.99",
+                     displayName: "Household (test)", displayPrice: scenario == .mx ? "MX$499.00" : "$24.99",
                      periodValue: 1, periodUnit: .year)
     }
 

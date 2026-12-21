@@ -150,11 +150,11 @@ import XCTest
         openMembership("pending", dinners: true)
         let price = membershipElement("annualPrice")
         revealMembership(price)
-        XCTAssertTrue(price.label.contains("$49.99") && price.label.contains("year"), price.label)
+        XCTAssertTrue(price.label.contains("$24.99") && price.label.contains("year"), price.label)
         let subscribe = app.buttons["membership.subscribe"]
         revealMembership(subscribe)
         XCTAssertTrue(subscribe.isEnabled)
-        XCTAssertTrue(subscribe.label.contains("$49.99"), subscribe.label)
+        XCTAssertTrue(subscribe.label.contains("$24.99"), subscribe.label)
         captureMembership("Annual charge before Apple confirmation")
         subscribe.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         revealMembership(membershipElement("status.purchase.pending"))

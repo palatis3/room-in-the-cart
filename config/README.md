@@ -61,6 +61,8 @@ To check the exported signature, extract the IPA with `ditto -x -k` and run the 
 
 With the Node version from `.node-version` on your path, run `python3 scripts/check_native_backend.py Staging` or `python3 scripts/check_native_backend.py Release` to check the selected build’s public configuration against the deployed Supabase Auth settings, advertised signing keys, service health and email-sign-in availability. This read-only probe sends no email and creates no records. Exercise code delivery, session refresh and a household save and reopen on the signed candidate as a separate check.
 
+The iPhone client requests codes directly from Supabase. The separate `/v1/auth/session` endpoint reports browser sign-in. The default probe expects both switches to match. For the native release with browser sign-in closed, use `python3 scripts/check_native_backend.py Release --expect-browser-sign-in-disabled`. This requires the browser endpoint to report both unavailable and unauthenticated, and keeps the native provider, signup, verification, signing key and health checks in place.
+
 For a private TestFlight or App Review environment restricted to pre-created accounts, add `--existing-accounts-only`. The check requires enabled email-code entry in the app and service, disabled public signup, required email confirmation, and email as the only advertised sign-in method. Verify separately that the existing accounts belong to the intended reviewers or testers. Give each reviewer access to the fictional account’s mailbox so they can retrieve fresh codes throughout review.
 
 ## Regional age checks

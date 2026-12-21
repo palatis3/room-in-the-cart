@@ -121,7 +121,7 @@ import StoreKitTest
 
         let spanishOffer = "Household (prueba local)"
         let offerName = session.locale.language.languageCode?.identifier == "es" ? spanishOffer : "Household (local test)"
-        try await assertAnnualOffer(country: "USA", currency: "USD", amount: 49.99, name: offerName)
+        try await assertAnnualOffer(country: "USA", currency: "USD", amount: 24.99, name: offerName)
 
         let previousStore = StoreKitMembershipStorefront()
         let previousOffer = try await previousStore.load(productID: productID)

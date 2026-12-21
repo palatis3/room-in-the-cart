@@ -33,7 +33,7 @@
         {
           "adHocOffers": [],
           "codeOffers": [],
-          "displayPrice": "49.99",
+          "displayPrice": "24.99",
           "familyShareable": false,
           "groupNumber": 1,
           "internalID": "E3210921-44FC-49DD-ABF4-9F21EB216106",
@@ -52,7 +52,7 @@
           ],
           "productID": "local.testing.household.annual",
           "recurringSubscriptionPeriod": "P1Y",
-          "referenceName": "LOCAL TEST ONLY annual 49.99 hypothesis",
+          "referenceName": "LOCAL TEST ONLY annual 24.99",
           "subscriptionGroupID": "test-household-group",
           "type": "RecurringSubscription"
         }
