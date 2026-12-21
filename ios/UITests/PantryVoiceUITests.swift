@@ -1495,7 +1495,11 @@ import XCTest
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
         app.typeText(wording)
         XCTAssertEqual(field.value as? String, wording)
-        dismissVoiceKeyboard()
+        let doneID = "pantry.voiceKeyboardDone"
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: doneID, timeout: 5))
+        tap(app.buttons[doneID])
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
+        XCTAssertEqual(field.value as? String, wording)
         tap(app.buttons["pantry.voiceReview"])
         XCTAssertFalse(element("pantry.voice.listening").exists)
         XCTAssertFalse(system.alerts.firstMatch.exists)

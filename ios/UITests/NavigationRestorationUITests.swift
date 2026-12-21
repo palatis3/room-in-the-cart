@@ -315,12 +315,11 @@ import XCTest
         let picked = app.textFields["tripPartialAmount"]
         XCTAssertTrue(picked.waitForExistence(timeout: 8))
         XCTAssertTrue([picked.label, picked.placeholderValue ?? ""].contains("Amount picked (cartons)"))
-        tap(picked)
+        assertPartialPickReady(picked)
         let one = app.keyboards.keys["1"]
         XCTAssertTrue(one.waitForExistence(timeout: 5))
         one.tap()
-        tap(app.buttons["tripPartKeyboardDone"])
-        tap(app.buttons["tripSavePart"])
+        saveSinglePartialPick(picked)
         let store = app.navigationBars["Shop in store"]
         tap(store.buttons["Done"])
         tap(app.navigationBars["Shopping list"].buttons.firstMatch)
@@ -538,7 +537,7 @@ import XCTest
         capture("Shop - Pick part from the amount")
         tap(partial)
         let picked = app.textFields["tripPartialAmount"]
-        tap(picked)
+        assertPartialPickReady(picked)
         let guidance = app.staticTexts["tripPartialAmountGuidance"]
         XCTAssertTrue(guidance.waitForExistence(timeout: 5))
         XCTAssertTrue(guidance.label.contains("4"), guidance.label)
@@ -954,10 +953,9 @@ import XCTest
         tap(pear)
         tap(app.buttons["tripPickPart"])
         let picked = app.textFields["tripPartialAmount"]
-        tap(picked)
+        assertPartialPickReady(picked)
         tap(app.keyboards.keys["1"])
-        tap(app.buttons["tripPartKeyboardDone"])
-        tap(app.buttons["tripSavePart"])
+        saveSinglePartialPick(picked)
         XCTAssertTrue(pear.waitForExistence(timeout: 8))
         XCTAssertEqual(pear.label, "Details for Pears")
         let partial = pear.value as? String
@@ -1116,6 +1114,23 @@ import XCTest
         done.tap()
         XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
     }
+    private func assertPartialPickReady(_ field: XCUIElement) {
+        // Pick part already focuses the input. A second tap can open the text
+        // selection menu and would mask a regression in that first tap.
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: "tripPartKeyboardDone", timeout: 5))
+        XCTAssertTrue(field.isHittable)
+    }
+
+    private func saveSinglePartialPick(_ field: XCUIElement) {
+        let doneID = "tripPartKeyboardDone"
+        XCTAssertEqual(field.value as? String, "1")
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: doneID, timeout: 5))
+        tap(app.buttons[doneID])
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
+        XCTAssertEqual(field.value as? String, "1")
+        tap(app.buttons["tripSavePart"])
+    }
+
     private func reveal(_ element: XCUIElement) {
         for _ in 0..<12 {
             if element.exists && element.isHittable { return }
