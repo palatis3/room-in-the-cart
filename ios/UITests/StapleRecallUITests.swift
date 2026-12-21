@@ -271,8 +271,14 @@ import XCTest
         tapTrip(apple)
         tapTrip(app.buttons["tripPickPart"])
         let amount = app.textFields["tripPartialAmount"]
-        amount.tap(); amount.typeText("1")
-        if app.buttons["tripPartKeyboardDone"].isHittable { app.buttons["tripPartKeyboardDone"].tap() }
+        let doneID = "tripPartKeyboardDone"
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: doneID, timeout: 5))
+        XCTAssertTrue(amount.isHittable)
+        amount.typeText("1")
+        XCTAssertEqual(amount.value as? String, "1")
+        app.buttons[doneID].tap()
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
+        XCTAssertEqual(amount.value as? String, "1")
         tapTrip(app.buttons["tripSavePart"])
         tapTrip(apple)
         tapTrip(app.buttons["tripUnavailable"])

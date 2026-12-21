@@ -74,7 +74,9 @@ import UIKit
                 let field = app.textFields["oneChange." + id]
                 revealContent(field, above: doneTyping, within: form)
                 field.tap()
-                XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: doneID, timeout: 5),
+                let ready = id == "change" ? firstKeyboardReady(doneID: doneID)
+                    : app.waitForDoneAboveKeyboard(identifier: doneID, timeout: 5)
+                XCTAssertTrue(ready,
                               "One tap on \(id) must present the keyboard and a stable Done action.")
                 field.typeText(value)
                 XCTAssertEqual(field.value as? String, value, id)
@@ -126,6 +128,35 @@ import UIKit
         tap(element("oneChange.savedReview"))
         verifyComparison()
         capture("S01-reopened-private-change-evidence")
+    }
+
+    /// A new simulator can replace its first keyboard with the iOS slide-to-type lesson.
+    /// Only accept that specific card in the keyboard area, never an app Continue action.
+    private func firstKeyboardReady(doneID: String) -> Bool {
+        let done = app.buttons[doneID]
+        let tip = app.staticTexts["Speed up your typing by sliding your finger across the letters to compose a word."]
+        let buttons = app.buttons.matching(identifier: "Continue")
+        // The lesson may replace an already visible keyboard during its entrance.
+        // Require a stable action and real keys, or the identified lesson.
+        var previousDone: CGRect?
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            if tip.exists { return buttons.count == 1 && buttons.element.isHittable }
+            let keyboard = self.app.keyboards.firstMatch
+            guard keyboard.exists, keyboard.keys.firstMatch.exists, done.exists,
+                  done.frame.maxY <= keyboard.frame.minY + 1 else {
+                previousDone = nil
+                return false
+            }
+            let frame = done.frame
+            defer { previousDone = frame }
+            return previousDone == frame
+        }, object: nil)
+        guard XCTWaiter.wait(for: [ready], timeout: 5) == .completed else { return false }
+        guard tip.exists else { return true }
+        guard buttons.count == 1, done.exists, tip.frame.minY >= done.frame.maxY,
+              buttons.element.frame.minY >= tip.frame.maxY, buttons.element.isHittable else { return false }
+        buttons.element.tap()
+        return tip.waitForNonExistence(timeout: 5) && app.waitForDoneAboveKeyboard(identifier: doneID, timeout: 5)
     }
 
     func testUnknownProduceWeightUsesSavedWholePickupCapAndBillingIncrement() {
