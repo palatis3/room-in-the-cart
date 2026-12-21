@@ -1245,7 +1245,7 @@ extension XCUIApplication {
         }
     }
 
-    func waitForDoneAboveKeyboard(identifier: String) -> Bool {
+    func waitForDoneAboveKeyboard(identifier: String, timeout: TimeInterval = 8) -> Bool {
         var lastButton: CGRect?
         let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             guard let screen = try? self.snapshot() else { return false }
@@ -1268,7 +1268,7 @@ extension XCUIApplication {
             defer { lastButton = button }
             return lastButton == button
         }, object: nil)
-        return XCTWaiter.wait(for: [settled], timeout: 8) == .completed
+        return XCTWaiter.wait(for: [settled], timeout: timeout) == .completed
     }
 
     /// Typing can move the app's Done button as the software keyboard settles.

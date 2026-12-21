@@ -64,19 +64,24 @@ import UIKit
         tap(app.buttons["Leave without saving"])
         XCTAssertTrue(element("openPickupList").label.contains("Open shopping list"))
         tap(shortcut)
-        let doneTyping = app.buttons["oneChange.done"]
+        XCTAssertTrue(app.navigationBars["Check one change"].waitForExistence(timeout: 5))
+        let doneID = "oneChange.done"
+        let doneTyping = app.buttons[doneID]
+        let form = app.collectionViews.firstMatch
+        XCTAssertTrue(form.waitForExistence(timeout: 5))
         func enter(_ fields: [(String, String)]) {
             for (id, value) in fields {
                 let field = app.textFields["oneChange." + id]
-                revealContent(field, above: doneTyping)
+                revealContent(field, above: doneTyping, within: form)
                 field.tap()
-                XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+                XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: doneID, timeout: 5),
+                              "One tap on \(id) must present the keyboard and a stable Done action.")
                 field.typeText(value)
                 XCTAssertEqual(field.value as? String, value, id)
             }
             XCTAssertTrue(doneTyping.isHittable)
             doneTyping.tap()
-            XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "oneChange.done", timeout: 5))
+            XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID, timeout: 5))
         }
         enter([("change", "Defer coffee, keep salsa"), ("branch", "North Market West"), ("source", "Retailer app")])
         enter([("before", "40.90")])
@@ -1250,10 +1255,14 @@ import UIKit
         let done = app.buttons.matching(NSPredicate(format: "label == %@", "Done")).firstMatch
         if done.exists && done.isHittable { done.tap() }
     }
-    private func revealContent(_ target: XCUIElement, above inputBar: XCUIElement? = nil,
+    private func revealContent(_ target: XCUIElement, above inputBar: XCUIElement? = nil, within form: XCUIElement? = nil,
                                initiallyUpward: Bool = true, tapOffset: CGVector? = nil) {
         for attempt in 0..<24 {
-            let area = scrollableArea()
+            // A sibling Done bar can receive a drag meant for the form. Measure
+            // the current form after each focus change and confine both endpoints.
+            let screenArea = scrollableArea()
+            let area = form.map { screenArea.intersection($0.frame) } ?? screenArea
+            guard !area.isEmpty else { return XCTFail("The form has no visible scroll area.") }
             if target.exists && !target.frame.isEmpty {
                 let point = tapOffset.map { target.coordinate(withNormalizedOffset: $0).screenPoint }
                     ?? CGPoint(x: target.frame.midX, y: target.frame.midY)
@@ -1274,11 +1283,11 @@ import UIKit
                 // A partly visible Form row can be hittable while its center is
                 // behind the tab bar. Scroll its tap point into clear content.
                 let clearContent = viewport.insetBy(dx: 0, dy: 4)
-                let tapArea = tapOffset == nil ? clearContent : clearContent.intersection(area)
+                let tapArea = tapOffset == nil && form == nil ? clearContent : clearContent.intersection(area)
                 if tapArea.contains(point) && target.isHittable { return }
-                app.scrollForm(in: scrollableArea(), upward: point.y > area.midY, besideFields: inputBar != nil)
+                app.scrollForm(in: area, upward: point.y > area.midY, besideFields: inputBar != nil)
             } else {
-                app.scrollForm(in: scrollableArea(), upward: attempt < 16 ? initiallyUpward : !initiallyUpward,
+                app.scrollForm(in: area, upward: attempt < 16 ? initiallyUpward : !initiallyUpward,
                                besideFields: inputBar != nil)
             }
         }
