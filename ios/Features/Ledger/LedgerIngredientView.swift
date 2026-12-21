@@ -546,22 +546,46 @@ private struct GroceryEditorActions<Action: View>: View {
     let keyboardID: String
     let dismissKeyboard: () -> Void
     @ViewBuilder let action: () -> Action
+    @State private var softwareKeyboardVisible = false
+
+    private var closingKeyboard: Bool { softwareKeyboardVisible && !showKeyboardAction }
 
     var body: some View {
         HStack(spacing: 12) {
-            if showKeyboardAction {
+            if showKeyboardAction || closingKeyboard {
                 Button(action: dismissKeyboard) {
                     Image(systemName: "keyboard.chevron.compact.down")
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .accessibilityLabel(quickGroceryText("Dismiss keyboard"))
                 .accessibilityIdentifier(keyboardID)
+                // Reserve the exact scaled label width so Save stays still during dismissal.
+                .disabled(closingKeyboard)
+                .opacity(closingKeyboard ? 0 : 1)
+                .accessibilityHidden(closingKeyboard)
+                .allowsHitTesting(!closingKeyboard)
             }
             action()
         }
         .padding(.horizontal)
         .padding(.vertical, 4)
         .background(.bar)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            if showKeyboardAction { softwareKeyboardVisible = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            softwareKeyboardVisible = false
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+            softwareKeyboardVisible = false
+        }
+        .task(id: closingKeyboard) {
+            // Interrupted interactive dismissal can omit the final hide event.
+            guard closingKeyboard else { return }
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            guard !Task.isCancelled, closingKeyboard else { return }
+            softwareKeyboardVisible = false
+        }
     }
 }
 

@@ -979,14 +979,13 @@ struct SavedRow: View {
     let record: SavedComparison
     var showsDeviceLabel = true
     var showsPack = false
-    @State private var packSummary: (revision: Int64, text: String)?
     var body: some View {
-        RestorableSavedComparisonLink(record: record) {
+        RestorableSavedComparisonLink(record: record) { packSummary in
             VStack(alignment: .leading, spacing: 5) {
                 Text(record.title.isEmpty ? tr("One item") : record.title)
                     .marketJournalTitle(.headline)
-                if showsPack, let packSummary, packSummary.revision == record.revision {
-                    Text(verbatim: packSummary.text)
+                if showsPack, let packSummary {
+                    Text(verbatim: packSummary)
                         .font(.subheadline.weight(.medium)).monospacedDigit()
                         .foregroundStyle(Theme.action)
                 }
@@ -1001,10 +1000,6 @@ struct SavedRow: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, 4)
         }.accessibilityIdentifier("savedComparison")
-            .task(id: record.revision) {
-                guard showsPack else { return }
-                packSummary = AppModel.savedPackSummary(record).map { (record.revision, $0) }
-            }
     }
 }
 
@@ -1090,18 +1085,17 @@ private struct RecentHistoryComparison: View {
     let record: SavedComparison
     let isLatest: Bool
     @Environment(\.dynamicTypeSize) private var type
-    @State private var packSummary: (id: UUID, revision: Int64, text: String)?
 
     var body: some View {
-        RestorableSavedComparisonLink(record: record) {
+        RestorableSavedComparisonLink(record: record) { packSummary in
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(recordsText(isLatest ? "Latest saved comparison" : "Saved comparison"))
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
                     Text(verbatim: record.title.isEmpty ? tr("One item") : record.title)
                         .marketJournalTitle(.title2)
-                    if let packSummary, packSummary.id == record.id, packSummary.revision == record.revision {
-                        Text(verbatim: packSummary.text).font(.headline).monospacedDigit()
+                    if let packSummary {
+                        Text(verbatim: packSummary).font(.headline).monospacedDigit()
                     }
                     Text(record.savedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
                         .font(.subheadline).foregroundStyle(Theme.secondary)
@@ -1118,9 +1112,6 @@ private struct RecentHistoryComparison: View {
         .accessibilityIdentifier("savedComparison")
         .privacySensitive()
         .listRowBackground(DinnerTint.honey)
-        .task(id: record.revision) {
-            packSummary = AppModel.savedPackSummary(record).map { (record.id, record.revision, $0) }
-        }
     }
 }
 

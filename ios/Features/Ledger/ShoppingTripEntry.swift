@@ -200,6 +200,21 @@ struct TripItemDetail<SourceContent: View>: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            ScrollViewReader { scroll in
+                itemForm
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                        // Center the field once the keyboard and its action row have their final height.
+                        // Leave room for the current limit or the picked amount preview below it.
+                        if editing && editingPart { scroll.scrollTo("tripPartialAmount", anchor: .center) }
+                    }
+            }
+            if editing && editingPart { partialKeyboardActions }
+        }
+        .navigationTitle(tripText("Item details")).navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var itemForm: some View {
         WorkingForm {
             if let shop = model.shop, shop.id == shopID,
                let line = shop.lines.first(where: { $0.id == lineID && !$0.isTrashed && !$0.isHandled }) {
@@ -280,7 +295,7 @@ struct TripItemDetail<SourceContent: View>: View {
             if model.hasPendingSave || model.error != nil {
                 LedgerSaveStatus(model: model, showsLastSave: false, onRetried: finish)
             }
-        }.navigationTitle(tripText("Item details")).navigationBarTitleDisplayMode(.inline)
+        }
         .sheet(item: $editingSource) { source in
             NavigationStack {
                 if canEditRequest, let shop = model.shop, shop.id == shopID,
@@ -290,9 +305,6 @@ struct TripItemDetail<SourceContent: View>: View {
                     LedgerContributionEditor(model: model, shopID: shopID, contribution: source, authorize: { canEditRequest })
                 }
             }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if editing && editingPart { partialKeyboardActions }
         }
     }
 
@@ -372,6 +384,7 @@ struct TripItemDetail<SourceContent: View>: View {
                     .onAppear { editing = true }
                     .accessibilityIdentifier("tripPartialAmount")
             }
+            .id("tripPartialAmount")
             if reviewedRevision != shop.revisionID && !submittingPart && !model.saving && !model.hasPendingSave {
                 Text(tripText("The list changed. Reopen this item to check the amount."))
                     .font(.footnote).foregroundStyle(Theme.warning)

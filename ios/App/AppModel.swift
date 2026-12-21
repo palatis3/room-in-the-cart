@@ -95,17 +95,22 @@ import CoreDomain
         try Self.validated(record).draft
     }
 
-    /// Only a single resolved choice can be read as a shopping instruction. A lowest
-    /// price among two alternatives is not evidence that the shopper picked it.
-    static func savedPackSummary(_ record: SavedComparison) -> String? {
-        guard let saved = try? validated(record),
-              case let .one(offer, result) = TripPackOptions(inputs: saved.request, result: saved.result,
-                                                            exclusion: saved.draft.setAsidePack),
+    /// A readable comparison can have no single pack to recommend.
+    struct SavedComparisonPreview {
+        let packSummary: String?
+    }
+
+    static func savedComparisonPreview(_ record: SavedComparison) -> SavedComparisonPreview? {
+        guard let saved = try? validated(record) else { return nil }
+        // A lowest price among two alternatives isn't evidence that the shopper picked it.
+        guard case let .one(offer, result) = TripPackOptions(inputs: saved.request, result: saved.result,
+                                                             exclusion: saved.draft.setAsidePack),
               result.isResolved, let size = offer.usableQuantity, let count = result.packsToBuy, count > 0,
-              let total = result.totalCost else { return nil }
+              let total = result.totalCost else { return SavedComparisonPreview(packSummary: nil) }
         let pack = tr(offer.id == saved.request.offerA.id ? "Pack A" : "Pack B")
         let amount = size.originalLiteral + " " + size.unit.comparisonLabel(for: size.amount)
-        return [pack, count.formatted() + " × " + amount, moneyText(total)].joined(separator: " · ")
+        let text = [pack, count.formatted() + " × " + amount, moneyText(total)].joined(separator: " · ")
+        return SavedComparisonPreview(packSummary: text)
     }
 
     private static func validated(_ record: SavedComparison) throws ->

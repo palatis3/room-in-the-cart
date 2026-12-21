@@ -42,7 +42,7 @@ import XCTest
         tap(element("sharedQuotes.enter"))
         enterValue("East unknown",into:"sharedQuotes.first.label",replacing:true)
         enterValue("West unknown",into:"sharedQuotes.second.label",replacing:true)
-        fill("",into:"sharedQuotes.second.tripCash",replacing:true,requireDone:true)
+        fill("",into:"sharedQuotes.second.tripCash",replacing:true)
         tap(element("sharedQuotes.reviewSave"))
         assertVisibleLabel("sharedQuotes.breakEven", contains: "$3.00")
         capture("S27-unknown-trip-three-dollar-break-even")
@@ -162,8 +162,8 @@ import XCTest
     func testSpanishLargestTextKeepsRealQuoteEntryDiscoverable() {
         app.launchArguments = ["--ui-testing","--shared-store-quotes-fixture","-AppleLanguages","(es)","-AppleLocale","es_US","-UIPreferredContentSizeCategoryName","UICTContentSizeCategoryAccessibilityXXXL"]
         openAdult(); tap(element("sharedQuotes.enter"))
-        fill("Tienda del barrio",into:"sharedQuotes.first.label",requireDone:true)
-        fill("Sucursal del barrio",into:"sharedQuotes.first.branch",requireDone:true)
+        fill("Tienda del barrio",into:"sharedQuotes.first.label")
+        fill("Sucursal del barrio",into:"sharedQuotes.first.branch")
         reveal(element("sharedQuotes.first.source"))
         XCTAssertTrue(element("sharedQuotes.first.source").exists)
         capture("S27-spanish-largest-text-native-fields")
@@ -195,7 +195,7 @@ import XCTest
         capture("S27-named-adult-budget-grant-accessibility-label")
     }
     private func inputMeaning(_ value: String, id: String, title: String) {
-        fill(value,into:id,requireDone:true)
+        fill(value,into:id)
         let label = app.staticTexts.matching(identifier:title).firstMatch
         reveal(label)
         XCTAssertTrue(label.isHittable,title)
@@ -241,14 +241,14 @@ import XCTest
         enterValue(checkout,into:prefix+"itemSubtotal")
         // Read the checkout value after Done while its row is still on screen.
         // The assumptions follow it in the form, before the separate trip inputs.
-        fill(checkout,into:prefix+"total",requireDone:true)
+        fill(checkout,into:prefix+"total")
         enableSwitch(prefix+"allChargesIncluded")
         enableSwitch(prefix+"quantitiesMatched")
         enableSwitch(prefix+"singleStore")
         tap(element(prefix+"purchaseMinimum")); tap(app.buttons["No purchase minimum"])
         tap(element(prefix+"availability")); tap(app.buttons["Reviewed available"])
         enterValue(trip,into:prefix+"tripCash")
-        fill(minutes,into:prefix+"extraMinutes",requireDone:true)
+        fill(minutes,into:prefix+"extraMinutes")
     }
     private func cancelQuoteReview() {
         let cancel = app.buttons["sharedQuotes.cancelReview"]
@@ -366,14 +366,17 @@ import XCTest
         dismissBilingualKeyboardCardIfPresent()
         assertFieldValue(app.textFields.matching(identifier:id).firstMatch,text:text)
     }
-    private func fill(_ text: String, into id: String, replacing: Bool = false, requireDone: Bool = false) {
+    private func fill(_ text: String, into id: String, replacing: Bool = false) {
         enterValue(text,into:id,replacing:replacing)
-        let done = app.buttons.matching(NSPredicate(format:"identifier IN %@",["Done","Listo"])).firstMatch
-        if requireDone { XCTAssertTrue(done.waitForExistence(timeout: 5) && done.isHittable, "Done must be reachable from \(id)") }
-        if done.exists && done.isHittable {
-            done.tap()
-            XCTAssertTrue(done.waitForNonExistence(timeout:5),"End editing before reviewing \(id)")
+        let title = app.launchArguments.contains("es_US") ? "Listo" : "Done"
+        let done = app.otherElements["sharedQuotes.keyboardBar"].buttons[title]
+        guard done.waitForExistence(timeout: 5), done.isHittable else {
+            return XCTFail("Done must be reachable from \(id)")
         }
+        done.tap()
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: title, timeout: 5),
+                      "End editing before reviewing \(id)")
+        XCTAssertFalse(done.exists, "The quote editor must release its Done row")
         assertFieldValue(app.textFields.matching(identifier:id).firstMatch,text:text)
     }
     private func assertFieldValue(_ field: XCUIElement, text: String) {
@@ -482,25 +485,26 @@ import XCTest
         let snapshot = suppliedSnapshot ?? (try? app.snapshot())
         let bounds = snapshot?.frame ?? app.frame
         var keyboardTop = bounds.maxY
-        var doneTop = bounds.maxY
         var barBottom = bounds.minY+90
         var elements = snapshot.map { [$0] } ?? []
         while let element = elements.popLast() {
             let frame = element.frame
             if frame.height > 0 && frame.intersects(bounds) {
-                if element.elementType == .keyboard { keyboardTop = min(keyboardTop,frame.minY) }
-                if element.elementType == .button && ["Done","Listo"].contains(element.identifier) {
-                    doneTop = min(doneTop,frame.minY)
+                if element.elementType == .keyboard {
+                    keyboardTop = min(keyboardTop,frame.minY)
+                    continue
                 }
-                if element.elementType == .navigationBar { barBottom = max(barBottom,frame.maxY) }
+                if element.elementType == .navigationBar || element.identifier == "sharedQuotes.keyboardBar" {
+                    barBottom = max(barBottom,frame.maxY)
+                }
             }
             elements.append(contentsOf:element.children)
         }
-        let inputTop = min(keyboardTop,doneTop)
-        let top = max(bounds.minY+95,min(barBottom+12,inputTop-140)), bottom = min(bounds.maxY-70,inputTop-16)
-        return CGRect(x:bounds.minX+24,y:top,width:bounds.width-48,height:max(80,bottom-top))
+        let top = max(bounds.minY+95,barBottom+12), bottom = min(bounds.maxY-70,keyboardTop-16)
+        return CGRect(x:bounds.minX+24,y:top,width:bounds.width-48,height:max(0,bottom-top))
     }
     private func scrollContent(upward: Bool, area: CGRect, distance: CGFloat? = nil) {
+        guard area.height > 0 else { return XCTFail("The keyboard covers the quote form") }
         let bounds = app.frame, high = area.minY+area.height*0.18, low = area.minY+area.height*0.82
         let travel = min(low-high,distance ?? (low-high))
         let origin = app.coordinate(withNormalizedOffset:.zero)

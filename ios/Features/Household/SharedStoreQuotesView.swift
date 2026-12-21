@@ -65,6 +65,17 @@ private struct SharedStoreQuotesContent: View {
     @AccessibilityFocusState private var pairFocus: UUID?
     private var displayedNotice: String? { (entering ? entryNotice : nil) ?? splitIssue ?? model.notice }
     var body: some View {
+        VStack(spacing: 0) {
+            if inputFocus != nil {
+                FocusedDoneBar(title: ledgerText("Done"), identifier: ledgerText("Done"),
+                               containerIdentifier: "sharedQuotes.keyboardBar") { inputFocus = nil }
+            }
+            quoteForm
+        }
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var quoteForm: some View {
         ScrollViewReader { proxy in
         WorkingForm {
             if let page = model.page, let currency = Currency(rawValue: page.currency) {
@@ -307,7 +318,6 @@ private struct SharedStoreQuotesContent: View {
         .confirmationDialog(StoreQuoteCopy.text("Clear local retry?"), isPresented: $clearing, titleVisibility: .visible) {
             Button(StoreQuoteCopy.text("Refresh and clear local retry"), role: .destructive) { Task { await model.clearPendingAfterRefresh() } }
         } message: { Text(StoreQuoteCopy.text("Clearing cannot undo a comparison, proposal, grant, or store adoption already received. Review the refreshed household result.")) }
-        .keyboardDoneAction(visible: inputFocus != nil, title: ledgerText("Done")) { inputFocus = nil }
         }
     }
     @ViewBuilder private func splitOptions(_ pair: StoreQuotePage.Pair, page: StoreQuotePage, currency: Currency) -> some View {

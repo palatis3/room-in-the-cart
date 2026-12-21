@@ -202,6 +202,12 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     }
 
     private var dinnerList: some View {
+        TimelineView(.everyMinute) { timeline in
+            dinnerList(at: timeline.date)
+        }
+    }
+
+    private func dinnerList(at date: Date) -> some View {
         JournalList(sectionSpacing: 16) {
             Group {
                 if !model.store.ready {
@@ -215,7 +221,10 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                 } else if !model.accessAvailable {
                     Section { Text(dinnerText("Planning access changed or expired. Reconnect and review again.")) }
                 } else if let shop = model.shop {
-                    DinnerHomeTonight(model: model, shop: shop, open: openDinner)
+                    // Read the same shop-local day and meal state for both sections.
+                    let nights = model.chosenMealsOrigin == nil ? nil :
+                        DinnerHomeNight.schedule(at: date, shop: shop, model: model, pickup: pickup)
+                    DinnerHomeTonight(model: model, shop: shop, open: openDinner, night: nights?.first)
                         .id(Anchor.tonight)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Theme.surface)
@@ -237,7 +246,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                     }
                     pantryIdeas
                     Section {
-                        DinnerUpcomingNights(model: model, shop: shop, open: openDinner)
+                        DinnerUpcomingNights(model: model, shop: shop, open: openDinner, nights: nights)
                         if model.budgetVisible, model.localIdeaWorkspaceID != nil, model.basketPrepAccess() {
                             if model.phaseProvider(shop.id) == .draft,
                                pickup.journeys.first(where: { $0.id == shop.id })?.closedAt == nil,

@@ -105,28 +105,35 @@ struct CheckOneChangeView: View {
             } else if ledger.shop != nil {
                 LedgerCheckoutEntry(ledger: ledger, pickup: pickup)
             } else {
-                WorkingForm {
-                    contextFields
-                    pricingFields
-                    Section {
-                        if let error {
-                            Label(error, systemImage: "exclamationmark.triangle")
-                                .foregroundStyle(Theme.warning)
+                VStack(spacing: 0) {
+                    WorkingForm {
+                        contextFields
+                        pricingFields
+                        Section {
+                            if let error {
+                                Label(error, systemImage: "exclamationmark.triangle")
+                                    .foregroundStyle(Theme.warning)
+                            }
+                            Button(changeText("Review this change")) {
+                                field = nil
+                                do { review = try draft.review(in: ledger); self.error = nil }
+                                catch { self.error = reviewError }
+                            }.buttonStyle(PrimaryAction()).disabled(!ledger.ready || ledger.hasPendingSave)
+                                .accessibilityIdentifier("oneChange.review")
+                            Button(changeText("Leave without saving")) { dismiss() }
                         }
-                        Button(changeText("Review this change")) {
-                            field = nil
-                            do { review = try draft.review(in: ledger); self.error = nil }
-                            catch { self.error = reviewError }
-                        }.buttonStyle(PrimaryAction()).disabled(!ledger.ready || ledger.hasPendingSave)
-                            .accessibilityIdentifier("oneChange.review")
-                        Button(changeText("Leave without saving")) { dismiss() }
+                        if ledger.error != nil || ledger.hasPendingSave { LedgerSaveStatus(model: ledger) }
                     }
-                    if ledger.error != nil || ledger.hasPendingSave { LedgerSaveStatus(model: ledger) }
+                    .scrollDismissesKeyboard(.interactively)
+                    // Keep Done outside the scrolling form. Changing its safe-area
+                    // inset while the first field takes focus can move that field.
+                    if field != nil {
+                        FocusedDoneBar(title: pTr("Done"), identifier: "oneChange.done",
+                                       containerIdentifier: "oneChange.keyboardBar") { field = nil }
+                    }
                 }
                 .navigationTitle(Self.title)
                 .navigationBarTitleDisplayMode(.inline)
-                .scrollDismissesKeyboard(.interactively)
-                .keyboardDoneAction(visible: field != nil, title: pTr("Done"), identifier: "oneChange.done") { field = nil }
                 .onChange(of: field) { if field != nil { error = nil } }
                 .onChange(of: draft.samePickup) { error = nil }
                 .onChange(of: draft.before) { draft.beforeIncludesCharges = false }
@@ -243,13 +250,17 @@ struct CheckOneChangeView: View {
     }
 
     private func changeField(_ title: String, _ value: Binding<String>, id: String, money: Bool = false) -> some View {
-        WorkingField(title, onTitleTap: { field = id }) {
+        WorkingField(title) {
             TextField("", text: value)
                 .textFieldStyle(WorkingInputStyle())
                 .keyboardType(money ? .decimalPad : .default)
                 .focused($field, equals: id)
                 .accessibilityIdentifier("oneChange." + id)
         }
+        // The caption, text and padded edges all focus the same native field.
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .simultaneousGesture(TapGesture().onEnded { field = id })
     }
 }
 

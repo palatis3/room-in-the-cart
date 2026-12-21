@@ -348,6 +348,14 @@ private enum LedgerDeletionJournal {
         }
     }
 
+    /// Preserve the initiating adult's authorization when an action first
+    /// needs to leave an editor or dismiss its keyboard.
+    func captureWriteAuthorization(_ authorize: (@MainActor () -> Bool)?) -> (@MainActor () -> Bool)? {
+        guard usesLivePantry else { return authorize }
+        let originalAccess = privatePantryAuthorization
+        return { originalAccess?() == true && authorize?() != false }
+    }
+
     private func submit(key: String, onShopSelected: ((UUID) -> Void)?,
                         firstListDraft: FirstListDraftVersion? = nil, quickDraft: FirstListDraftVersion? = nil,
                         firstQuickPersona: Data? = nil,
@@ -355,10 +363,7 @@ private enum LedgerDeletionJournal {
                         authorize: (@MainActor () -> Bool)? = nil,
                         mutation: (LedgerWorkspace) throws -> Mutation) async -> Bool {
         guard privatePantryWritable, !saving, ready, !hasPendingLedgerDeletion, !hasPendingPantryProjection, pendingPantryPack == nil else { return false }
-        let originalAccess = privatePantryAuthorization
-        let actionAccess: (@MainActor () -> Bool)?
-        if usesLivePantry { actionAccess = { originalAccess?() == true && authorize?() != false } }
-        else { actionAccess = authorize }
+        let actionAccess = captureWriteAuthorization(authorize)
         if pending != nil {
             error = ledgerText("Retry or discard the unsaved change before making another change.")
             return false

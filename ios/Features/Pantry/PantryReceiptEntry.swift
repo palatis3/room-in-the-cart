@@ -433,10 +433,19 @@ struct PantryReceiptEntry: View {
                 }
                 selectionSummary(displayed)
                 let lots = model.snapshot?.lots ?? []
-                let eligible = displayed.tracksPutaway ? displayed.lines.filter { $0.permitsIntactSelection(deliveries: lots) } : []
+                // Share this render's authorized delivery options across rows.
+                // The comparison destination and save actions still read live evidence.
+                let deliveries = displayed.lines.isEmpty ? [] : model.productDeliveries
+                let deliveryChoices = deliveries.map { item in
+                    (id: item.id, label: PantryReceiptDelivery.label(for: item.lot, purchase: item.purchase))
+                }
+                let deliveryLots = displayed.tracksPutaway ? deliveries.map(\.lot) : []
+                let eligible: Set<UUID> = displayed.tracksPutaway ? Set(displayed.lines.lazy.filter {
+                    $0.permitsIntactSelection(deliveries: deliveryLots)
+                }.map(\.id)) : []
                 let grouped = eligible.count > 1
                 ForEach(displayed.lines) { line in
-                    if grouped, eligible.contains(where: { $0.id == line.id }) {
+                    if grouped, eligible.contains(line.id) {
                         Section {
                             ReceiptIntactToggle(line: captureDraftBinding(line, in: value.lines), lots: lots)
                             let detailsLabel = putawayText("Edit amount or action") + " · " + line.name
@@ -444,7 +453,7 @@ struct PantryReceiptEntry: View {
                                 correctionRequest = nil
                                 if open { expandedLines.insert(line.id) } else { expandedLines.remove(line.id) }
                             })) {
-                                receiptEditor(line, value: value, displayed: displayed, grouped: true)
+                                receiptEditor(line, value: value, displayed: displayed, lots: lots, deliveryChoices: deliveryChoices, grouped: true)
                             } label: {
                                 Text(verbatim: detailsLabel)
                             }
@@ -452,7 +461,7 @@ struct PantryReceiptEntry: View {
                                 identifier: "receipt.details.\(line.ordinal)"))
                         }
                     } else {
-                        receiptEditor(line, value: value, displayed: displayed, grouped: false)
+                        receiptEditor(line, value: value, displayed: displayed, lots: lots, deliveryChoices: deliveryChoices, grouped: false)
                     }
                 }
                 if let storeIssue {
@@ -815,8 +824,9 @@ struct PantryReceiptEntry: View {
     }
 
     private func receiptEditor(_ line: ReceiptImportDraft.Line, value: Binding<ReceiptImportDraft>,
-                               displayed: ReceiptImportDraft, grouped: Bool) -> some View {
-        PantryReceiptLineEditor(line: captureDraftBinding(line, in: value.lines), lots: model.snapshot?.lots ?? [], purchases: model.recentPurchases, aliases: aliases.filter {
+                               displayed: ReceiptImportDraft, lots: [InventoryLot],
+                               deliveryChoices: [(id: UUID, label: String)], grouped: Bool) -> some View {
+        PantryReceiptLineEditor(line: captureDraftBinding(line, in: value.lines), lots: lots, deliveryChoices: deliveryChoices, aliases: aliases.filter {
             InventoryReceiptAlias.key($0.merchant) == InventoryReceiptAlias.key(displayed.merchant) && $0.language == displayed.language && ReceiptImportDraft.containsWording($0.wording, in: line.original)
         }, receiptLanguage: displayed.language, destinationTitle: putawayText("Destination in My Pantry"),
            currency: displayed.currency, matchesCurrent: {
@@ -1365,7 +1375,7 @@ struct ReceiptCurrencyPicker: View {
 struct PantryReceiptLineEditor: View {
     @Binding var line: ReceiptImportDraft.Line
     let lots: [InventoryLot]
-    let purchases: [PantryRecentPurchase]
+    let deliveryChoices: [(id: UUID, label: String)]
     let aliases: [InventoryReceiptAlias]
     let receiptLanguage: String
     let destinationTitle: String
@@ -1388,10 +1398,6 @@ struct PantryReceiptLineEditor: View {
     @State private var expanded = false
     @Environment(\.dynamicTypeSize) private var typeSize
     var field: FocusState<String?>.Binding
-
-    private func label(_ lot: InventoryLot) -> String {
-        PantryReceiptDelivery.label(for: lot, purchase: purchases.first { $0.id == lot.id })
-    }
 
     private func labeledField(_ title: String, text: Binding<String>, focusKey: String,
                               identifier: String? = nil, keyboard: UIKeyboardType = .default,
@@ -1592,8 +1598,8 @@ struct PantryReceiptLineEditor: View {
         }
         if permitsPutaway { choices.append((.receiptOnly, putawayText("Keep on receipt only"))) }
         if permitsPutaway { choices.append((.chargeOrReturn, putawayText("Fee, adjustment or return"))) }
-        for lot in lots where PantryReceiptDelivery.fragment(of: lot) != nil {
-            choices.append((.link(lot.id), label(lot)))
+        for delivery in deliveryChoices {
+            choices.append((.link(delivery.id), delivery.label))
         }
         for lot in householdDeliveries {
             let name = pantryFormat("Link delivery: %@ · %@", lot.foodName, String(lot.id.uuidString.suffix(8)))

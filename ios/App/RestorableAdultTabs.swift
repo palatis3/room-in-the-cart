@@ -207,17 +207,17 @@ struct RestorableSavedComparisonLink<Label: View>: View {
     @EnvironmentObject private var app: AppModel
     @EnvironmentObject private var access: WorkspaceAccess
     let record: SavedComparison
-    private let label: Label
-    init(record: SavedComparison, @ViewBuilder label: () -> Label) { self.record = record; self.label = label() }
+    @ViewBuilder var label: (String?) -> Label
+
     var body: some View {
-        if let workspace = app.store?.workspaceID, (try? app.decode(record)) != nil {
+        if let workspace = app.store?.workspaceID, let preview = AppModel.savedComparisonPreview(record) {
             NavigationLink(value: RestorableDestination.comparison(actorID: access.localActorID,
-                workspaceID: workspace, recordID: record.id)) { label }
+                workspaceID: workspace, recordID: record.id)) { label(preview.packSummary) }
         } else {
             NavigationLink {
                 ContentUnavailableView(tr("This comparison could not be opened"), systemImage: "doc.badge.ellipsis",
                     description: Text(tr("The saved record is still on this iPhone. A newer app version may be needed.")))
-            } label: { label }
+            } label: { label(nil) }
         }
     }
 }

@@ -541,6 +541,34 @@ struct PrimaryAction: ButtonStyle {
     }
 }
 
+/// A form sibling gives Done its own rectangular target, clear of navigation and keyboard chrome.
+struct FocusedDoneBar: View {
+    let title: String
+    let identifier: String
+    let containerIdentifier: String
+    let dismissKeyboard: () -> Void
+
+    var body: some View {
+        HStack {
+            Spacer()
+            Button(action: dismissKeyboard) {
+                Text(title)
+                    .font(.body.weight(.semibold))
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.action)
+            .accessibilityIdentifier(identifier)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(Theme.canvas, ignoresSafeAreaEdges: [])
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(containerIdentifier)
+    }
+}
+
 extension View {
     /// Use on editorial headings. Food quantities, prices and form controls use native body styles.
     func marketJournalTitle(_ style: Font.TextStyle = .title) -> some View {

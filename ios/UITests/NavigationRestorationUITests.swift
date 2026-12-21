@@ -315,12 +315,11 @@ import XCTest
         let picked = app.textFields["tripPartialAmount"]
         XCTAssertTrue(picked.waitForExistence(timeout: 8))
         XCTAssertTrue([picked.label, picked.placeholderValue ?? ""].contains("Amount picked (cartons)"))
-        tap(picked)
+        assertPartialPickReady(picked)
         let one = app.keyboards.keys["1"]
         XCTAssertTrue(one.waitForExistence(timeout: 5))
         one.tap()
-        tap(app.buttons["tripPartKeyboardDone"])
-        tap(app.buttons["tripSavePart"])
+        saveSinglePartialPick(picked)
         let store = app.navigationBars["Shop in store"]
         tap(store.buttons["Done"])
         tap(app.navigationBars["Shopping list"].buttons.firstMatch)
@@ -538,7 +537,7 @@ import XCTest
         capture("Shop - Pick part from the amount")
         tap(partial)
         let picked = app.textFields["tripPartialAmount"]
-        tap(picked)
+        assertPartialPickReady(picked)
         let guidance = app.staticTexts["tripPartialAmountGuidance"]
         XCTAssertTrue(guidance.waitForExistence(timeout: 5))
         XCTAssertTrue(guidance.label.contains("4"), guidance.label)
@@ -923,6 +922,8 @@ import XCTest
             entry.typeText(text + "\n")
             XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 8))
             tap(app.buttons["quickGrocery.dismissKeyboard"])
+            XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "quickGrocery.dismissKeyboard"))
+            XCTAssertTrue(app.buttons["quickGrocery.undo"].exists, "Dismissing must keep the saved grocery")
         }
         addGrocery("Rice")
         tap(app.buttons["openPickupList"])
@@ -952,10 +953,9 @@ import XCTest
         tap(pear)
         tap(app.buttons["tripPickPart"])
         let picked = app.textFields["tripPartialAmount"]
-        tap(picked)
+        assertPartialPickReady(picked)
         tap(app.keyboards.keys["1"])
-        tap(app.buttons["tripPartKeyboardDone"])
-        tap(app.buttons["tripSavePart"])
+        saveSinglePartialPick(picked)
         XCTAssertTrue(pear.waitForExistence(timeout: 8))
         XCTAssertEqual(pear.label, "Details for Pears")
         let partial = pear.value as? String
@@ -1114,6 +1114,23 @@ import XCTest
         done.tap()
         XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
     }
+    private func assertPartialPickReady(_ field: XCUIElement) {
+        // Pick part already focuses the input. A second tap can open the text
+        // selection menu and would mask a regression in that first tap.
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: "tripPartKeyboardDone", timeout: 5))
+        XCTAssertTrue(field.isHittable)
+    }
+
+    private func saveSinglePartialPick(_ field: XCUIElement) {
+        let doneID = "tripPartKeyboardDone"
+        XCTAssertEqual(field.value as? String, "1")
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: doneID, timeout: 5))
+        tap(app.buttons[doneID])
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
+        XCTAssertEqual(field.value as? String, "1")
+        tap(app.buttons["tripSavePart"])
+    }
+
     private func reveal(_ element: XCUIElement) {
         for _ in 0..<12 {
             if element.exists && element.isHittable { return }
@@ -1243,7 +1260,7 @@ extension XCUIApplication {
         }
     }
 
-    func waitForDoneAboveKeyboard(identifier: String) -> Bool {
+    func waitForDoneAboveKeyboard(identifier: String, timeout: TimeInterval = 8) -> Bool {
         var lastButton: CGRect?
         let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             guard let screen = try? self.snapshot() else { return false }
@@ -1266,7 +1283,7 @@ extension XCUIApplication {
             defer { lastButton = button }
             return lastButton == button
         }, object: nil)
-        return XCTWaiter.wait(for: [settled], timeout: 8) == .completed
+        return XCTWaiter.wait(for: [settled], timeout: timeout) == .completed
     }
 
     /// Typing can move the app's Done button as the software keyboard settles.
@@ -1338,7 +1355,8 @@ extension XCUIApplication {
                                  "The restored title must leave the list selector visible.", file: file, line: line)
     }
 
-    func renameSelectedPickup(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
+    func renameSelectedPickup(_ title: String, finishEditingFirst: Bool = false,
+                              file: StaticString = #filePath, line: UInt = #line) {
         let picker = buttons["ledgerShopPicker"]
         XCTAssertTrue(picker.waitForExistence(timeout: 8), file: file, line: line)
         picker.tap()
@@ -1365,7 +1383,17 @@ extension XCUIApplication {
         selectAll.tap()
         field.typeText(title)
         XCTAssertEqual(field.value as? String, title, file: file, line: line)
-        buttons["ledgerSaveShopName"].tap()
+        if finishEditingFirst {
+            finishKeyboardEntry(field, expected: title, doneID: "ledger.shopName.done", file: file, line: line)
+        } else {
+            // The shopper can also save in one tap with the keyboard open.
+            XCTAssertTrue(waitForDoneAboveKeyboard(identifier: "ledger.shopName.done"),
+                          "Direct Save requires the open keyboard and visible name controls", file: file, line: line)
+        }
+        let save = buttons["ledgerSaveShopName"]
+        XCTAssertTrue(save.isHittable && save.isEnabled, file: file, line: line)
+        save.tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 8), file: file, line: line)
+        XCTAssertTrue(waitForKeyboardDismissal(doneIdentifier: "ledger.shopName.done"), file: file, line: line)
     }
 }

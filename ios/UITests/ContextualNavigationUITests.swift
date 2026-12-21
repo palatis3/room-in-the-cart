@@ -64,19 +64,26 @@ import UIKit
         tap(app.buttons["Leave without saving"])
         XCTAssertTrue(element("openPickupList").label.contains("Open shopping list"))
         tap(shortcut)
-        let doneTyping = app.buttons["oneChange.done"]
+        XCTAssertTrue(app.navigationBars["Check one change"].waitForExistence(timeout: 5))
+        let doneID = "oneChange.done"
+        let doneTyping = app.buttons[doneID]
+        let form = app.collectionViews.firstMatch
+        XCTAssertTrue(form.waitForExistence(timeout: 5))
         func enter(_ fields: [(String, String)]) {
             for (id, value) in fields {
                 let field = app.textFields["oneChange." + id]
-                revealContent(field, above: doneTyping)
+                revealContent(field, above: doneTyping, within: form)
                 field.tap()
-                XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+                let ready = id == "change" ? firstKeyboardReady(doneID: doneID)
+                    : app.waitForDoneAboveKeyboard(identifier: doneID, timeout: 5)
+                XCTAssertTrue(ready,
+                              "One tap on \(id) must present the keyboard and a stable Done action.")
                 field.typeText(value)
                 XCTAssertEqual(field.value as? String, value, id)
             }
             XCTAssertTrue(doneTyping.isHittable)
             doneTyping.tap()
-            XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "oneChange.done", timeout: 5))
+            XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID, timeout: 5))
         }
         enter([("change", "Defer coffee, keep salsa"), ("branch", "North Market West"), ("source", "Retailer app")])
         enter([("before", "40.90")])
@@ -121,6 +128,35 @@ import UIKit
         tap(element("oneChange.savedReview"))
         verifyComparison()
         capture("S01-reopened-private-change-evidence")
+    }
+
+    /// A new simulator can replace its first keyboard with the iOS slide-to-type lesson.
+    /// Only accept that specific card in the keyboard area, never an app Continue action.
+    private func firstKeyboardReady(doneID: String) -> Bool {
+        let done = app.buttons[doneID]
+        let tip = app.staticTexts["Speed up your typing by sliding your finger across the letters to compose a word."]
+        let buttons = app.buttons.matching(identifier: "Continue")
+        // The lesson may replace an already visible keyboard during its entrance.
+        // Require a stable action and real keys, or the identified lesson.
+        var previousDone: CGRect?
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            if tip.exists { return buttons.count == 1 && buttons.element.isHittable }
+            let keyboard = self.app.keyboards.firstMatch
+            guard keyboard.exists, keyboard.keys.firstMatch.exists, done.exists,
+                  done.frame.maxY <= keyboard.frame.minY + 1 else {
+                previousDone = nil
+                return false
+            }
+            let frame = done.frame
+            defer { previousDone = frame }
+            return previousDone == frame
+        }, object: nil)
+        guard XCTWaiter.wait(for: [ready], timeout: 5) == .completed else { return false }
+        guard tip.exists else { return true }
+        guard buttons.count == 1, done.exists, tip.frame.minY >= done.frame.maxY,
+              buttons.element.frame.minY >= tip.frame.maxY, buttons.element.isHittable else { return false }
+        buttons.element.tap()
+        return tip.waitForNonExistence(timeout: 5) && app.waitForDoneAboveKeyboard(identifier: doneID, timeout: 5)
     }
 
     func testUnknownProduceWeightUsesSavedWholePickupCapAndBillingIncrement() {
@@ -1250,10 +1286,14 @@ import UIKit
         let done = app.buttons.matching(NSPredicate(format: "label == %@", "Done")).firstMatch
         if done.exists && done.isHittable { done.tap() }
     }
-    private func revealContent(_ target: XCUIElement, above inputBar: XCUIElement? = nil,
+    private func revealContent(_ target: XCUIElement, above inputBar: XCUIElement? = nil, within form: XCUIElement? = nil,
                                initiallyUpward: Bool = true, tapOffset: CGVector? = nil) {
         for attempt in 0..<24 {
-            let area = scrollableArea()
+            // A sibling Done bar can receive a drag meant for the form. Measure
+            // the current form after each focus change and confine both endpoints.
+            let screenArea = scrollableArea()
+            let area = form.map { screenArea.intersection($0.frame) } ?? screenArea
+            guard !area.isEmpty else { return XCTFail("The form has no visible scroll area.") }
             if target.exists && !target.frame.isEmpty {
                 let point = tapOffset.map { target.coordinate(withNormalizedOffset: $0).screenPoint }
                     ?? CGPoint(x: target.frame.midX, y: target.frame.midY)
@@ -1274,11 +1314,11 @@ import UIKit
                 // A partly visible Form row can be hittable while its center is
                 // behind the tab bar. Scroll its tap point into clear content.
                 let clearContent = viewport.insetBy(dx: 0, dy: 4)
-                let tapArea = tapOffset == nil ? clearContent : clearContent.intersection(area)
+                let tapArea = tapOffset == nil && form == nil ? clearContent : clearContent.intersection(area)
                 if tapArea.contains(point) && target.isHittable { return }
-                app.scrollForm(in: scrollableArea(), upward: point.y > area.midY, besideFields: inputBar != nil)
+                app.scrollForm(in: area, upward: point.y > area.midY, besideFields: inputBar != nil)
             } else {
-                app.scrollForm(in: scrollableArea(), upward: attempt < 16 ? initiallyUpward : !initiallyUpward,
+                app.scrollForm(in: area, upward: attempt < 16 ? initiallyUpward : !initiallyUpward,
                                besideFields: inputBar != nil)
             }
         }

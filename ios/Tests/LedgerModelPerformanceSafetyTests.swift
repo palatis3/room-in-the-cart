@@ -479,6 +479,39 @@ import LocalStore
         XCTAssertEqual(reopened.workspace.listLayout, layout)
     }
 
+    func testDelayedNameSaveCannotUseAReplacementPantryAuthorization() async throws {
+        final class Session { var active = true }
+        let root = try directory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = LedgerModel(databaseURL: root.appendingPathComponent("ledger.sqlite"), usesLivePantry: true)
+        await model.open()
+        let first = Session()
+        try await model.bindPrivatePantryRecovery(nil, authorize: { first.active }, allowLedgerErasure: { true })
+        let original = try XCTUnwrap(model.captureWriteAuthorization(nil))
+        XCTAssertTrue(original())
+        let created = await model.startShop(title: "Market", authorize: original)
+        XCTAssertTrue(created)
+        let id = try XCTUnwrap(model.shop?.id)
+        let revision = model.revision
+        first.active = false
+        model.suspendPrivatePantryBinding()
+        try await model.bindPrivatePantryRecovery(nil, authorize: { true }, allowLedgerErasure: { true })
+        XCTAssertFalse(original())
+        let renamed = await model.editShop(key: "rename-\(id)", shopID: id, authorize: original) {
+            $0.title = "Wrong household"
+        }
+        XCTAssertFalse(renamed)
+        XCTAssertEqual(model.revision, revision)
+        XCTAssertEqual(model.shop?.title, "Market")
+        XCTAssertFalse(model.hasPendingSave)
+        let current = try XCTUnwrap(model.captureWriteAuthorization(nil))
+        let saved = await model.editShop(key: "rename-\(id)", shopID: id, authorize: current) {
+            $0.title = "Weekend market"
+        }
+        XCTAssertTrue(saved)
+        XCTAssertEqual(model.shop?.title, "Weekend market")
+    }
+
     func testRevokedCheckDoesNotPublishAChangedRowOrLeaveAReservation() async throws {
         let root = try directory()
         defer { try? FileManager.default.removeItem(at: root) }

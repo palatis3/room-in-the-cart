@@ -1620,7 +1620,10 @@ private struct PantryFoodEditor: View {
     @State private var checkedAmount = false
     private enum Field { case name, amount }
     @FocusState private var editing: Field?
-    @State private var choosingPlaceFromKeyboard = false
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var keyboardVisible = false
+    @State private var pendingPlace: UUID?
+    @State private var choosingPlace = false
     @AccessibilityFocusState private var amountErrorFocused: Bool
     @AccessibilityFocusState private var placeFocused: Bool
     @State private var choosingUnit = false
@@ -1631,10 +1634,33 @@ private struct PantryFoodEditor: View {
     private var lots: [InventoryLot] { model.snapshot?.lots ?? [] }
     private var canChooseFood: Bool { lotID == nil && reviewedFood == nil }
     private var canChoosePlace: Bool { lotID == nil || purchase != nil }
+    private var placeAvailable: Bool {
+        accessAllowed && model.phase == .ready && canChoosePlace && productScan == nil && !choosingUnit
+    }
+
+    private func openPlacePicker() {
+        guard placeAvailable, pendingPlace == nil, !choosingPlace else { return }
+        if keyboardVisible {
+            pendingPlace = UUID()
+            editing = nil
+        } else {
+            editing = nil
+            choosingPlace = true
+        }
+    }
+
+    private func finishKeyboardDismissal(_ request: UUID) {
+        guard pendingPlace == request else { return }
+        pendingPlace = nil
+        guard placeAvailable, scenePhase == .active, editing == nil else { return }
+        choosingPlace = true
+    }
+
     // Recent purchases can change physical zone only. Returning to the original
     // zone preserves the remembered place, just as the inventory revision does.
     private var placeSelection: Binding<PantryPlace?> {
         Binding(get: { place }, set: { choice in
+            guard placeAvailable else { return }
             if purchase != nil, let lot, choice?.location == lot.location {
                 chosenPlace = PantryPlace(location: lot.location, namedPlace: lot.namedPlace)
             } else {
@@ -1654,7 +1680,8 @@ private struct PantryFoodEditor: View {
         return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
     private var canReview: Bool {
-        accessAllowed && model.canEdit && hasFood && (!canChoosePlace || place != nil) && (!isRecount || !isBlank)
+        accessAllowed && model.canEdit && hasFood && pendingPlace == nil && !choosingPlace
+            && (!canChoosePlace || place != nil) && (!isRecount || !isBlank)
     }
 
     // A nested scan can close a pristine add sheet, but must never discard a manual draft.
@@ -1836,8 +1863,8 @@ private struct PantryFoodEditor: View {
                 }
             }
             if canChoosePlace && editing == nil {
-                PantryPlacePicker(selection: placeSelection, lots: lots, id: "pantry.foodLocation",
-                                  physicalOnly: purchase != nil, requestedFocus: $placeFocused)
+                PantryPlaceButton(selection: place, id: "pantry.foodLocation", action: openPlacePicker)
+                    .accessibilityFocused($placeFocused)
             }
         } footer: {
             if purchase == nil && unit != .count {
@@ -1958,24 +1985,36 @@ private struct PantryFoodEditor: View {
         .onAppear(perform: seed)
         .onChange(of: editing) { old, new in
             if old == .amount && new != .amount { checkedAmount = true }
+            if new != nil { pendingPlace = nil }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            if editing != nil { keyboardVisible = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            keyboardVisible = false
+            if let request = pendingPlace { finishKeyboardDismissal(request) }
+        }
+        .task(id: pendingPlace) {
+            // Interactive dismissal can interrupt the hide notification.
+            guard let request = pendingPlace else { return }
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            guard !Task.isCancelled, request == pendingPlace else { return }
+            keyboardVisible = false
+            finishKeyboardDismissal(request)
+        }
+        .onChange(of: placeAvailable) { _, available in
+            if !available { pendingPlace = nil; choosingPlace = false }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { pendingPlace = nil }
+        }
+        .onDisappear { pendingPlace = nil }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            // Build the keyboard actions only when used. The place sheet still
-            // needs its presenter if opening the sheet resigns the field.
-            if accessAllowed && model.phase == .ready && (editing != nil || choosingPlaceFromKeyboard) {
+            if accessAllowed && model.phase == .ready && editing != nil {
                 HStack(spacing: 12) {
                     if canChoosePlace {
-                        PantryPlacePicker(selection: placeSelection, lots: lots, id: "pantry.keyboardPlace",
-                                          physicalOnly: purchase != nil, compact: true,
-                                          willPresent: { choosingPlaceFromKeyboard = true }, returnToForm: {
-                            choosingPlaceFromKeyboard = false
-                            editing = nil
-                            Task { @MainActor in
-                                await Task.yield()
-                                if editing == nil && canChoosePlace { placeFocused = true }
-                            }
-                        })
+                        PantryPlaceButton(selection: place, id: "pantry.keyboardPlace", compact: true, action: openPlacePicker)
                     }
                     Spacer(minLength: 0)
                     Button(pantryText("Done")) { editing = nil }
@@ -1983,8 +2022,15 @@ private struct PantryFoodEditor: View {
                         .accessibilityIdentifier("pantry.editorDone")
                 }
                 .padding(.horizontal).background(.bar)
-                .frame(height: editing == nil ? 0 : nil).clipped()
-                .accessibilityHidden(editing == nil).allowsHitTesting(editing != nil)
+            }
+        }
+        // Focus changes swap the two Place buttons.
+        // Keep the presenter on the editor so it stays mounted until dismissal.
+        .sheet(isPresented: $choosingPlace, onDismiss: {
+            if placeAvailable && editing == nil { placeFocused = true }
+        }) {
+            if placeAvailable {
+                PantryPlaceSheet(selection: placeSelection, lots: lots, physicalOnly: purchase != nil)
             }
         }
         .sheet(item: $productScan) { scan in

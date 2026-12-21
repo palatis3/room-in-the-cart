@@ -115,7 +115,13 @@ struct VoicePantryRow {
     @State private var requestedAmount: Int?
     private var editing: Bool { focusedEditor != nil }
     @State private var softwareKeyboardVisible = false
-    @State private var reviewAfterEditing = false
+    private struct EntryDismissal: Identifiable {
+        let id = UUID()
+        let review: Bool
+        let wording: String
+    }
+    @State private var entryDismissal: EntryDismissal?
+    private var entryLayoutActive: Bool { editing || entryDismissal != nil }
     @State private var remainingChoices: Int?
     @State private var identity: CapturePrivateIdentity?
     @State private var generation: UUID?
@@ -229,7 +235,7 @@ struct VoicePantryRow {
             rows.indices.contains(index) && rows[index].mode == .amount
     }
 
-    private var largeTextEntryFocused: Bool { editing && typeSize.isAccessibilitySize }
+    private var largeTextEntryFocused: Bool { entryLayoutActive && typeSize.isAccessibilitySize }
 
     private var entrySection: some View {
         Section {
@@ -291,7 +297,7 @@ struct VoicePantryRow {
                 }
             }
             .id("pantry.entryEditor")
-            if draft.isEmpty && !editing {
+            if draft.isEmpty && !entryLayoutActive {
                 let example = pantryText("I have about half a bottle of ketchup left")
                 Button {
                     draft = example
@@ -324,7 +330,7 @@ struct VoicePantryRow {
             } else {
                 input
             }
-            if !editing && !draft.isEmpty {
+            if !entryLayoutActive && !draft.isEmpty {
                 reviewWordsButton().buttonStyle(PrimaryAction())
             }
         }
@@ -471,9 +477,9 @@ struct VoicePantryRow {
         .privacySensitive()
         .keyboardDoneAction(visible: editing && stage != .entry, title: pantryText("Done"), identifier: "pantry.voiceKeyboardDone") { focusedEditor = nil }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if editing, stage == .entry {
+            if entryLayoutActive, stage == .entry {
                 HStack(spacing: 12) {
-                    Button { focusedEditor = nil } label: {
+                    Button { finishEntry(review: false) } label: {
                         Image(systemName: "keyboard.chevron.compact.down")
                             .frame(minWidth: 44, minHeight: 44)
                     }
@@ -483,6 +489,8 @@ struct VoicePantryRow {
                     reviewWordsButton(compact: true).buttonStyle(PrimaryAction())
                 }
                 .padding(.horizontal).background(.bar)
+                .disabled(entryDismissal != nil)
+                .accessibilityHidden(entryDismissal != nil)
             }
         }
         .toolbar {
@@ -513,9 +521,18 @@ struct VoicePantryRow {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
             softwareKeyboardVisible = false
-            guard reviewAfterEditing else { return }
-            reviewAfterEditing = false
-            if !editing, stage == .entry { parse() }
+            if let request = entryDismissal { completeEntryDismissal(request) }
+        }
+        .onChange(of: focusedEditor) { _, editor in
+            if editor != nil { entryDismissal = nil }
+        }
+        .task(id: entryDismissal?.id) {
+            // An interrupted keyboard transition can omit didHide.
+            guard let request = entryDismissal else { return }
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            guard !Task.isCancelled, request.id == entryDismissal?.id else { return }
+            softwareKeyboardVisible = false
+            completeEntryDismissal(request)
         }
         .onChange(of: canRetainDictation) { _, allowed in if !allowed { voice.cancel() } }
         .onChange(of: boundScope) { _, allowed in
@@ -526,7 +543,7 @@ struct VoicePantryRow {
             if !working, basis != nil, model.snapshot?.state != basis { resetReview(); message = pantryNotice(.stale) }
         }
         .onDisappear {
-            reviewAfterEditing = false
+            entryDismissal = nil
             softwareKeyboardVisible = false
             // A pushed shopping/reminder handoff still needs its saved lot and live identity.
             voice.cancel()
@@ -536,17 +553,29 @@ struct VoicePantryRow {
         }
     }
 
-    private func reviewWordsButton(compact: Bool = false) -> some View {
-        Button(pantryText(compact ? "Review" : "Review my words")) {
-            guard !reviewAfterEditing else { return }
-            // Keep the entry form mounted until its software keyboard has finished dismissing.
-            if editing && softwareKeyboardVisible {
-                reviewAfterEditing = true
-                focusedEditor = nil
-            } else {
-                parse()
-            }
+    // Move Review back into the form only once the keyboard has left the screen.
+    private func finishEntry(review: Bool) {
+        guard entryDismissal == nil, stage == .entry, authorized else { return }
+        if editing && softwareKeyboardVisible {
+            entryDismissal = EntryDismissal(review: review, wording: draft)
+            focusedEditor = nil
+        } else if review {
+            parse()
+        } else {
+            focusedEditor = nil
         }
+    }
+
+    private func completeEntryDismissal(_ request: EntryDismissal) {
+        guard entryDismissal?.id == request.id else { return }
+        entryDismissal = nil
+        guard request.review, !editing, stage == .entry, request.wording == draft,
+              authorized, !working else { return }
+        parse()
+    }
+
+    private func reviewWordsButton(compact: Bool = false) -> some View {
+        Button(pantryText(compact ? "Review" : "Review my words")) { finishEntry(review: true) }
         .disabled(!model.canEdit || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         .accessibilityLabel(pantryText("Review my words"))
         .accessibilityIdentifier("pantry.voiceReview")
@@ -563,7 +592,7 @@ struct VoicePantryRow {
 
     private func erase() {
         editingDateLot = nil
-        reviewAfterEditing = false
+        entryDismissal = nil
         voice.cancel()
         draft = ""; resetReview(); editedRows = []; editedBasis = nil; saved = nil; savedRevision = nil; identity = nil; generation = nil; focusedEditor = nil
     }

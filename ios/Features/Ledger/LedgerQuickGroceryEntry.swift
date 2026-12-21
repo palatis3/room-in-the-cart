@@ -352,6 +352,18 @@ private struct QuickGroceryField: View {
     @State private var continueTyping = false
     @State private var review: Review?
     @FocusState private var editing: Bool
+    private enum EntryKeyboard { case hidden, visible, dismissing }
+    @State private var entryKeyboard = EntryKeyboard.hidden
+
+    // Keep the field, receipt and trip action in their current positions while
+    // the keyboard slides away. A hardware keyboard has no transition to wait for.
+    private var entryLayoutActive: Bool { editing || entryKeyboard == .dismissing }
+
+    private func dismissKeyboard() {
+        continueTyping = false
+        if entryKeyboard == .visible { entryKeyboard = .dismissing }
+        editing = false
+    }
 
     private struct Review: Identifiable {
         let id = UUID()
@@ -408,7 +420,7 @@ private struct QuickGroceryField: View {
     }
 
     private var showsBrandedLink: Bool {
-        prominent && !typeSize.isAccessibilitySize && model.shop != nil && !editing
+        prominent && !typeSize.isAccessibilitySize && model.shop != nil && !entryLayoutActive
     }
 
     private var compactEntry: Bool { compactList && !typeSize.isAccessibilitySize }
@@ -423,7 +435,7 @@ private struct QuickGroceryField: View {
         VStack(alignment: .leading, spacing: 8) {
             if prominent {
                 listHeading
-                if let shop, let openInStore, !editing {
+                if let shop, let openInStore, !entryLayoutActive {
                     ShopTripAction(shop: shop, progress: progress) { id in
                         guard authorize(), model.shop?.id == id else { return }
                         openInStore(id)
@@ -438,7 +450,7 @@ private struct QuickGroceryField: View {
                     groceryEntry
                     if compactEntry {
                         compactOptions
-                    } else if !editing || typeSize.isAccessibilitySize {
+                    } else if !entryLayoutActive || typeSize.isAccessibilitySize {
                         entryOptions
                     }
                 }
@@ -462,9 +474,9 @@ private struct QuickGroceryField: View {
                 }
             }
             // Keep the latest addition and Undo beside the field while the keyboard is open.
-            if editing || !prominent { addReceipt }
-            if prominent && typeSize.isAccessibilitySize && !editing { privacyLabel }
-            if prominent, model.shop == nil, editing || typeSize.isAccessibilitySize { offlineLabel }
+            if entryLayoutActive || !prominent { addReceipt }
+            if prominent && typeSize.isAccessibilitySize && !entryLayoutActive { privacyLabel }
+            if prominent, model.shop == nil, entryLayoutActive || typeSize.isAccessibilitySize { offlineLabel }
             if loadFailed || currentDraft?.failure != nil {
                 let reopen = loadFailed || currentDraft?.failure == .operationConflict
                 Text(ledgerText(loadFailed ? "Draft unavailable" : reopen ? "This draft changed or expired. Reopen it to review the saved version." :
@@ -476,8 +488,8 @@ private struct QuickGroceryField: View {
                     else { currentDraft?.update(text, revision: model.revision) }
                 }.buttonStyle(.borderless).frame(minHeight: 44)
             }
-            if editing {
-                Button { editing = false } label: {
+            if entryLayoutActive {
+                Button(action: dismissKeyboard) {
                     Label(quickGroceryText("Dismiss keyboard"), systemImage: "keyboard.chevron.compact.down")
                         .font(.subheadline).frame(minHeight: 44)
                 }.buttonStyle(.borderless).accessibilityIdentifier("quickGrocery.dismissKeyboard")
@@ -497,7 +509,7 @@ private struct QuickGroceryField: View {
                 QuickGroceryAtHome(name: name, branch: model.shop?.basis.branch ?? "", ledgerWorkspaceID: workspaceID,
                                    authorize: authorize, addingDisabled: busy, keepOnList: { submit() })
             }
-            if prominent && editing && !typeSize.isAccessibilitySize { entryOptions }
+            if prominent && entryLayoutActive && !typeSize.isAccessibilitySize { entryOptions }
             if let shop, let dinner {
                 ShopGroceryPreview(model: model, shop: shop, dinner: dinner, activeRows: activeRows,
                     showsListLink: confirmedBatch == nil && !showsBrandedLink, authorize: authorize,
@@ -507,7 +519,7 @@ private struct QuickGroceryField: View {
                     .preference(key: ShopListLinkProvided.self, value: available ? shop.id : nil)
                 // Checking a grocery advances the revision and dismisses an earlier
                 // add receipt. While shopping, keep it below the preview's tap targets.
-                if !editing { addReceipt }
+                if !entryLayoutActive { addReceipt }
             }
             if !prominent && !compactList { dictateButton }
         }
@@ -517,8 +529,24 @@ private struct QuickGroceryField: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             if currentDraft == nil { loadAttempt += 1 }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            if editing { entryKeyboard = .visible }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            entryKeyboard = .hidden
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+            entryKeyboard = .hidden
+        }
+        .task(id: entryKeyboard) {
+            guard entryKeyboard == .dismissing else { return }
+            // UIKit can omit didHide during an interrupted presentation.
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            if !Task.isCancelled && entryKeyboard == .dismissing { entryKeyboard = .hidden }
+        }
         .onAppear { visible = true }
         .onDisappear {
+            entryKeyboard = .hidden
             visible = false
             keyboard?.clear(fieldID: keyboardFieldID)
         }
@@ -527,7 +555,7 @@ private struct QuickGroceryField: View {
             // invalidate each other during focus. Only update this screen's controls on transitions.
             if let availability {
                 keyboard?.actions = QuickGroceryKeyboardActions(fieldID: keyboardFieldID, availability: availability,
-                    add: { submit() }, paste: openBatch == nil ? nil : prepareBatch, done: { editing = false })
+                    add: { submit() }, paste: openBatch == nil ? nil : prepareBatch, done: dismissKeyboard)
             } else {
                 keyboard?.clear(fieldID: keyboardFieldID)
             }
@@ -656,6 +684,7 @@ private struct QuickGroceryField: View {
                     .frame(height: emptyLineHeight)
                     .focused($editing)
                     .onChange(of: editing) { _, focused in
+                        if focused && entryKeyboard == .dismissing { entryKeyboard = .visible }
                         if focused && !continueTyping { receipt = nil }
                     }
                     .disabled(currentDraft == nil)
@@ -719,7 +748,7 @@ private struct QuickGroceryField: View {
     }
 
     private var pearSize: CGFloat {
-        if editing { return 44 }
+        if entryLayoutActive { return 44 }
         return model.shop == nil ? 94 : 80
     }
 
@@ -742,7 +771,7 @@ private struct QuickGroceryField: View {
     }
 
     private var headingContent: some View {
-        let compact = editing || typeSize.isAccessibilitySize
+        let compact = entryLayoutActive || typeSize.isAccessibilitySize
         return HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 4) {
                 let genericList = showsBrandedLink && listTitle == ledgerText("Shopping list")
@@ -751,7 +780,7 @@ private struct QuickGroceryField: View {
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
                 }
                 Text(verbatim: genericList ? ledgerText("Open shopping list") : listTitle)
-                    .marketJournalTitle(model.shop == nil && !editing ? .largeTitle : .title2)
+                    .marketJournalTitle(model.shop == nil && !entryLayoutActive ? .largeTitle : .title2)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("quickGrocery.destinationTitle")
                 if !compact {

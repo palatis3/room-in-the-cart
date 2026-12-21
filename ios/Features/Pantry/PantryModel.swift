@@ -613,13 +613,14 @@ final class PantryModel: ObservableObject, PantryErasureObserver {
     }
 
     var recentPurchases: [PantryRecentPurchase] {
-        guard phase == .ready, let snapshot else { return [] }
-        let lots = Dictionary(uniqueKeysWithValues: snapshot.lots.map { ($0.id, $0) })
-        let parents = Set(snapshot.lots.compactMap(\.splitFromLotID))
-        return (purchaseOptions?(snapshot.state) ?? []).filter { purchase in
-            guard let lot = lots[purchase.id] else { return false }
-            return !parents.contains(lot.id) && lot.splitFromLotID == nil && (lot.discardedTimes ?? 0) == 0
+        guard phase == .ready, let snapshot, !snapshot.lots.isEmpty,
+              let candidates = purchaseOptions?(snapshot.state), !candidates.isEmpty else { return [] }
+        var intact = Set<UUID>(), parents = Set<UUID>()
+        for lot in snapshot.lots {
+            if let parent = lot.splitFromLotID { parents.insert(parent) }
+            else if (lot.discardedTimes ?? 0) == 0 { intact.insert(lot.id) }
         }
+        return candidates.filter { intact.contains($0.id) && !parents.contains($0.id) }
     }
 
     /// A single revision contains both the observed remaining quantity and

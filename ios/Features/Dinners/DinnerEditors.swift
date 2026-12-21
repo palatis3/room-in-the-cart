@@ -208,7 +208,9 @@ struct DinnerTemplateEditor: View {
     private func focusedEditor(_ inputFocus: FocusState<String?>.Binding) -> some View {
         VStack(spacing: 0) {
             if inputFocus.wrappedValue != nil {
-                DinnerFocusedDoneBar(identifier: purpose == .idea ? "dinnerFocusedKeyboardDone" : dinnerText("Done")) {
+                FocusedDoneBar(title: dinnerText("Done"),
+                               identifier: purpose == .idea ? "dinnerFocusedKeyboardDone" : dinnerText("Done"),
+                               containerIdentifier: "dinnerFocusedKeyboardDoneBar") {
                     inputFocus.wrappedValue = nil
                 }
             }
@@ -1327,32 +1329,6 @@ struct DinnerIdeasView: View {
             }
             MealPreferenceIssues(result: MealEligibilityPolicy.evaluate(profile: model.mealPreferences, template: pattern))
         }.padding(.vertical, 4)
-    }
-}
-
-/// A form sibling gives Done its own rectangular target, clear of navigation and keyboard chrome.
-struct DinnerFocusedDoneBar: View {
-    var identifier = "dinnerFocusedKeyboardDone"
-    let dismissKeyboard: () -> Void
-
-    var body: some View {
-        HStack {
-            Spacer()
-            Button(action: dismissKeyboard) {
-                Text(dinnerText("Done"))
-                    .font(.body.weight(.semibold))
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(Theme.action)
-            .accessibilityIdentifier(identifier)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(Theme.canvas, ignoresSafeAreaEdges: [])
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("dinnerFocusedKeyboardDoneBar")
     }
 }
 

@@ -63,22 +63,53 @@ func pantryPlacePath(_ location: InventoryLocation, _ place: InventoryNamedPlace
 }
 
 struct PantryPlacePicker: View {
-    @Environment(\.dynamicTypeSize) private var typeSize
     @Binding var selection: PantryPlace?
     let lots: [InventoryLot]
     let id: String
     var physicalOnly = false
-    var compact = false
     var restrictedTo: InventoryLocation?
     var title = pantryText("Storage place")
-    var willPresent: (() -> Void)? = nil
-    var returnToForm: (() -> Void)? = nil
-    var requestedFocus: AccessibilityFocusState<Bool>.Binding? = nil
     @State private var presented = false
     @AccessibilityFocusState private var focused: Bool
 
     var body: some View {
-        Button { willPresent?(); presented = true } label: {
+        PantryPlaceButton(selection: selection, id: id, title: title) { presented = true }
+            .accessibilityFocused($focused)
+            .sheet(isPresented: $presented, onDismiss: { focused = true }) {
+                PantryPlaceSheet(selection: $selection, lots: lots, physicalOnly: physicalOnly, restrictedTo: restrictedTo)
+            }
+    }
+}
+
+struct PantryPlaceSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var selection: PantryPlace?
+    let lots: [InventoryLot]
+    let physicalOnly: Bool
+    var restrictedTo: InventoryLocation?
+
+    var body: some View {
+        NavigationStack {
+            PantryPlaceChoices(selected: selection, saved: physicalOnly ? [] : PantryPlace.saved(in: lots),
+                               physicalOnly: physicalOnly, restrictedTo: restrictedTo) { choice in
+                selection = choice
+                dismiss()
+            }
+        }
+        .privacySensitive()
+    }
+}
+
+struct PantryPlaceButton: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let selection: PantryPlace?
+    let id: String
+    var title = pantryText("Storage place")
+    var compact = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
             if compact {
                 // A drawer name can be several lines at AX5. Keep the action reachable
                 // beside Done, with the complete path spoken and visible in review.
@@ -121,20 +152,6 @@ struct PantryPlacePicker: View {
         .accessibilityInputLabels([Text(verbatim: title), Text(verbatim: selection?.path ?? pantryText("Choose a place")),
                                    Text(pantryText("Place"))])
         .accessibilityIdentifier(id)
-        .accessibilityFocused(requestedFocus ?? $focused)
-        .sheet(isPresented: $presented, onDismiss: {
-            if let returnToForm { returnToForm() }
-            else { (requestedFocus ?? $focused).wrappedValue = true }
-        }) {
-            NavigationStack {
-                PantryPlaceChoices(selected: selection, saved: physicalOnly ? [] : PantryPlace.saved(in: lots),
-                                   physicalOnly: physicalOnly, restrictedTo: restrictedTo) { choice in
-                    selection = choice
-                    presented = false
-                }
-            }
-            .privacySensitive()
-        }
     }
 }
 
