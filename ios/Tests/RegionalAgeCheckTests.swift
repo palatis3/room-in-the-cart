@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import XCTest
 @testable import RoomInTheCart
@@ -67,6 +68,35 @@ import XCTest
         XCTAssertEqual(check.state, .unavailable)
         await check.start(required: { false }, request: { XCTFail(); return nil })?.value
         XCTAssertEqual(check.state, .ready)
+    }
+
+    func testStalledEligibilityOffersRetryAndLateReplyCannotUnlock() async throws {
+        let check = RegionalAgeCheck(eligibilityTimeout: .milliseconds(100))
+        let timedOut = expectation(description: "Retry offered")
+        let subscription = check.$state.sink { if $0 == .unavailable { timedOut.fulfill() } }
+        defer { subscription.cancel() }
+        var pending: CheckedContinuation<Bool, Never>?
+        let first = check.start(required: {
+            await withCheckedContinuation { pending = $0 }
+        }, request: { XCTFail("A stale check cannot request a range"); return .confirmedAdult })
+        await fulfillment(of: [timedOut], timeout: 5)
+        XCTAssertFalse(check.hasOpenedWorkspace)
+        XCTAssertEqual(check.state, .unavailable)
+        await check.start(required: { true }, request: { nil })?.value
+        try XCTUnwrap(pending).resume(returning: false)
+        await first?.value
+        XCTAssertEqual(check.state, .declined)
+        XCTAssertFalse(check.hasOpenedWorkspace)
+    }
+
+    func testInteractiveAgeSharingCanOutlastAutomaticLookupTimeout() async {
+        let check = RegionalAgeCheck(eligibilityTimeout: .milliseconds(100))
+        await check.start(required: { true }, request: {
+            try await Task.sleep(for: .milliseconds(250))
+            return .privatePlanning
+        })?.value
+        XCTAssertEqual(check.state, .ready)
+        XCTAssertEqual(check.accountAccess, .privatePlanning)
     }
 
     func testStaleAppleAccountResponseCannotOpenNextSession() async throws {

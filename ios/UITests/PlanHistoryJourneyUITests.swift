@@ -276,6 +276,12 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         let window = app.windows.firstMatch.frame
         for step in 0..<24 {
             let frame = element.exists ? element.frame : .zero
+            // At accessibility sizes the offscreen total can be several pages
+            // away. Use a full swipe until the lazy list creates its row.
+            if readOnlyAmount && frame.isEmpty {
+                if (step < 16) == towardTop { app.swipeDown() } else { app.swipeUp() }
+                continue
+            }
             if let content {
                 if !frame.isEmpty, content.contains(frame) {
                     if readOnlyAmount {
