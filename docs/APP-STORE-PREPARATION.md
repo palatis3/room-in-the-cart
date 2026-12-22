@@ -41,16 +41,14 @@ Name/subtitle limits are documented in [App information](https://developer.apple
 
 ## Localized listing draft
 
-The [review draft](APP-STORE-LISTING-DRAFT.json) keeps the supplied English name and subtitle and leads with the private grocery list, pack comparison and manual meal planning. Both languages use the enabled Release paths. The Spanish copy targets US readers through App Store Connect’s Spanish (Mexico) localization. [App Store localizations](https://developer.apple.com/help/app-store-connect/reference/app-information/app-store-localizations)
+The [build 15 listing](APP-STORE-LISTING-DRAFT.json) opens with a dinner made from ingredients at home. The English and Mexican Spanish descriptions cover free shopping, both extensions and the optional annual plan. New subscriptions are available in the US storefront. The Mexico storefront supports free use and restoring an existing purchase. [App Store localizations](https://developer.apple.com/help/app-store-connect/reference/app-information/app-store-localizations)
 
 | Localization | Name characters | Subtitle characters | Keyword bytes | Promotional characters | Description characters |
 |---|---:|---:|---:|---:|---:|
-| English (US) | 30 | 28 | 100 | 129 | 1560 |
-| Spanish (Mexico) | 25 | 26 | 99 | 131 | 1772 |
+| English (US) | 30 | 29 | 97 | 140 | 2589 |
+| Spanish (Mexico) | 26 | 26 | 98 | 142 | 3055 |
 
-For the future connected listing, lead with the cereal-request and pickup-budget story only after the configured candidate can receive a request, preview its total and show the contributor’s outcome. Add annual Household claims after Apple’s actual product and the named-seat flows pass on the signed build. At that point, verify operator-approved Terms of Use and Privacy Policy links from both the purchase screen and the product page for each submitted localization. [Apple subscription guidance](https://developer.apple.com/app-store/subscriptions/)
-
-Both drafts fit the current field limits. Human US-Spanish review and signed build verification remain open. Support and privacy URLs still need verified publication. The operator must supply the App Review contact and copyright. [Version information](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information) · [App information](https://developer.apple.com/help/app-store-connect/reference/app-information/app-and-compliance-information/)
+Before submission, verify the localized product, yearly renewal terms, named planner access and restoration on the signed candidate. Confirm both the Terms of Use and Privacy Policy links on the purchase screen and in each listing. Keep the App Review contact and sign-in instructions in App Store Connect. [Apple subscription guidance](https://developer.apple.com/app-store/subscriptions/)
 
 Both descriptions disclose the included extensions for Guideline 4.4. The Home Screen widgets offer grocery entry and opt-in dinner and pantry check summaries. The incoming iOS Share extension stages grocery text, receipt files and recipe links for review. Verify the signed app and both extensions together using their registered App Groups. [App Review Guideline 4.4](https://developer.apple.com/app-store/review/guidelines/#extensions)
 
