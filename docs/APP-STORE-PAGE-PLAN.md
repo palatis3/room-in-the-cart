@@ -1,10 +1,27 @@
-# US storefront and keyword-targeted product pages
+# US and Mexico product pages
 
 ## Version 1.0 (15)
 
 The [listing source](APP-STORE-LISTING-DRAFT.json) covers one free iPhone app in the United States and Mexico, localized in US English and Mexican Spanish. Keep new Household Annual purchases US-only. Use the localized Apple price in the purchase flow and identify subscription-only features wherever shown. Mexican shoppers should see free use first.
 
-Lead with a real grocery decision. Follow the shopper from what is already in the kitchen to a dinner, its missing groceries, what went into the cart and what to save for next time. Keep names, amounts and prices fictional. Use the current native interface in each language. Check visible text at both supported listing sizes and preserve the original media until its replacement has been verified.
+Open the English description with “What can I make with what I have?” and the Mexican Spanish description with “¿Qué puedo preparar con lo que tengo?” Three ingredients lead to an actual 15-minute dinner for two. The shopper can see what they can make now and what needs one more ingredient. Use the meal names shown in each language.
+
+### Creative assets for iPhone
+
+Use the same text-free pear and grocery cart on the plum background for both regions. Check both the full image and the center crop for the product page header and search results. Follow [Apple’s artwork templates](https://developer.apple.com/help/app-store-connect/reference/app-information/creative-assets-specifications/).
+
+| Position | Screen | What the shopper sees |
+| --- | --- | --- |
+| 1 | Three foods | Dinner for two with eggs, tortillas and spinach |
+| 2 | List import | How to keep or skip individual items |
+| 3 | Dinner comparison | Sample prices for tacos and tortilla soup |
+| 4 | Pantry | Where to start with three ingredients |
+| 5 | Shop | A private list available offline |
+| 6 | In-store mode | Items to check off while shopping |
+| 7 | History | Where to find a receipt |
+| 8 | Household example | How a change in the sample week affects the grocery subtotal |
+
+Check both sizes in US English and Mexican Spanish. Review the 22-second previews with sound off and choose the dinner results at about 3.2 seconds for the poster frame. Use fictional groceries and prices. The free examples illustrate Household planning. New annual subscriptions are US-only. Keep the paid tools clearly identified and verify the restore path in both stores. Leave manual release selected.
 
 ## Earlier custom page research
 
