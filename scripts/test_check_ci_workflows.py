@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from check_ci_workflows import (A1_LABEL, A2_LABEL, A3_LABEL, A2_RUNNER, CORE_BUILD_JOB, RELEASE_BUILD_JOB,
-                                STOREKIT_JOB, STOREKIT_LOCALES, ARM_CODEQL_PROBE, SWIFT_CODEQL_JOB, PRODUCER_JOBS,
+                                STOREKIT_JOB, STOREKIT_LOCALES, PERFORMANCE_TEST_JOB, ARM_CODEQL_PROBE, SWIFT_CODEQL_JOB, PRODUCER_JOBS,
                                 FIXTURE_CONSUMER_RUNNER, FIXTURE_RUNNER, ROUTED_NATIVE_JOBS, POLICY, QUEUE_ERROR,
                                 bitrise_group, lint_workflows, parse_workflow, validate_pr_qualification_artifact,
                                 validate_workflows)
@@ -112,7 +112,7 @@ class WorkflowGuardTests(unittest.TestCase):
                                'github.repository': repository,
                                'github.run_id': 1635, 'github.run_attempt': 2, 'matrix.locale': 'es',
                                'matrix.provider': provider, 'matrix.macos_slot': 2, 'matrix.pool_slot': 0,
-                               'matrix.profile': 'contributor', 'matrix.shard': 'ui-03'}
+                               'matrix.profile': 'contributor', 'matrix.shard': 'ui-03', 'matrix.case': 'launch'}
                     trusted = i < 5
                     self.assertEqual(evaluate(FIXTURE_RUNNER, context), A1_LABEL if trusted else 'xcode-27')
                     self.assertEqual(evaluate(A2_RUNNER, context), A2_LABEL if trusted else 'xcode-27')
@@ -134,12 +134,14 @@ class WorkflowGuardTests(unittest.TestCase):
                             self.assertEqual(group, native)
                             continue
                         workflow, job = identity
-                        suffix = '-es' if identity == STOREKIT_JOB else (
+                        suffix = '-launch' if identity == PERFORMANCE_TEST_JOB else '-es' if identity == STOREKIT_JOB else (
                             '-ui-03' if identity == core else '-contributor-ui-03' if identity not in fixed_groups else '')
                         self.assertEqual(group, f'ritc-github-job-{workflow[:-4]}-{job}-1635-2{suffix}')
                         changes = {'github.run_id': 1636, 'github.run_attempt': 3}
                         if identity == STOREKIT_JOB:
                             changes['matrix.locale'] = 'en'
+                        if identity == PERFORMANCE_TEST_JOB:
+                            changes['matrix.case'] = 'scroll'
                         if identity in (core, fixture, ('ios-fixtures.yml', 'dinner-tests')):
                             changes['matrix.shard'] = 'ui-04'
                         for key, value in changes.items():

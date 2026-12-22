@@ -22,6 +22,8 @@ A3_LABEL = 'bitrise-runner-a3'
 SWIFT_PACKAGES_JOB = ('ci.yml', 'swift-packages')
 CORE_BUILD_JOB = ('ci.yml', 'ios-build')
 RELEASE_BUILD_JOB = ('ci.yml', 'ios-release')
+PERFORMANCE_BUILD_JOB = ('ios-performance.yml', 'performance-build')
+PERFORMANCE_TEST_JOB = ('ios-performance.yml', 'performance-tests')
 STOREKIT_JOB = ('ios-deep.yml', 'storekit')
 SWIFT_CODEQL_JOB = ('ci.yml', 'ios-swift-codeql')
 ARM_CODEQL_PROBE = ('ios-swift-codeql-qualification.yml', 'apple-silicon')
@@ -29,8 +31,8 @@ STOREKIT_LOCALES = ("${{ fromJSON(github.event_name == 'pull_request' && "
                    "github.event.pull_request.head.repo.full_name == github.repository && "
                    "github.repository == 'palatis3/room-in-the-cart' && vars.RITC_GITHUB_MAC_ONLY != 'true' && "
                    "!inputs.require_current_storekit && '[\"en-es\"]' || '[\"en\",\"es\"]') }}")
-A2_JOBS = {CORE_BUILD_JOB, RELEASE_BUILD_JOB, STOREKIT_JOB}
-PRODUCER_JOBS = {SWIFT_PACKAGES_JOB, CORE_BUILD_JOB, RELEASE_BUILD_JOB,
+A2_JOBS = {CORE_BUILD_JOB, RELEASE_BUILD_JOB, STOREKIT_JOB, PERFORMANCE_BUILD_JOB, PERFORMANCE_TEST_JOB}
+PRODUCER_JOBS = {PERFORMANCE_BUILD_JOB, SWIFT_PACKAGES_JOB, CORE_BUILD_JOB, RELEASE_BUILD_JOB,
                  ('ios-fixtures.yml', 'build-contributor'), ('ios-fixtures.yml', 'build-dinner')}
 # One reviewed routing expression, not arbitrary runner selection. Reusable
 # workflows inherit their caller's event; unknown events fail back to GitHub.
@@ -62,9 +64,9 @@ POLICY = {
     ('ios-fixtures.yml', 'build-dinner'): 'provider',
     ('ios-fixtures.yml', 'contributor-tests'): ('${{ fromJSON(needs.fixture-plan.outputs.contributor_matrix) }}', ('profile', 'shard')),
     ('ios-fixtures.yml', 'dinner-tests'): ('${{ fromJSON(needs.fixture-plan.outputs.dinner_matrix) }}', ('profile', 'shard')),
-    ('ios-performance.yml', 'performance-build'): None,
+    PERFORMANCE_BUILD_JOB: 'provider',
     ('ios-performance.yml', 'simulator-signpost-control'): None,
-    ('ios-performance.yml', 'performance-tests'): ('${{ fromJSON(needs.performance-build.outputs.test_matrix) }}', ('case',)),
+    PERFORMANCE_TEST_JOB: ('${{ fromJSON(needs.performance-build.outputs.test_matrix) }}', ('case',)),
     ('ios-deep.yml', 'sanitizers'): ([('thread', 0), ('address', 1)], 'sanitizer'),
     ('ios-deep.yml', 'storekit-build'): None,
     STOREKIT_JOB: (STOREKIT_LOCALES, ('locale',)),
@@ -72,7 +74,7 @@ POLICY = {
     ('ios-toggle-diagnostic.yml', 'control'): None,
 }
 ROUTED_NATIVE_JOBS = PRODUCER_JOBS | {
-    STOREKIT_JOB, ('ci.yml', 'ios-tests'), ('ios-fixtures.yml', 'contributor-tests'), ('ios-fixtures.yml', 'dinner-tests')}
+    STOREKIT_JOB, PERFORMANCE_TEST_JOB, ('ci.yml', 'ios-tests'), ('ios-fixtures.yml', 'contributor-tests'), ('ios-fixtures.yml', 'dinner-tests')}
 
 
 def github_job_group(identity, matrix_fields=()):
@@ -84,7 +86,7 @@ def github_job_group(identity, matrix_fields=()):
 
 
 def bitrise_group(identity, expected):
-    if identity in (('ci.yml', 'ios-tests'), STOREKIT_JOB):
+    if identity in (('ci.yml', 'ios-tests'), STOREKIT_JOB, PERFORMANCE_TEST_JOB):
         return "${{ " + github_job_group(identity, expected[1]) + " }}"
     if expected == 'provider':
         workflow, job = identity
