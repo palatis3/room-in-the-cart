@@ -6478,10 +6478,17 @@ import XCTest
         chooseListOption("List order and aisles")
         choose("List order", value: "Manual item order")
         tap(app.buttons["Move Milk up"]); tap(element("saveListOrder"))
+        // The editor dismisses only after the asynchronous write succeeds.
+        // Terminating it on tap can interrupt the save this test is verifying.
+        XCTAssertTrue(app.navigationBars["List order and aisles"].waitForNonExistence(timeout: 10))
+        func assertMilkFirst(file: StaticString = #filePath, line: UInt = #line) {
+            let items = app.collectionViews.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ledgerInspect-"))
+            XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 10), file: file, line: line)
+            XCTAssertTrue(items.firstMatch.label.contains("Milk"), file: file, line: line)
+        }
+        assertMilkFirst()
         restart(); openShoppingList()
-        let items = app.collectionViews.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ledgerInspect-"))
-        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 10))
-        XCTAssertTrue(items.firstMatch.label.contains("Milk"))
+        assertMilkFirst()
         chooseListOption("Large-print list")
         XCTAssertTrue(element("printShoppingList").waitForExistence(timeout: 8))
         XCTAssertTrue(element("printShoppingList").isEnabled)
