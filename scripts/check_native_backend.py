@@ -67,7 +67,8 @@ def has_signing_key(keys):
     return result.returncode == 0
 
 
-def check(config, name, fetch=fetch_json, *, existing_accounts_only=False):
+def check(config, name, fetch=fetch_json, *, existing_accounts_only=False,
+          expect_browser_sign_in_disabled=False):
     missing = [key for key in ("supabaseURL", "publishableKey", "serviceURL") if not config.get(key)]
     if missing:
         raise ValueError(f"{name} configuration is missing " + ", ".join(missing))
@@ -96,8 +97,11 @@ def check(config, name, fetch=fetch_json, *, existing_accounts_only=False):
     if fetch(service + "/health", {}).get("status") != "running":
         raise ValueError("The household service did not report running")
     session = fetch(service + "/v1/auth/session", {})
-    if session.get("available") is not enabled or session.get("authenticated") is not False:
-        raise ValueError("The household service email sign-in setting does not match the native build")
+    # AdultAuth.swift requests codes from Supabase directly. This endpoint
+    # reports only the web companion's cookie-based sign-in service.
+    expected_browser = False if expect_browser_sign_in_disabled else enabled
+    if session.get("available") is not expected_browser or session.get("authenticated") is not False:
+        raise ValueError("The household service browser sign-in response does not match the expected configuration")
     return enabled
 
 
@@ -106,15 +110,20 @@ def main():
     parser.add_argument("configuration", choices=("Staging", "Release"))
     parser.add_argument("--existing-accounts-only", action="store_true",
                         help="Check a private review environment with email sign-in enabled and public signup disabled")
+    parser.add_argument("--expect-browser-sign-in-disabled", action="store_true",
+                        help="Require the web companion to be signed out and closed while checking native Auth separately")
     args = parser.parse_args()
     name = args.configuration
     try:
         enabled = check(load_configuration(Path(__file__).resolve().parents[1], name), name,
-                        existing_accounts_only=args.existing_accounts_only)
+                        existing_accounts_only=args.existing_accounts_only,
+                        expect_browser_sign_in_disabled=args.expect_browser_sign_in_disabled)
     except (ValueError, OSError, URLError) as error:
         print(f"{name} backend check failed: {error}", file=sys.stderr)
         return 1
     print(f"{name} public endpoints passed. Email-code entry is {'enabled' if enabled else 'disabled'}.")
+    if args.expect_browser_sign_in_disabled:
+        print("The web companion reports browser sign-in disabled.")
     if args.existing_accounts_only:
         print("The provider advertises email sign-in for existing accounts with public signup disabled.")
     print("Code delivery, signed sessions and household writes require a separate account walkthrough.")

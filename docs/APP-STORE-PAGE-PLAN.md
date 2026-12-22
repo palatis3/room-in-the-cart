@@ -1,10 +1,12 @@
 # US storefront and keyword-targeted product pages
 
-## Launch decision
+## Version 1.0 (15)
 
-Prepare **one iPhone app record, one country, two localizations and three page designs**. US English is the primary localization. Spanish (Mexico) serves Spanish-language shoppers in the United States. Use the default product page for the first release. Prepare the two additional designs locally and apply for custom page review after the app reaches Ready for Distribution.
+The [listing source](APP-STORE-LISTING-DRAFT.json) covers one free iPhone app in the United States and Mexico, localized in US English and Mexican Spanish. Keep new Household Annual purchases US-only. Use the localized Apple price in the purchase flow and identify subscription-only features wherever shown. Mexican shoppers should see free use first.
 
-Three independent reviews recommended between four and six distinct screenshots per language. Aim for five where the fifth teaches a different task. A pack comparison screen and a mostly empty saved-record screen demonstrate the same feature. The latter belongs in the verification packet. Use direct, language-matched captures with natural fictional food names, genuine calculations and a clean status bar. [Apple storefront localizations](https://developer.apple.com/help/app-store-connect/reference/app-information/app-store-localizations/) · [Apple screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
+Lead with a real grocery decision. Follow the shopper from what is already in the kitchen to a dinner, its missing groceries, what went into the cart and what to save for next time. Keep names, amounts and prices fictional. Use the current native interface in each language. Check visible text at both supported listing sizes and preserve the original media until its replacement has been verified.
+
+## Earlier custom page research
 
 ## Page packages
 
@@ -21,11 +23,9 @@ Three independent reviews recommended between four and six distinct screenshots 
 
 Search phrases above describe the intended audience. Inspect the eligible keyword choices in App Store Connect for each localization after approval. Give the budget and pantry pages distinct selections. Preserve the broad default listing. Apple ties organic custom page routing to keywords from the latest approved version. A custom page must be approved and visible in search. Collecting screenshots, drafting copy or choosing a proposed phrase here changes nothing in the store. [Apple configuration and approval](https://developer.apple.com/help/app-store-connect/create-custom-product-pages/configure-multiple-product-page-versions/)
 
-## Where to expand
+## Future expansion
 
-**Mexico is the next market to evaluate.** The archive’s 50 Spanish observations cover US iPhone searches. Before enabling Mexico, research Mexican search results, verify grocery input, estimates, receipts and saved history in MXN, and test the subscription’s local offer and support with Mexican shoppers. The current [pickup money formatter](../ios/Features/Pickup/PickupModel.swift) explicitly uses USD. The [storage reference](FOODKEEPER-REFERENCE.md) documents US USDA guidance. Review regional suitability and consumer-facing copy before enabling a new storefront. Canada would need its own demand evidence, CAD checks and localization decision.
-
-Set country availability for the app and the subscription separately when the owner authorizes launch. Use one app record as countries are added. A country-specific second binary or dozens of speculative pages would add maintenance without proving a shopper benefit. [App availability](https://developer.apple.com/help/app-store-connect/manage-your-apps-availability/manage-availability-for-your-app-on-the-app-store/) · [Subscription availability](https://developer.apple.com/help/app-store-connect/manage-subscriptions/set-availability-for-an-auto-renewable-subscription/)
+Before opening paid enrollment in Mexico, test a local purchase, renewal notices, restoration, cancellation and support. Verify regional guidance for any additional storefront.
 
 ## Measurement
 

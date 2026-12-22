@@ -36,6 +36,20 @@ class NativeBackendTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "does not match"):
                 self.probe()
 
+    def test_native_email_with_separately_closed_browser_sign_in(self):
+        self.config["emailOTPEnabled"] = True
+        with self.assertRaisesRegex(ValueError, "browser sign-in"):
+            self.probe("Release")
+        self.assertTrue(self.probe("Release", expect_browser_sign_in_disabled=True))
+        for available, authenticated in [(True, False), (0, False), (None, False), (False, True), (False, 0)]:
+            self.session.update(available=available, authenticated=authenticated)
+            with self.assertRaisesRegex(ValueError, "browser sign-in"):
+                self.probe("Release", expect_browser_sign_in_disabled=True)
+        self.session.update(available=False, authenticated=False)
+        self.settings["external"]["email"] = False
+        with self.assertRaisesRegex(ValueError, "verification"):
+            self.probe("Release", expect_browser_sign_in_disabled=True)
+
     def test_email_verification_and_supported_key_required(self):
         self.settings["mailer_autoconfirm"] = True
         with self.assertRaisesRegex(ValueError, "verification"):

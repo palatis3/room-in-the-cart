@@ -27,6 +27,12 @@ enum HouseholdAccountAccess: Hashable {
     @Published private(set) var accountGeneration = UUID()
     @Published var deferredURL: URL?
     private var task: Task<Void, Never>?
+    private var eligibilityDeadline: Task<Void, Never>?
+    private let eligibilityTimeout: Duration
+
+    init(eligibilityTimeout: Duration = .seconds(15)) {
+        self.eligibilityTimeout = eligibilityTimeout
+    }
 
     func approvedURL(active: Bool) -> URL? {
         active && state == .ready ? deferredURL : nil
@@ -37,6 +43,8 @@ enum HouseholdAccountAccess: Hashable {
             hasOpenedWorkspace = false
             accountGeneration = UUID()
         }
+        eligibilityDeadline?.cancel()
+        eligibilityDeadline = nil
         task?.cancel()
         task = nil
         deferredURL = nil
@@ -48,12 +56,25 @@ enum HouseholdAccountAccess: Hashable {
                request: @escaping @MainActor () async throws -> HouseholdAccountAccess?) -> Task<Void, Never>? {
         guard state != .checking, state != .ready else { return nil }
         state = .checking
-        let work = Task { @MainActor in
+        // Only bound the automatic lookup. Never time out Apple's interactive
+        // sharing sheet or open the workspace when eligibility is unknown.
+        let deadline = Task { @MainActor [weak self, eligibilityTimeout] in
+            do { try await Task.sleep(for: eligibilityTimeout) } catch { return }
+            guard !Task.isCancelled, let self, state == .checking else { return }
+            task?.cancel()
+            task = nil
+            state = .unavailable
+        }
+        eligibilityDeadline = deadline
+        let work = Task { @MainActor [weak self] in
+            defer { deadline.cancel() }
             do {
                 let isRequired = try await required()
+                deadline.cancel()
                 try Task.checkCancellation()
                 let access: HouseholdAccountAccess? = isRequired ? try await request() : .declarationRequired
                 try Task.checkCancellation()
+                guard let self else { return }
                 if let access {
                     accountAccess = access
                     hasOpenedWorkspace = true
@@ -62,7 +83,7 @@ enum HouseholdAccountAccess: Hashable {
                     state = .declined
                 }
             } catch {
-                if !Task.isCancelled { state = .unavailable }
+                if !Task.isCancelled { self?.state = .unavailable }
             }
         }
         task = work
