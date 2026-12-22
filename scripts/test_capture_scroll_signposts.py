@@ -883,10 +883,13 @@ class IdentityReuseTests(unittest.TestCase):
                     probe.runtime_preflight('test-simulator', identity_path=path)
                 commands.assert_not_called()
 
-    def test_source_pin_matches_reviewed_environment_helper(self):
+    def test_capture_inputs_match_reviewed_sources(self):
         root = Path(__file__).resolve().parents[1]
-        self.assertEqual(probe.SOURCE_PINS['scripts/check_ios_performance_environment.py'],
-                         probe.digest((root / 'scripts/check_ios_performance_environment.py').read_bytes()))
+        self.assertIn('scripts/check_ios_performance_environment.py', probe.SOURCE_PINS)
+        self.assertIn('ios/UITests/ReleasePerformanceUITests.swift', probe.SOURCE_PINS)
+        for name, expected in probe.SOURCE_PINS.items():
+            with self.subTest(name=name):
+                self.assertEqual(probe.digest((root / name).read_bytes()), expected)
 
 
 class HelpExitTests(unittest.TestCase):
