@@ -279,6 +279,26 @@ jobs:
           python3 scripts/prepare_ios_performance_simulator.py \
             --simulator "$SIMULATOR_ID" --case "$PERFORMANCE_CASE" --fixture "$FIXTURE" \
             --output .build/performance/setup.json
+      - name: Check post-boot load before XCTest
+        timeout-minutes: 13
+        shell: bash
+        run: |
+          # Do not start the application, alter collection, or discard any sample.
+          # The simulator must already have passed the clean-install check.
+          python3 -u - <<'PY'
+          import os, time
+          ready = 0
+          limit = min(10, max(4, (os.cpu_count() or 1) * 2))
+          for i in range(48):
+              time.sleep(15)
+              load = os.getloadavg()[0]
+              ready = ready + 1 if load < limit else 0
+              print(f"{(i+1)*15}s since setup, 1 minute load {load:.2f}, {ready}/3 readings below {limit}")
+              if ready == 3:
+                  break
+          else:
+              raise SystemExit("Post-boot CPU load has not settled. No measurement started.")
+          PY
       - name: Observe unchanged performance provenance after simulator setup
         timeout-minutes: 2
         run: |
