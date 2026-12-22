@@ -621,43 +621,40 @@ import UIKit
             tap(element("ledgerCommitFacts"))
             XCTAssertTrue(app.navigationBars["Describe this pickup"].waitForNonExistence(timeout: 8))
         }
+        let doneID = "ledgerFactsKeyboardDone"
+        let done = app.buttons[doneID]
         func reviewWhileEditing() {
             // Review resigns the field itself, without an extra keyboard transition.
-            let doneID = "ledgerFactsKeyboardDone"
             let review = element("ledgerReviewFacts")
-            revealContent(review, above: app.buttons[doneID])
+            revealContent(review, above: done)
             tap(review)
             XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
         }
-        func enterFacts(_ entries: [(String, String)], reviewAfterEntry: Bool = false) {
-            // A growing editor can expose both a caption and an input with
-            // the same name. Scroll beside the fields and verify the input.
+        func enterFact(_ id: String, _ value: String) {
+            // Captions and inputs can have the same name. Scroll beside the
+            // inputs, keeping each tap above the keyboard accessory.
             let editors = [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue]
-            let doneID = "ledgerFactsKeyboardDone"
-            let done = app.buttons[doneID]
-            for (index, entry) in entries.enumerated() {
-                let (id, value) = entry
-                let field = app.descendants(matching: .any).matching(NSPredicate(
-                    format: "identifier == %@ AND elementType IN %@", id, editors)).element
-                revealContent(field, above: done)
-                field.tap()
-                XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), id)
-                field.typeText(value)
-                if index == entries.count - 1 && !reviewAfterEntry {
-                    app.finishKeyboardEntry(field, expected: value, doneID: doneID)
-                } else {
-                    XCTAssertEqual(field.value as? String, value, id)
-                }
+            let field = app.descendants(matching: .any).matching(NSPredicate(
+                format: "identifier == %@ AND elementType IN %@", id, editors)).element
+            revealContent(field, above: done)
+            field.tap()
+            let ready = id == "ledgerBranch" ? firstKeyboardReady(doneID: doneID)
+                : app.waitForDoneAboveKeyboard(identifier: doneID, timeout: 5)
+            guard ready else {
+                return XCTFail("The keyboard did not settle for " + id)
             }
-            if reviewAfterEntry { reviewWhileEditing() }
+            field.typeText(value)
+            XCTAssertEqual(field.value as? String, value, id)
         }
         openFacts()
-        enterFacts([("ledgerBranch", "West Market")])
-        enableSwitch("Record a retailer preview")
-        // Keep the keyboard open through the two amounts and their source.
-        enterFacts([("Known fees (USD, unknown if blank)", "2.40"),
-                    ("Retailer total (USD, unknown if blank)", "37.20"),
-                    ("ledgerRetailerPreviewSource", "West retailer page")], reviewAfterEntry: true)
+        // Record the branch before attaching pricing evidence. Stay in the
+        // editor until Review so a Done transition cannot interrupt entry.
+        enterFact("ledgerBranch", "West Market")
+        enterFact("Known fees (USD, unknown if blank)", "2.40")
+        enableSwitch("Record a retailer preview", above: done)
+        enterFact("Retailer total (USD, unknown if blank)", "37.20")
+        enterFact("ledgerRetailerPreviewSource", "West retailer page")
+        reviewWhileEditing()
         assertText("Retailer preview: $37.20")
         assertText("West retailer page")
         saveFacts()
@@ -1176,14 +1173,14 @@ import UIKit
     private func restart() { app.terminate(); launch(reset: false) }
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
     private func tap(_ target: XCUIElement) { reveal(target); XCTAssertTrue(target.isHittable, target.debugDescription); target.tap() }
-    private func enableSwitch(_ label: String, nativeThumb: Bool = false) {
+    private func enableSwitch(_ label: String, nativeThumb: Bool = false, above inputBar: XCUIElement? = nil) {
         let control = app.switches[label]
         let native = control.switches.firstMatch
         let offThumb = CGVector(dx: 0.25, dy: 0.5)
         if nativeThumb {
-            revealContent(native, tapOffset: offThumb)
+            revealContent(native, above: inputBar, tapOffset: offThumb)
         } else {
-            revealContent(control)
+            revealContent(control, above: inputBar)
         }
         if label == "quote.first.allChargesIncluded" {
             captureQuoteSwitchBoundary(control, native: native, offset: offThumb, phase: "before-tap")
