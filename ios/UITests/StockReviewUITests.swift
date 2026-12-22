@@ -290,6 +290,8 @@ import XCTest
     private func openBatchAndPreview() {
         tap(element("stockBatch-77777777-7777-4777-8777-777777777777"))
         enterReviewAmount()
+        // A hittable Done can still be moving with the number pad.
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: "Done", timeout: 5))
         let done = app.buttons["Done"]
         XCTAssertTrue(done.isHittable)
         XCTAssertLessThanOrEqual(done.frame.maxY, app.keyboards.firstMatch.frame.minY + 1)

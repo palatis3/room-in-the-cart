@@ -352,7 +352,7 @@ import XCTest
         let field = app.textFields.matching(identifier:id).firstMatch
         // Adjacent-field focus can reposition the keyboard and Form. Locate the
         // complete field and its unobscured viewport in the same snapshot.
-        guard let row = visibleQuoteRow(id) else { return }
+        guard let row = visibleQuoteRow(id, forEditing: true) else { return }
         XCTAssertEqual(row.elementType, .textField)
         // Focusing the preceding field can finish moving the form after the
         // snapshot. Scroll the actual field clear of the keyboard before tapping.
@@ -419,7 +419,8 @@ import XCTest
     }
     // Lazy form rows can disappear between exists/isHittable/frame queries. Locate this
     // row and its viewport in the same snapshot before reading its state.
-    private func visibleQuoteRow(_ id: String) -> XCUIElementSnapshot? {
+    private func visibleQuoteRow(_ id: String, forEditing: Bool = false) -> XCUIElementSnapshot? {
+        var previousFieldFrame: CGRect?
         for attempt in 0..<30 {
             let snapshot: XCUIElementSnapshot
             do { snapshot = try app.snapshot() }
@@ -436,12 +437,21 @@ import XCTest
             if let target, !target.frame.isEmpty,
                target.frame.minY >= area.minY, target.frame.maxY <= area.maxY,
                target.frame.minX >= snapshot.frame.minX, target.frame.maxX <= snapshot.frame.maxX {
-                return target
+                // A visible cell may still be decelerating. The first tap must
+                // focus the field, not just stop a moving form.
+                if !forEditing || previousFieldFrame == target.frame { return target }
+                previousFieldFrame = target.frame
+                continue
             }
+            previousFieldFrame = nil
             let up: Bool
             if let target, !target.frame.isEmpty { up = target.frame.midY > area.midY }
             else { up = (attempt / 6) % 2 == 0 }
-            scrollContent(upward: up, area: area)
+            if forEditing {
+                app.scrollForm(in: area, upward: up, besideFields: true)
+            } else {
+                scrollContent(upward: up, area: area)
+            }
         }
         XCTFail("Could not display the complete quote row: " + id)
         return nil
