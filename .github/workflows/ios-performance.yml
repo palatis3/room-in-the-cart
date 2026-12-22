@@ -323,6 +323,13 @@ jobs:
             identity=(--identity-output .build/performance/runner-identity.json)
           fi
           python3 scripts/check_ios_performance_environment.py runner "${identity[@]}"
+      - name: Let a newly booted simulator finish startup before XCTest
+        timeout-minutes: 9
+        run: |
+          # The runner stalled before XCTest started on freshly booted devices.
+          # Keep the app absent and leave all measured actions inside XCTest.
+          python3 scripts/boot_ios_simulator.py "$SIMULATOR_ID"
+          sleep 60
       - name: Boot and verify a fresh Release installation
         timeout-minutes: 8
         run: |
