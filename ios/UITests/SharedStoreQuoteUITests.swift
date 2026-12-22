@@ -171,6 +171,10 @@ import XCTest
     }
     func testFilledFinancialFieldsRetainVisibleMeaningAndGrantActionNamesAdult() {
         openAdult(); tap(element("sharedQuotes.enter"))
+        // Enter the source and subtotal together, as in the two-store flow.
+        // Focusing the low subtotal row with a cold keyboard can leave it
+        // unfocused while the form moves to make room for the number pad.
+        enterValue("Entered retailer checkout", into: "sharedQuotes.first.source")
         inputMeaning("38.00", id:"sharedQuotes.first.itemSubtotal", title:"Items before fees and discounts in USD, optional")
         inputMeaning("38.00", id:"sharedQuotes.first.total", title:"Whole checkout total in USD, optional")
         capture("S27-filled-subtotal-checkout-persistent-labels")
