@@ -677,7 +677,11 @@ import XCTest
         app.launch()
         tap(app.tabBars.buttons["Dinners"])
         openDinnerRecipeSource("Paste ingredients and steps")
-        fill(app.textViews["dinner.recipe.sourceText"], "Rice bowls\nServes 2\nIngredients\n3 cups rice\n2 eggs")
+        let sourceField = app.textViews["dinner.recipe.sourceText"]
+        let ingredients = "Rice bowls\nServes 2\nIngredients\n3 cups rice\n2 eggs"
+        tap(sourceField)
+        sourceField.typeText(ingredients)
+        app.finishKeyboardEntry(sourceField, expected: ingredients, doneID: "tonight.recipe.keyboardDone")
         tap(app.buttons["dinner.recipe.reviewPaste"])
         let pack = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "recipeShopping.pack.")).firstMatch
         reveal(pack)
