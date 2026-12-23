@@ -1274,12 +1274,16 @@ final class RoomInTheCartUITests: XCTestCase {
                 XCTAssertEqual(name.value as? String, words[3])
                 // One tap past the short name places the caret without tapping again during keyboard presentation.
                 name.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-                XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+                let doneID = "ledgerImport.lineKeyboardDone"
+                XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: doneID, timeout: 5))
                 app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: words[3].count))
                 XCTAssertEqual(name.value as? String, "")
                 app.typeText(corrected)
                 XCTAssertEqual(name.value as? String, corrected)
-                tap(app.buttons["ledgerImportApplyLine"])
+                let apply = app.buttons["ledgerImportApplyLine"]
+                tap(apply)
+                XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
+                XCTAssertTrue(apply.waitForNonExistence(timeout: 8), "The line editor must close before review")
             }
             let summary = app.buttons["ledgerImportSummary"]
             XCTAssertTrue(summary.waitForExistence(timeout: 8))

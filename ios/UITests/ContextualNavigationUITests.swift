@@ -69,28 +69,30 @@ import UIKit
         let doneTyping = app.buttons[doneID]
         let form = app.collectionViews.firstMatch
         XCTAssertTrue(form.waitForExistence(timeout: 5))
-        func enter(_ fields: [(String, String)]) {
-            for (id, value) in fields {
-                let field = app.textFields["oneChange." + id]
-                revealContent(field, above: doneTyping, within: form)
-                field.tap()
-                let ready = id == "change" ? firstKeyboardReady(doneID: doneID)
-                    : app.waitForDoneAboveKeyboard(identifier: doneID, timeout: 5)
-                XCTAssertTrue(ready,
-                              "One tap on \(id) must present the keyboard and a stable Done action.")
-                field.typeText(value)
-                XCTAssertEqual(field.value as? String, value, id)
-            }
-            XCTAssertTrue(doneTyping.isHittable)
-            doneTyping.tap()
-            XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID, timeout: 5))
+        func enter(_ id: String, _ value: String) {
+            let field = app.textFields["oneChange." + id]
+            revealContent(field, above: doneTyping, within: form)
+            field.tap()
+            let ready = id == "change" ? firstKeyboardReady(doneID: doneID)
+                : app.waitForDoneAboveKeyboard(identifier: doneID, timeout: 5)
+            XCTAssertTrue(ready,
+                          "One tap on \(id) must present the keyboard and a stable Done action.")
+            field.typeText(value)
+            XCTAssertEqual(field.value as? String, value, id)
         }
-        enter([("change", "Defer coffee, keep salsa"), ("branch", "North Market West"), ("source", "Retailer app")])
-        enter([("before", "40.90")])
-        enableSwitch("oneChange.beforeIncludesCharges")
-        enter([("after", "36.30")])
-        enableSwitch("oneChange.afterIncludesCharges")
-        enter([("cap", "38")])
+        // Enter the basis first. Changing it clears the charge confirmations.
+        // Keep focus through the prices and dismiss once after the final edit.
+        enter("change", "Defer coffee, keep salsa")
+        enter("branch", "North Market West")
+        enter("source", "Retailer app")
+        enter("before", "40.90")
+        enableSwitch("oneChange.beforeIncludesCharges", above: doneTyping, within: form)
+        enter("after", "36.30")
+        enableSwitch("oneChange.afterIncludesCharges", above: doneTyping, within: form)
+        enter("cap", "38")
+        // Entering a decimal can move the accessory after the field receives
+        // focus. Check it again with the completed value before the one tap.
+        app.finishKeyboardEntry(app.textFields["oneChange.cap"], expected: "38", doneID: doneID)
         enableSwitch("oneChange.samePickup")
         tap(element("oneChange.review"))
 
@@ -1173,14 +1175,15 @@ import UIKit
     private func restart() { app.terminate(); launch(reset: false) }
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
     private func tap(_ target: XCUIElement) { reveal(target); XCTAssertTrue(target.isHittable, target.debugDescription); target.tap() }
-    private func enableSwitch(_ label: String, nativeThumb: Bool = false, above inputBar: XCUIElement? = nil) {
+    private func enableSwitch(_ label: String, nativeThumb: Bool = false, above inputBar: XCUIElement? = nil,
+                              within form: XCUIElement? = nil) {
         let control = app.switches[label]
         let native = control.switches.firstMatch
         let offThumb = CGVector(dx: 0.25, dy: 0.5)
         if nativeThumb {
-            revealContent(native, above: inputBar, tapOffset: offThumb)
+            revealContent(native, above: inputBar, within: form, tapOffset: offThumb)
         } else {
-            revealContent(control, above: inputBar)
+            revealContent(control, above: inputBar, within: form)
         }
         if label == "quote.first.allChargesIncluded" {
             captureQuoteSwitchBoundary(control, native: native, offset: offThumb, phase: "before-tap")
