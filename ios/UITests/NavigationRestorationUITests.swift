@@ -955,7 +955,17 @@ import XCTest
         let picked = app.textFields["tripPartialAmount"]
         assertPartialPickReady(picked)
         tap(app.keyboards.keys["1"])
-        saveSinglePartialPick(picked)
+        // Confirm the pick from the keyboard before switching lists. The
+        // carton test exercises dismissal followed by a separate save.
+        XCTAssertEqual(picked.value as? String, "1")
+        let confirmID = "tripSavePartAboveKeyboard"
+        let confirm = app.buttons[confirmID]
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: confirmID, timeout: 5))
+        XCTAssertEqual(confirm.label, "Pick 1 item")
+        XCTAssertTrue(confirm.isEnabled && confirm.isHittable)
+        confirm.tap()
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "tripPartKeyboardDone"))
+        XCTAssertTrue(picked.waitForNonExistence(timeout: 8))
         XCTAssertTrue(pear.waitForExistence(timeout: 8))
         XCTAssertEqual(pear.label, "Details for Pears")
         let partial = pear.value as? String
@@ -1124,8 +1134,16 @@ import XCTest
     private func saveSinglePartialPick(_ field: XCUIElement) {
         let doneID = "tripPartKeyboardDone"
         XCTAssertEqual(field.value as? String, "1")
+        // Dismiss is present before the amount is valid. Confirm the new
+        // pick action has settled beside it, with a separate touch target.
+        let saveID = "tripSavePartAboveKeyboard"
+        let save = app.buttons[saveID]
+        let dismiss = app.buttons[doneID]
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: saveID, timeout: 5))
         XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: doneID, timeout: 5))
-        tap(app.buttons[doneID])
+        XCTAssertTrue(save.isEnabled && save.isHittable && dismiss.isHittable)
+        XCTAssertFalse(save.frame.intersects(dismiss.frame))
+        dismiss.tap()
         XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
         XCTAssertEqual(field.value as? String, "1")
         tap(app.buttons["tripSavePart"])

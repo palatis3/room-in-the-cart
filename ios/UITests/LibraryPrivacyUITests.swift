@@ -541,6 +541,8 @@ import XCTest
             app.buttons["Continue"].tap()
             XCTAssertTrue(tip.waitForNonExistence(timeout: 5))
         }
+        // A typed edit can move the accessory while it is already hittable.
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: identifier, timeout: 5))
         let done = app.buttons[identifier]
         XCTAssertTrue(done.waitForExistence(timeout: 5) && done.isHittable)
         done.tap()
