@@ -38,6 +38,7 @@ import XCTest
         if !open.isHittable { scroll.swipeUp() }
         tap(open)
         expectText("listCost.missing", "4 items need prices")
+        XCTAssertFalse(app.images["listCost.missing"].exists)
         tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "listCost.edit.")).firstMatch)
         let field = app.textFields["listCost.amount"]
         tap(field)
@@ -45,6 +46,10 @@ import XCTest
         tap(app.buttons["listCost.save"])
         expectText("listCost.subtotal", "$4.75")
         expectText("listCost.missing", "3 items need prices")
+        let evidence = XCTAttachment(screenshot: app.screenshot())
+        evidence.name = "One estimate and three groceries still without prices"
+        evidence.lifetime = .keepAlways
+        add(evidence)
         tap(app.buttons["listCost.done"])
         XCTAssertTrue(app.buttons["listCost.open"].waitForExistence(timeout: 8))
     }

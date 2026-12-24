@@ -117,8 +117,11 @@ private struct ListCostReview: View {
                     Text(cost.breakdown).font(.headline).monospacedDigit()
                 }
                 if cost.missing > 0 {
-                    Label(cost.missingLabel, systemImage: "questionmark.circle")
-                        .foregroundStyle(Theme.warning).accessibilityIdentifier("listCost.missing")
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Image(systemName: "questionmark.circle").accessibilityHidden(true)
+                        Text(cost.missingLabel).accessibilityIdentifier("listCost.missing")
+                    }
+                    .foregroundStyle(Theme.warning)
                 }
                 if cost.deferred > 0 {
                     Text(listCostFormat("Left for next time · %lld", Int64(cost.deferred)))

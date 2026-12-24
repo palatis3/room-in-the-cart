@@ -34,6 +34,10 @@ final class FamilyCookbookUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Revisar PDF"].waitForExistence(timeout: 8))
         XCTAssertFalse(share.exists)
         XCTAssertFalse(permission.exists)
+        let preview = XCTAttachment(screenshot: app.screenshot())
+        preview.name = "Recetario familiar antes de aprobar la página"
+        preview.lifetime = .keepAlways
+        self.add(preview)
         tap(app.buttons["cookbook.approve"])
         XCTAssertFalse(share.exists)
         tap(permission)

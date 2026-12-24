@@ -177,12 +177,15 @@ private struct PackingAgenda: View {
             } else { Text(dinnerText("Unlock the same private workspace to review this meal.")) }
         }
         .navigationTitle(packedText("Breakfast & packed lunch")).navigationBarTitleDisplayMode(.inline)
+        // A first save replaces the empty row and inserts management controls.
+        // Keep navigation independent of that lazy list row while it changes.
+        .navigationDestination(for: PackedMeal.Slot.self) { slot in
+            PackingEditor(model: model, ledger: ledger, origin: origin, slot: slot)
+        }
     }
 
     private func route(_ slot: PackedMeal.Slot, meal: PackedMeal?, dated: Bool = false) -> some View {
-        NavigationLink {
-            PackingEditor(model: model, ledger: ledger, origin: origin, slot: slot)
-        } label: {
+        NavigationLink(value: slot) {
             if let meal {
                 WorkingRouteLabel("\(slot.kind.title) · \(meal.recipe.title)",
                     detail: [dated ? DinnerWeekDate.label(slot.day, locale: locale) : nil, meal.recipe.person, meal.statusLabel]
@@ -241,6 +244,7 @@ private struct PackingEditor: View {
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scene
     @State private var editing: PackedMeal?
+    @Environment(\.dynamicTypeSize) private var typeSize
     private enum PackingField { case person, dish, directions }
     @FocusState private var field: PackingField?
     @State private var draft = PackedMeal.Recipe(person: "", title: "", directions: "", equipment: .cold)
@@ -427,10 +431,16 @@ private struct PackingEditor: View {
             Section {
                 ForEach(PackedMeal.Check.allCases, id: \.self) { step in
                     let done = meal.checks.contains(step)
+                    let status = done ? packedText("Done") : packedText("To do")
                     Button { save(.check(step, !done), prior: meal) } label: {
-                        WorkingRouteLabel(checkLabel(step, meal: meal), systemImage: done ? "checkmark.circle.fill" : "circle")
-                    }.accessibilityValue(done ? packedText("Done") : packedText("To do"))
-                        .accessibilityIdentifier("packing.\(step.rawValue)")
+                        WorkingRouteLabel(checkLabel(step, meal: meal),
+                                          detail: typeSize.isAccessibilitySize ? status : nil,
+                                          systemImage: done ? "checkmark.circle.fill" : "circle")
+                    }
+                    .accessibilityLabel(checkLabel(step, meal: meal))
+                    .accessibilityValue(status)
+                    .accessibilityAddTraits(done ? .isSelected : [])
+                    .accessibilityIdentifier("packing.\(step.rawValue)")
                 }
                 Button(packedText("Mark packed")) { save(.pack, prior: meal) }
                     .buttonStyle(PrimaryAction()).disabled(!meal.readyToPack).accessibilityIdentifier("packing.pack")

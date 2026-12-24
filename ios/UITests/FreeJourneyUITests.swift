@@ -584,8 +584,8 @@ import XCTest
         for step in ["portion", "storage", "gear"] {
             let button = app.buttons["packing." + step]
             tap(button)
-            let checked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == 'Done'"), object: button)
-            XCTAssertEqual(XCTWaiter.wait(for: [checked], timeout: 8), .completed)
+            XCTAssertTrue(button.wait(for: \.isSelected, toEqual: true, timeout: 8),
+                          "Expected the saved check on \(step). Got \(button.debugDescription)")
         }
         XCTAssertTrue(pack.wait(for: \.isEnabled, toEqual: true, timeout: 8))
         tap(pack)
