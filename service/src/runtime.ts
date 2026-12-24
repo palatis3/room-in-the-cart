@@ -1,3 +1,4 @@
+import {errandConfiguration} from './guest-errand.js';
 import {ClosedReview} from './closed-review.js';
 import {tripConfiguration} from './trip-substitutions.js';
 import {adultPickupConfiguration} from './adult-pickup.js';
@@ -110,7 +111,7 @@ export async function createRuntime(environment: NodeJS.ProcessEnv = process.env
     if (environment.APPLE_FIRST_CHECKOUT_REVIEW_TRIAL && (!trialHousehold || !review?.householdIDs.has(trialHousehold))) {
       throw new Error('First checkout trial requires an explicit closed Sandbox review household');
     }
-    const server = createHTTPServer({ ...(closedReview ? {closedReview} : {}), ...(voiceAssistance ? {voiceAssistance} : {}), repository, verifier, billing: new BillingService(primary, review, notifications, trialHousehold), renewalNotices:renewalConfig(environment),
+    const server = createHTTPServer({ errandLimitKey:errandConfiguration(environment), ...(closedReview ? {closedReview} : {}), ...(voiceAssistance ? {voiceAssistance} : {}), repository, verifier, billing: new BillingService(primary, review, notifications, trialHousehold), renewalNotices:renewalConfig(environment),
       privacy,guardian:guardian.service, ...(pantryIdeas ? { pantryIdeas } : {}), ...(receiptAssistance ? { receiptAssistance } : {}),
       ...(webOrigin ? { webOrigin } : {}), ...(browserAuth ? { browserAuth } : {}), ...(clientAddress ? { clientAddress } : {}) });
     server.requestTimeout = 15_000;
