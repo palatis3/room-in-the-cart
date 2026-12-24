@@ -142,7 +142,11 @@ export function createHTTPServer(options:HTTPOptions) {
       const bucket=old&&old.until>now?old:{count:0,until:now+60_000};bucket.count++;limits.set(ip,bucket);
       if(bucket.count>(options.maxRequestsPerMinute??120)){res.setHeader('Retry-After','60');throw new ServiceError(429,'rate_limited','Keep the operation key and retry later.');}
       if (errandPath) {
-        if (!options.errandLimitKey || !options.webOrigin || url.search) throw unavailable();
+        // Vercel adds the captured :path* when forwarding /v1/:path* to
+        // /api. A link must never use a query for a credential or command.
+        const exactRewrite = url.searchParams.size === 1 &&
+          url.searchParams.get('path') === url.pathname.slice('/v1/'.length);
+        if (!options.errandLimitKey || !options.webOrigin || (url.search && !exactRewrite)) throw unavailable();
         if (method === 'GET' && url.pathname === '/v1/errand') return serveErrandPage(res);
         if (method !== 'POST' || req.headers.authorization || req.headers.cookie) throw unavailable();
         const action = url.pathname.slice('/v1/errand/'.length);

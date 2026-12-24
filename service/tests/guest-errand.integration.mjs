@@ -39,6 +39,9 @@ test('anonymous guest errands are isolated, expiring, revocable and one-shot', a
   assert.equal(html.headers.get('cache-control'),'no-store');
   assert.match(html.headers.get('content-security-policy'),/frame-ancestors 'none'/);
   assert.equal(html.headers.get('referrer-policy'),'no-referrer');
+  assert.equal((await fetch(page+'?path=errand')).status,200);
+  for (const suffix of ['?path=errand/open','?path=errand&guest=unwanted','?path=errand&path=errand','?guest=test'])
+    assert.equal((await fetch(page+suffix)).status,404);
   await assert.rejects(runtime.query('SELECT * FROM ritc.guest_errand'),{code:'42501'});
   await post('create',{...create,shopID:token()},422);
   await post('create',{...create,items:[{name:'Milk',notes:'private'}]},422);
@@ -58,7 +61,8 @@ test('anonymous guest errands are isolated, expiring, revocable and one-shot', a
   }
   assert.equal((await fetch(options.webOrigin+'/health',{headers:{Origin:options.webOrigin}})).status,200);
   const {guest,expires} = await post('create',create);
-  assert.deepEqual((await post('open',{guest},200,{Origin:branded})).items,items);
+  assert.deepEqual((await post('open?path=errand%2Fopen',{guest},200,{Origin:branded})).items,items);
+  await post('open?path=errand/reply',{guest},404,{Origin:branded});
   assert.ok(expires > Date.now()/1000 && expires <= Date.now()/1000+3600);
   assert.notEqual(guest,owner);
   assert.deepEqual(await post('open',{guest}),{items,expires});
