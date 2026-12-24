@@ -329,6 +329,8 @@ public struct LedgerContribution: Codable, Equatable, Sendable, Identifiable {
     public var originalPack: ListQuantityParser.PackLabel? = nil
     public var checkedWithoutAmount: Bool? = nil
     public var reviewedPackages: GroceryPackageCount? = nil
+    /// Reserved identifier for a cooking input, with no shopping demand.
+    public internal(set) var cookingOnly: Bool? = nil
 
     public var canEditPackageCount: Bool {
         source.canSupplyExistingQuantity && capture == nil && originalPack == nil
@@ -542,6 +544,7 @@ public struct LedgerWorkspace: Codable, Equatable, Sendable {
     public var dinnerPlanning: DinnerPlanningState
     public internal(set) var catalogRecipeBookmarks: [CatalogRecipeBookmark] = []
     public internal(set) var cookSoonPins: [CookSoonPin] = []
+    internal var packedMeals: [PackedMeal] = []
     public internal(set) var privateMealFeedback: [PrivateMealFeedback] = []
     public var shoppingLists = PrivateShoppingLists()
     public var listLayout = LedgerListLayout()
@@ -552,13 +555,14 @@ public struct LedgerWorkspace: Codable, Equatable, Sendable {
         self.dinnerPlanning = dinnerPlanning
         self.packSelections = packSelections
     }
-    private enum CodingKeys: String, CodingKey { case catalogRecipeBookmarks, cookSoonPins, shops, mealTemplates, selectedShopID, dinnerPlanning, packSelections, listLayout, privateMealFeedback, shoppingLists, firstDinnerFeedbackOrigin }
+    private enum CodingKeys: String, CodingKey { case packedMeals, catalogRecipeBookmarks, cookSoonPins, shops, mealTemplates, selectedShopID, dinnerPlanning, packSelections, listLayout, privateMealFeedback, shoppingLists, firstDinnerFeedbackOrigin }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         if !catalogRecipeBookmarks.isEmpty { try c.encode(catalogRecipeBookmarks, forKey: .catalogRecipeBookmarks) }
         if !cookSoonPins.isEmpty { try c.encode(cookSoonPins, forKey: .cookSoonPins) }
         try c.encodeIfPresent(firstDinnerFeedbackOrigin, forKey: .firstDinnerFeedbackOrigin)
         if shoppingLists != PrivateShoppingLists() { try c.encode(shoppingLists, forKey: .shoppingLists) }
+        if !packedMeals.isEmpty { try c.encode(packedMeals, forKey: .packedMeals) }
         if !privateMealFeedback.isEmpty { try c.encode(privateMealFeedback, forKey: .privateMealFeedback) }
         try c.encode(shops, forKey: .shops)
         try c.encode(mealTemplates, forKey: .mealTemplates)
@@ -574,6 +578,7 @@ public struct LedgerWorkspace: Codable, Equatable, Sendable {
         cookSoonPins = try c.decodeIfPresent([CookSoonPin].self, forKey: .cookSoonPins) ?? []
         firstDinnerFeedbackOrigin = try c.decodeIfPresent(UUID.self, forKey: .firstDinnerFeedbackOrigin)
         shoppingLists = try c.decodeIfPresent(PrivateShoppingLists.self, forKey: .shoppingLists) ?? PrivateShoppingLists()
+        packedMeals = try c.decodeIfPresent([PackedMeal].self, forKey: .packedMeals) ?? []
         privateMealFeedback = try c.decodeIfPresent([PrivateMealFeedback].self, forKey: .privateMealFeedback) ?? []
         listLayout = try c.decodeIfPresent(LedgerListLayout.self, forKey: .listLayout) ?? LedgerListLayout()
         shops = try c.decode([ShoppingLedger].self, forKey: .shops)
@@ -586,6 +591,9 @@ public struct LedgerWorkspace: Codable, Equatable, Sendable {
     /// Build 8 accepts only v1 and can silently discard additive fields on its next write.
     /// Choose the format after scoping an export so plain, older-compatible copies stay v1.
     public var ledgerDocumentVersion: Int {
+        if shops.contains(where: { $0.contributions.contains(where: { $0.cookingOnly == true }) }) { return 2 }
+        if shops.contains(where: { $0.revisions.contains(where: { $0.savedDinnerReceipt?.plannedStock != nil }) }) { return 2 }
+        if !packedMeals.isEmpty { return 2 }
         if dinnerPlanning.additionalFreeReusableDinnerIDs != nil { return 2 }
         if !dinnerPlanning.serveSchedules.isEmpty || dinnerPlanning.proposals.contains(where: { $0.batchWeek != nil || $0.weekReview != nil }) ||
             dinnerPlanning.applyReceipts.contains(where: { $0.costBaseline != nil || $0.proposal.batchWeek != nil || $0.proposal.weekReview != nil }) ||
@@ -594,6 +602,7 @@ public struct LedgerWorkspace: Codable, Equatable, Sendable {
         }
         if shops.contains(where: { $0.mainTripReasonID != nil || $0.lines.contains(where: { $0.emptyJug != nil }) }) { return 2 }
         if shops.contains(where: { $0.importBatches.contains(where: { $0.source == .csv }) }) { return 2 }
+        if listLayout.shopLayouts.values.contains(where: { $0.priceEstimates != nil }) { return 2 }
         let discounted = shops.contains { shop in
             shop.lines.contains {
                 $0.pickedPrice?.discount != nil || $0.tripUndo?.price?.discount != nil || $0.pinnedCoupon?.recovery != nil
@@ -610,6 +619,7 @@ public struct LedgerWorkspace: Codable, Equatable, Sendable {
         try validateCouponDiscounts()
         for meal in mealTemplates { try meal.validate() }
         try validateCatalogRecipeBookmarks()
+        try validatePackedMeals()
         guard cookSoonPins.count <= 2000, Set(cookSoonPins).count == cookSoonPins.count else { throw LedgerError.invalid("cookSoonPins") }
         for pin in cookSoonPins { try validateRecipePin(pin) }
         guard privateMealFeedback.count <= 10_000 else { throw LedgerError.invalid("mealFeedback") }
@@ -676,7 +686,7 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
     public var itemExclusions: [UUID: [String]] {
         var seen: [UUID: Set<String>] = [:]
         var values: [UUID: [String]] = [:]
-        for source in contributions where source.removedAt == nil {
+        for source in contributions where source.removedAt == nil && source.cookingOnly != true {
             for exclusion in source.exclusions where seen[source.lineID, default: []].insert(exclusion).inserted {
                 values[source.lineID, default: []].append(exclusion)
             }
@@ -720,7 +730,7 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
     }
 
     public func contributions(forLineID lineID: UUID) -> [LedgerContribution] {
-        contributions.filter { $0.lineID == lineID && $0.removedAt == nil }
+        contributions.filter { $0.lineID == lineID && $0.removedAt == nil && $0.cookingOnly != true }
     }
 
     public func search(_ query: String, department: ((ShoppingLine) -> String)? = nil) -> [ShoppingLine] {
@@ -833,7 +843,7 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
     }
 
     public func quantityInputsByLine() -> QuantityInputs {
-        let sources = contributions.filter { $0.removedAt == nil }
+        let sources = contributions.filter { $0.removedAt == nil && $0.cookingOnly != true }
         let members = Dictionary(grouping: sources, by: \.lineID)
         guard !allocations.isEmpty else { return QuantityInputs(shop: self, members: members, edges: [:]) }
         let byID = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.lineID) })
@@ -1500,14 +1510,14 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
 
     @discardableResult
     public mutating func addProtectedNeed(name: String, quantity: Quantity?, purpose: String, within: UUID? = nil,
-                                          exclusions: [String] = [], at: Date = Date()) throws -> UUID {
+                                          notes: String = "", exclusions: [String] = [], at: Date = Date()) throws -> UUID {
         try ledgerText(purpose, nonempty: true, maximum: 512)
         return try mutate("addProtectedNeed", at: at) { next in
-            let lineID = next.appendLine(name: name)
+            let lineID = next.appendLine(name: name, notes: notes)
             let sourceID = UUID()
             next.contributions.append(LedgerContribution(id: sourceID, lineID: lineID,
                 source: .protectedNeed(purpose: purpose), productName: name, quantity: quantity,
-                originalText: quantity?.originalLiteral ?? name, notes: "", exclusions: exclusions, removedAt: nil))
+                originalText: quantity?.originalLiteral ?? name, notes: notes, exclusions: exclusions, removedAt: nil))
             if let within {
                 guard let quantity else { throw LedgerError.incompatibleMatch }
                 try next.link(contributionID: sourceID, supplyID: within, quantity: quantity, at: at)
@@ -1572,7 +1582,13 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
             try ledgerDate(line.checkedAt); try ledgerDate(line.handledAt); try ledgerDate(line.trashedAt)
         }
         for source in contributions {
-            guard lineIDs.contains(source.lineID) else { throw LedgerError.notFound(source.lineID) }
+            if let cookingOnly = source.cookingOnly {
+                guard cookingOnly, source.source.isMeal, !lineIDs.contains(source.lineID),
+                      source.capture == nil, source.originalPack == nil, source.reviewedPackages == nil
+                else { throw LedgerError.invalid("cookingOnly") }
+            } else {
+                guard lineIDs.contains(source.lineID) else { throw LedgerError.notFound(source.lineID) }
+            }
             try ledgerText(source.productName, nonempty: true, maximum: 512); try ledgerText(source.originalText)
             try ledgerText(source.notes); try source.quantity?.validate(); try validateExclusions(source.exclusions)
             if let packages = source.reviewedPackages {
@@ -1706,7 +1722,11 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
                     for index in included {
                         let ingredient = dinner.template.ingredients[index]
                         let lineID: UUID
-                        if let reviewed = dinner.reviewedGroceryLines?[index] {
+                        if dinner.cookingOnly == true {
+                            // Keep the ingredient identity and amount for cooking.
+                            // Do not materialize the reserved ID as a list row.
+                            lineID = dinner.lineIDs[index]
+                        } else if let reviewed = dinner.reviewedGroceryLines?[index] {
                             guard let line = next.lines.first(where: { $0.id == reviewed && !$0.isChecked && !$0.isHandled && !$0.isTrashed }),
                                   line.name == ingredient.name, line.notes == ingredient.notes,
                                   next.contributions(forLineID: reviewed).allSatisfy({ source in
@@ -1723,7 +1743,8 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
                         next.contributions.append(LedgerContribution(id: dinner.contributionIDs[index], lineID: lineID,
                             source: .meal(occurrenceID: dinner.occurrenceID), productName: ingredient.name, quantity: ingredient.quantity,
                             originalText: ingredient.contributionWording, notes: ingredient.notes,
-                            exclusions: dinner.template.exclusions + ingredient.exclusions, removedAt: nil, checkedWithoutAmount: ingredient.checkedWithoutAmount))
+                            exclusions: dinner.template.exclusions + ingredient.exclusions, removedAt: nil,
+                            checkedWithoutAmount: ingredient.checkedWithoutAmount, cookingOnly: dinner.cookingOnly))
                     }
                     let template = dinner.template
                     next.mealOccurrences.append(MealOccurrence(repeatedFrom: repeatWeek?.meals[changeIndex].source, id: dinner.occurrenceID, templateID: template.id, templateRevision: template.revision,
