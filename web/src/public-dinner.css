@@ -1,0 +1,44 @@
+.public-dinner header, .public-dinner main {
+  max-width: 40rem;
+  padding-inline: clamp(1rem, 5vw, 2rem);
+}
+.public-dinner header { padding-block: .75rem; gap: .5rem; }
+.public-dinner .brand-name { font-size: 1.1rem; gap: .45rem; }
+.public-dinner header button { width: auto; padding: .5rem; margin: 0; border: none; background: none; text-decoration: underline; }
+.public-dinner h1, .public-dinner h2 { font-family: ui-serif, Georgia, serif; margin: 0; }
+.public-dinner h1 { max-width: 23ch; font-size: clamp(2.1rem, 8vw, 3rem); }
+.public-dinner h2 { font-size: 1.45rem; }
+.dinner-facts, .dinner-facts label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+.dinner-facts { margin-top: 1rem; justify-content: space-between; font-weight: 600; color: var(--accent); }
+.dinner-facts label { margin: 0; min-height: 44px; }
+.dinner-facts select { width: auto; padding: .5rem 1rem; background: var(--selection); color: var(--on-selection); }
+.public-dinner .card { margin-block: 1rem 1.75rem; }
+.public-dinner p { margin: .5rem 0 .75rem; color: var(--secondary); }
+.public-dinner .checkbox { margin: 0; padding: .85rem 0; border-top: 1px solid var(--divider); }
+.public-dinner .checkbox input { margin: 0; }
+.public-dinner .checkbox span { overflow-wrap: anywhere; }
+.public-dinner .checkbox input:checked + span { color: var(--secondary); text-decoration: line-through; }
+.public-dinner strong {
+  flex: none;
+  max-width: 48%;
+  margin-left: auto;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  color: var(--accent);
+}
+.public-dinner .primary { width: 100%; min-height: 3rem; margin: .55rem 0 0; }
+.public-dinner [role=status]:empty { margin: 0; }
+.public-dinner [role=status]:not(:empty) { margin-bottom: 0; font-weight: 600; color: var(--accent); }
+.public-dinner textarea { margin-top: .75rem; min-height: 8rem; }
+.public-dinner ol { padding-left: 1.5rem; }
+.public-dinner li { margin: 0 0 1rem; padding-left: .4rem; line-height: 1.55; }
+.public-dinner li::marker { color: var(--accent); font-weight: 700; }
+.public-dinner a, .public-dinner summary { display: block; padding-block: .75rem; min-height: 44px; }
+.public-dinner summary { display: list-item; cursor: pointer; font-weight: 650; }
+.public-dinner details { border-top: 1px solid var(--divider); margin-top: 1.5rem; }

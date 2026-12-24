@@ -100,6 +100,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/dinner/:path*",
+      "destination": "/index.html"
+    },
+    {
       "source": "/v1/:path*",
       "destination": "/api"
     },
