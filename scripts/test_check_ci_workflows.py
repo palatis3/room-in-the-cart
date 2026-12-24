@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from check_ci_workflows import (A1_LABEL, A2_LABEL, A3_LABEL, A2_RUNNER, CORE_BUILD_JOB, RELEASE_BUILD_JOB,
-                                STOREKIT_JOB, STOREKIT_LOCALES, ARM_CODEQL_PROBE, SWIFT_CODEQL_JOB, PRODUCER_JOBS,
+                                STOREKIT_JOB, STOREKIT_LOCALES, SANITIZERS_JOB, ARM_CODEQL_PROBE, SWIFT_CODEQL_JOB, PRODUCER_JOBS,
                                 FIXTURE_CONSUMER_RUNNER, FIXTURE_RUNNER, ROUTED_NATIVE_JOBS, POLICY, QUEUE_ERROR,
                                 bitrise_group, lint_workflows, parse_workflow, validate_pr_qualification_artifact,
                                 validate_workflows)
@@ -110,7 +110,7 @@ class WorkflowGuardTests(unittest.TestCase):
                     context = {'github.event.pull_request.head.repo.full_name': head, 'github.event_name': event,
                                'vars.RITC_GITHUB_MAC_ONLY': github_only, 'vars.RITC_BITRISE_A3_ENABLED': a3,
                                'github.repository': repository,
-                               'github.run_id': 1635, 'github.run_attempt': 2, 'matrix.locale': 'es',
+                               'github.run_id': 1635, 'github.run_attempt': 2, 'matrix.locale': 'es', 'matrix.sanitizer': 'address',
                                'matrix.provider': provider, 'matrix.macos_slot': 2, 'matrix.pool_slot': 0,
                                'matrix.profile': 'contributor', 'matrix.shard': 'ui-03'}
                     trusted = i < 5
@@ -134,12 +134,14 @@ class WorkflowGuardTests(unittest.TestCase):
                             self.assertEqual(group, native)
                             continue
                         workflow, job = identity
-                        suffix = '-es' if identity == STOREKIT_JOB else (
+                        suffix = '-address' if identity == SANITIZERS_JOB else '-es' if identity == STOREKIT_JOB else (
                             '-ui-03' if identity == core else '-contributor-ui-03' if identity not in fixed_groups else '')
                         self.assertEqual(group, f'ritc-github-job-{workflow[:-4]}-{job}-1635-2{suffix}')
                         changes = {'github.run_id': 1636, 'github.run_attempt': 3}
                         if identity == STOREKIT_JOB:
                             changes['matrix.locale'] = 'en'
+                        if identity == SANITIZERS_JOB:
+                            changes['matrix.sanitizer'] = 'thread'
                         if identity in (core, fixture, ('ios-fixtures.yml', 'dinner-tests')):
                             changes['matrix.shard'] = 'ui-04'
                         for key, value in changes.items():
@@ -183,6 +185,19 @@ class WorkflowGuardTests(unittest.TestCase):
                     self.assertNotIn('-slot-', group)
                     groups.add(group)
         self.assertEqual(len(groups), 4 * len(PRODUCER_JOBS))
+
+    def test_sanitizers_keep_distinct_bookings_and_trusted_runner_boundary(self):
+        workflow, _, _ = parse_workflow(ROOT / '.github/workflows/ios-deep.yml')
+        job = workflow['jobs']['sanitizers']
+        self.assertEqual(job['runs-on'], A2_RUNNER)
+        self.assertEqual(job['concurrency'], {
+            'group': bitrise_group(SANITIZERS_JOB, POLICY[SANITIZERS_JOB]),
+            'queue': 'max', 'cancel-in-progress': False})
+        self.assertEqual(job['strategy']['matrix']['include'], [
+            {'sanitizer': 'thread', 'macos_slot': 0}, {'sanitizer': 'address', 'macos_slot': 1}])
+        check = next(step['run'] for step in job['steps'] if 'check_ci_xcode27.sh' in step.get('run', ''))
+        self.assertIn('27A9275', check)
+        self.assertTrue(check.rstrip().endswith('bash scripts/check_ci_xcode27.sh'))
 
     def test_storekit_group_and_locale_matrix_cannot_collapse_or_hide_a_run(self):
         identity = STOREKIT_JOB

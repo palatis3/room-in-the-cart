@@ -21,7 +21,13 @@ jobs:
   sanitizers:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: sanitizers (${{ matrix.sanitizer }})
-    runs-on: xcode-27
+    # Keep GitHub Macs available for the wire and StoreKit builds. Only
+    # trusted runs use the same Xcode pool as the two StoreKit locales.
+    concurrency:
+      group: ${{ format('ritc-github-job-ios-deep-sanitizers-{0}-{1}-{2}', github.run_id, github.run_attempt, matrix.sanitizer) }}
+      queue: max
+      cancel-in-progress: false
+    runs-on: ${{ vars.RITC_GITHUB_MAC_ONLY != 'true' && github.repository == 'palatis3/room-in-the-cart' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && 'bitrise-runner-A2' || 'xcode-27' }}
     timeout-minutes: 45
     outputs:
       thread: ${{ steps.package-tests.outputs.thread }}
@@ -42,7 +48,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Require the reviewed Xcode 27.1 toolchain
-        run: bash scripts/check_ci_xcode27.sh
+        run: |
+          if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+            bitrise_xcode=/Applications/Xcode-27.1.0.app/Contents/Developer
+            test -d "$bitrise_xcode"
+            test "$(DEVELOPER_DIR="$bitrise_xcode" /usr/bin/xcodebuild -version)" = $'Xcode 27.1\nBuild version 27A9275'
+            if [ ! -e /Applications/Xcode_27.1.app ]; then
+              sudo ln -s /Applications/Xcode-27.1.0.app /Applications/Xcode_27.1.app
+            fi
+          fi
+          sw_vers
+          uname -m
+          printf '%s\n' /Applications/Xcode*.app
+          bash scripts/check_ci_xcode27.sh
       - name: Check package tests for memory errors or data races
         id: package-tests
         shell: bash
