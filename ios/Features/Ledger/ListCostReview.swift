@@ -251,11 +251,15 @@ private struct ListPriceEditor: View {
             Section {
                 Text(verbatim: draft.row.line.name).marketJournalTitle(.title2)
                 if let amount = draft.amount { Text(verbatim: amount) }
-                WorkingField(listCostFormat("Total for what’s left (%@)", draft.currency.rawValue), onTitleTap: { focused = true }) {
+                WorkingField(listCostFormat("Total for what’s left (%@)", draft.currency.rawValue)) {
                     TextField("", text: Binding(get: { price ?? draft.row.estimate.map(input) ?? "" }, set: { price = $0 }))
                         .keyboardType(.decimalPad).textFieldStyle(WorkingInputStyle()).focused($focused)
                         .accessibilityIdentifier("listCost.amount")
                 }
+                // iOS 17 exposes the whole form row as the field. Its center
+                // can fall in the padding between the caption and the editor.
+                .contentShape(Rectangle())
+                .simultaneousGesture(TapGesture().onEnded { focused = true })
                 if !value.isEmpty && !valid {
                     Text(listCostText("Check the price. Use up to two decimal places.")).foregroundStyle(Theme.warning)
                 }

@@ -54,6 +54,8 @@ import XCTest
         tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "listCost.edit.")).firstMatch)
         let field = app.textFields["listCost.amount"]
         tap(field)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8),
+                      "Tapping the total row must focus the editor even on a compact phone.")
         field.typeText("4.75")
         tap(app.buttons["listCost.save"])
         expectText("listCost.subtotal", "$4.75")
