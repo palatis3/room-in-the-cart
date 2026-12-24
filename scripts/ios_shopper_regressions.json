@@ -257,5 +257,17 @@
   ],
   "Check a grocery bag against the same two source lists": [
     "RoomInTheCartTests/TwoHomeShoppingTests/testReviewedChecklistKeepsDuplicateNamesInSeparateBagsAndRejectsStaleOrMissingOwners"
+  ],
+  "Find a dish beyond the first four and return to tomorrow’s plan in both languages": [
+    "RoomInTheCartUITests/TonightUITests/testFreshBilingualSkilletAcrossPlacesAndIndependentRecipeMeasurements",
+    "RoomInTheCartUITests/TonightUITests/testShoppingOnlyReturnsToTomorrowWithoutCreatingTheStagedList",
+    "RoomInTheCartUITests/TonightUITests/testShoppingOnlyReturnsToTomorrowWithoutCreatingTheStagedListInSpanish"
+  ],
+  "Keep fast grocery entry, pastes and typed names separate while saving": [
+    "RoomInTheCartTests/FirstListTests/testTypingBeforeFirstReturnFinishesKeepsTheNextNameSeparateAcrossReopening",
+    "RoomInTheCartTests/FirstListTests/testReturnDuringSaveKeepsTheSecondAndThirdNamesOnSeparateLinesAfterReopening",
+    "RoomInTheCartTests/FirstListTests/testPastedLineBreakAndAnInterruptedReturnLeaveTwoNamesForReview",
+    "RoomInTheCartUITests/RoomInTheCartUITests/testLargestTextQuickGroceryFitsAndSubmitsWithReturn",
+    "RoomInTheCartUITests/RoomInTheCartUITests/testLargestTextQuickGroceryDoneDismissesKeyboardAndKeepsDraft"
   ]
 }

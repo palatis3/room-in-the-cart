@@ -168,7 +168,33 @@ import XCTest
             let amount = app.textFields["pantryMeals.portionAmount"]
             for (line, measure) in [("03", "1/4"), ("01", "8")] {
                 let check = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pantryMeals.portion." + prefix + line + ".")).firstMatch
-                tap(check)
+                // A partially exposed row can be reported as hittable even
+                // with its activation point behind the planning action.
+                let plan = app.buttons.matching(NSPredicate(format: "identifier IN %@",
+                    ["pantryMeals.planByDate", "pantryMeals.plan"])).firstMatch
+                reveal(check)
+                if line == "03" {
+                    // Check the viewport before scrolling the rest of the
+                    // row into view. A safe-area overlay fails this assertion.
+                    XCTAssertTrue(plan.waitForExistence(timeout: 5))
+                    let list = app.collectionViews.containing(.button, identifier: check.identifier).firstMatch
+                    XCTAssertTrue(list.exists)
+                    XCTAssertLessThanOrEqual(list.frame.maxY, plan.frame.minY + 1)
+                    let proof = XCTAttachment(screenshot: app.screenshot())
+                    proof.name = spanish ? "Elote y plan" : "Corn and Plan"
+                    proof.lifetime = .keepAlways
+                    add(proof)
+                }
+                for _ in 0..<4 {
+                    if !plan.exists || check.frame.maxY <= plan.frame.minY { break }
+                    let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.66))
+                    start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.43)))
+                }
+                if plan.exists {
+                    XCTAssertLessThanOrEqual(check.frame.maxY, plan.frame.minY)
+                }
+                XCTAssertTrue(check.isHittable)
+                check.tap()
                 let review = app.buttons["pantryMeals.portionReview"]
                 XCTAssertTrue(review.waitForExistence(timeout: 8))
                 XCTAssertFalse(review.isEnabled)
@@ -192,10 +218,10 @@ import XCTest
                 keyboardReview.tap()
                 tap(app.buttons["pantryMeals.portionConfirm"])
                 XCTAssertTrue(amount.waitForNonExistence(timeout: 8))
-                if line == "03" {
-                    reveal(check)
-                    XCTAssertTrue(check.label.contains(spanish ? "faltan ¼ de taza" : "¼ cup short"), check.label)
-                }
+                let corn = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@",
+                    "pantryMeals.portion." + prefix + "03.")).firstMatch
+                reveal(corn)
+                XCTAssertTrue(corn.label.contains(spanish ? "faltan ¼ de taza" : "¼ cup short"), corn.label)
             }
             XCTAssertFalse(app.buttons["pantryMeals.plan"].exists)
             app.terminate()
@@ -1354,6 +1380,12 @@ import XCTest
         app.completePantrySetupOnShelf()
         tap(app.buttons["pantry.discoverMeals"])
         tap(app.buttons["pantryMeals.browseRecipes"])
+        // The two-food ideas can outrank this three-food bowl in an empty
+        // kitchen. Find the same recipe by name in each storefront language.
+        let search = app.textFields["pantryMeals.search"]
+        tap(search)
+        search.typeText(spanish ? "Tazones de arroz\n" : "Rice bowls\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
         let bookmark = app.buttons["dinner.bookmark." + bowl]
         tap(bookmark)
         XCTAssertTrue(bookmark.wait(for: \.isSelected, toEqual: true, timeout: 8))
@@ -1392,7 +1424,10 @@ import XCTest
         let tomorrow = facts.label
 
         // Buy precisely the ingredient omitted from dinner, stopping at its separate review.
-        tap(app.buttons["dinner.handoff.select"])
+        let shopOnly = app.buttons["dinner.handoff.select"]
+        revealFollowingAction(shopOnly)
+        XCTAssertGreaterThanOrEqual(shopOnly.frame.height, 44)
+        shopOnly.tap()
         let back = app.buttons["dinner.handoff.backToPlan"]
         reveal(back)
         XCTAssertTrue(back.label.contains(tomorrow), back.label)
@@ -1926,9 +1961,21 @@ import XCTest
             let area = CGRect(x: visible.minX, y: top, width: visible.width,
                               height: visible.maxY - 42 - top)
             if control.exists, area.contains(control.frame), control.isHittable {
+                XCTAssertTrue(control.wait(for: \.isEnabled, toEqual: true, timeout: 5))
                 XCTAssertEqual(control.value as? String, included ? "0" : "1")
-                control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-                XCTAssertEqual(control.value as? String, included ? "1" : "0", app.debugDescription)
+                // A reflowing sheet can move a relative switch coordinate during
+                // dispatch. Use the center of the visible trailing switch once,
+                // then allow the reviewed quantities and selection to update.
+                let row = control.frame
+                let target = CGPoint(x: row.maxX - min(30, row.width / 2), y: row.midY)
+                XCTAssertTrue(area.contains(target))
+                app.coordinate(withNormalizedOffset: .zero).withOffset(
+                    CGVector(dx: target.x - app.frame.minX, dy: target.y - app.frame.minY)
+                ).tap()
+                let changed = XCTNSPredicateExpectation(
+                    predicate: NSPredicate(format: "value == %@", included ? "1" : "0"), object: control)
+                XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 8), .completed, app.debugDescription)
+                XCTAssertEqual(control.value as? String, included ? "1" : "0")
                 return
             }
             app.scrollForm(in: area, upward: control.exists && control.frame.midY > area.midY, besideFields: true)
