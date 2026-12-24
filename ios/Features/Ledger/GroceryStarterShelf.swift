@@ -57,23 +57,53 @@ enum GroceryStarterShelf {
     }
 }
 
+/// At most six controls. Measure every label at its new width when the user
+/// changes text size, including groceries that will move below the fold.
+private struct GroceryShelfLayout: Layout {
+    let minimumWidth: CGFloat
+    private let gap: CGFloat = 8
+
+    private func cells(width: CGFloat, subviews: Subviews) -> [CGRect] {
+        let count = width >= 3 * minimumWidth + 2 * gap ? 3 : (width >= 2 * minimumWidth + gap ? 2 : 1)
+        let cellWidth = max(0, (width - CGFloat(count - 1) * gap) / CGFloat(count))
+        let proposal = ProposedViewSize(width: cellWidth, height: nil)
+        var frames: [CGRect] = []
+        var top: CGFloat = 0
+        for start in stride(from: 0, to: subviews.count, by: count) {
+            let row = start..<min(start + count, subviews.count)
+            let height = row.reduce(CGFloat(44)) { max($0, subviews[$1].sizeThatFits(proposal).height) }
+            for i in row {
+                frames.append(CGRect(x: CGFloat(i - start) * (cellWidth + gap), y: top,
+                                     width: cellWidth, height: height))
+            }
+            top += height + gap
+        }
+        return frames
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? (3 * minimumWidth + 2 * gap)
+        return CGSize(width: width, height: cells(width: width, subviews: subviews).last?.maxY ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, frame) in zip(subviews, cells(width: bounds.width, subviews: subviews)) {
+            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.midY),
+                       anchor: .leading, proposal: ProposedViewSize(frame.size))
+        }
+    }
+}
+
 struct GroceryStarterButtons: View {
     let recent: [String]
     let listed: [String]
     let add: (String) -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    // Horizontal scrolling left half-visible actions beside the screen edge.
-    // Wrap the shelf as the phone gets narrower or the shopper increases type.
-    private var columns: [GridItem] {
-        if typeSize.isAccessibilitySize { return [GridItem(.flexible())] }
-        return [GridItem(.adaptive(minimum: typeSize >= .xxLarge ? 132 : 94), spacing: 8)]
-    }
+    @ScaledMetric(relativeTo: .subheadline) private var minimumWidth: CGFloat = 94
 
     var body: some View {
         let choices = GroceryStarterShelf.available(recent: recent, listed: listed)
         if !choices.quick.isEmpty {
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
+            GroceryShelfLayout(minimumWidth: minimumWidth) {
                 if !choices.byAisle.isEmpty {
                     Menu {
                         ForEach(GroceryDepartment.allCases, id: \.self) { aisle in
@@ -102,18 +132,14 @@ struct GroceryStarterButtons: View {
                     Button {
                         add(item.name)
                     } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "plus").font(.caption.weight(.semibold))
-                                .accessibilityHidden(true)
-                            Text(verbatim: item.name)
-                                .font(.subheadline.weight(.semibold))
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .foregroundStyle(Theme.onSelection)
-                        .padding(.horizontal, 6).padding(.vertical, 5)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(Theme.selection, in: RoundedRectangle(cornerRadius: 16))
-                        .contentShape(Rectangle())
+                        Label(item.name, systemImage: "plus")
+                            .font(.subheadline.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .foregroundStyle(Theme.onSelection)
+                            .padding(.horizontal, 6).padding(.vertical, 5)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Theme.selection, in: RoundedRectangle(cornerRadius: 16))
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel(listCostFormat("Add %@", item.name))
