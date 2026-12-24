@@ -336,7 +336,7 @@ import XCTest
             let upward = !control.exists || control.frame.midY > visible.midY
             app.scrollForm(in: visible, upward: upward, besideFields: true)
         }
-        XCTFail("Could not reach the recipe control above the planning action.")
+        XCTFail("Could not bring the recipe control fully above the planning action or tab bar.")
     }
 
     private func recountUnknownBeans(spanish: Bool) {
@@ -798,7 +798,10 @@ import XCTest
         tap(favorite)
         XCTAssertTrue(app.navigationBars["Missing ingredients"].waitForExistence(timeout: 8))
         reveal(app.descendants(matching: .any)["recipeShopping.servings"].firstMatch)
-        reveal(app.descendants(matching: .any)["recipeShopping.nothingToAdd"].firstMatch)
+        let status = app.descendants(matching: .any).matching(identifier: "recipeShopping.nothingToAdd")
+        reveal(status.firstMatch)
+        XCTAssertEqual(status.count, 1)
+        XCTAssertEqual(status.firstMatch.label, "Nothing to add for these servings.")
         XCTAssertFalse(app.buttons["recipeShopping.add"].exists)
         capture("Check a favorite before shopping")
     }
@@ -1090,7 +1093,9 @@ import XCTest
         fill(app.textFields["tonight.recipe.ingredient"], food)
         fill(app.textFields["Amount (required)"], "4")
         tap(app.buttons["tonight.recipe.review"])
-        XCTAssertTrue(app.descendants(matching: .any)["tonight.recipe.reviewedMinutes"].exists)
+        let minutes = app.buttons["tonight.recipe.reviewedMinutes"]
+        XCTAssertTrue(minutes.waitForExistence(timeout: 5))
+        XCTAssertTrue(minutes.label.contains("10"), minutes.label)
         tap(app.buttons["tonight.recipe.save"])
         tap(app.buttons["dinner.planSaved"].firstMatch)
         let namePickup = app.buttons["dinner.handoff.startPickup"]
@@ -1517,7 +1522,9 @@ import XCTest
         let source = app.textViews["dinner.recipe.sourceText"]
         fill(source, "Family pita supper\nServes 4\nPrep time: 25 minutes\n2 sweet potatoes\n4 pitas\nRoast the potatoes.")
         tap(app.buttons["dinner.recipe.reviewPaste"])
-        XCTAssertTrue(app.buttons["tonight.recipe.reviewedMinutes"].exists)
+        let minutes = app.buttons["tonight.recipe.reviewedMinutes"]
+        XCTAssertTrue(minutes.waitForExistence(timeout: 5))
+        XCTAssertTrue(minutes.label.contains("25"), minutes.label)
         // At accessibility sizes the final Save row enters the Form's accessibility tree only after scrolling.
         let saveRecipe = app.buttons["tonight.recipe.save"]
         revealFollowingAction(saveRecipe)
@@ -2045,8 +2052,14 @@ import XCTest
         XCTFail("Expected the pantry row to be visible above the keyboard: " + row.debugDescription, file: file, line: line)
     }
     private func openDinnerRecipeSource(_ label: String = "Write a recipe") {
-        tap(app.buttons["dinner.saveFirstRecipe"])
-        tap(app.buttons[label])
+        // After saving the first favorite the control moves down the list.
+        // On iOS 26 a sliver behind the floating tab bar still reports a hit.
+        let source = app.buttons["dinner.saveFirstRecipe"]
+        reveal(source)
+        tapVisibleRecipeControl(source)
+        let choice = app.buttons[label]
+        XCTAssertTrue(choice.waitForExistence(timeout: 5), "One tap should present the recipe source menu.")
+        choice.tap()
     }
     private func openDinnerRecipeLibrary() {
         tap(app.buttons["dinner.tonight"])

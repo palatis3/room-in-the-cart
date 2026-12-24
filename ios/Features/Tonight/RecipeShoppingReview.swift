@@ -175,9 +175,7 @@ import CoreDomain
         }
         .disabled(busy || ledger.hasPendingSave)
         if !recipe.ingredients.isEmpty, value.omitted.count == recipe.ingredients.count {
-            Label(recipeShopText("Nothing to add for these servings."), systemImage: "checkmark.circle.fill")
-                .foregroundStyle(Theme.action)
-                .accessibilityIdentifier("recipeShopping.nothingToAdd")
+            nothingToAdd
         } else if let plan {
             if !plan.missing.isEmpty {
                 Section {
@@ -195,8 +193,7 @@ import CoreDomain
                     Text(recipeShopText("Check the highlighted amounts, skip those items or choose the full amount."))
                         .foregroundStyle(Theme.warning)
                 } else if plan.missing.isEmpty {
-                    Label(recipeShopText("Nothing to add for these servings."), systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(Theme.action)
+                    nothingToAdd
                 } else if let proposal {
                     let title = addTitle(count: plan.missing.count, list: destination.title, creating: value.createsList)
                     Button(title) { Task { await add(proposal, plan: plan, draft: value, origin: origin) } }
@@ -216,6 +213,16 @@ import CoreDomain
             Text(recipeShopText("Check the serving count, pantry matches and meal preferences before adding groceries."))
                 .foregroundStyle(Theme.warning)
         }
+    }
+
+    private var nothingToAdd: some View {
+        let message = recipeShopText("Nothing to add for these servings.")
+        // This is a status. The decorative checkmark must not announce a separate selection.
+        return Label(message, systemImage: "checkmark.circle.fill")
+            .foregroundStyle(Theme.action)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: message))
+            .accessibilityIdentifier("recipeShopping.nothingToAdd")
     }
 
     private func addTitle(count: Int, list: String, creating: Bool) -> String {
