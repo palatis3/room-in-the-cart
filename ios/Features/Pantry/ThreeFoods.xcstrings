@@ -1,6 +1,10 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Needs a stovetop": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Needs a stovetop"}}, "es": {"stringUnit": {"state": "translated", "value": "Necesitas estufa"}}}},
+    "Also needed": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Also needed"}}, "es": {"stringUnit": {"state": "translated", "value": "También necesitas"}}}},
+    "Save for later": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Save for later"}}, "es": {"stringUnit": {"state": "translated", "value": "Guarda para después"}}}},
+    "Ideas to check": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Ideas to check"}}, "es": {"stringUnit": {"state": "translated", "value": "Ideas por confirmar"}}}},
     "Add another line": {
       "localizations": {
         "en": {

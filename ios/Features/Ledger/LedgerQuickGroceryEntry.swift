@@ -510,6 +510,14 @@ private struct QuickGroceryField: View {
                                    authorize: authorize, addingDisabled: busy, keepOnList: { submit() })
             }
             if prominent && entryLayoutActive && !typeSize.isAccessibilitySize { entryOptions }
+            if prominent, !entryLayoutActive, text.isEmpty || submitting, !model.isRecoveredCopy {
+                GroceryStarterButtons(recent: recent, listed: model.shop?.lines.filter { !$0.isTrashed }.map(\.name) ?? []) { name in
+                    guard authorize(), !busy, text.isEmpty, currentDraft != nil else { return }
+                    edit(name)
+                    submit()
+                }
+                .disabled(busy || currentDraft == nil || loadFailed || currentDraft?.failure != nil)
+            }
             if let shop, let dinner {
                 ShopGroceryPreview(model: model, shop: shop, dinner: dinner, activeRows: activeRows,
                     showsListLink: confirmedBatch == nil && !showsBrandedLink, authorize: authorize,
@@ -520,6 +528,9 @@ private struct QuickGroceryField: View {
                 // Checking a grocery advances the revision and dismisses an earlier
                 // add receipt. While shopping, keep it below the preview's tap targets.
                 if !entryLayoutActive { addReceipt }
+            }
+            if let shop, !entryLayoutActive {
+                ListCostLink(model: model, shop: shop)
             }
             if !prominent && !compactList { dictateButton }
         }
@@ -563,7 +574,7 @@ private struct QuickGroceryField: View {
         .onChange(of: available) { _, ready in
             if ready { finishCommittedEntry(announce: false) }
         }
-        .onChange(of: editing ? model.revision : nil, initial: true) { _, revision in
+        .onChange(of: available && (editing || prominent) ? model.revision : nil, initial: true) { _, revision in
             recent = revision == nil ? [] : QuickGrocery.recentNames(in: model.workspace)
         }
         .onChange(of: model.revision, initial: true) { _, _ in finishCommittedEntry() }

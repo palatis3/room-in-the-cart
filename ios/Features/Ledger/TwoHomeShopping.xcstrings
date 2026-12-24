@@ -1,0 +1,550 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Shop for two homes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shop for two homes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprar para dos casas"
+          }
+        }
+      }
+    },
+    "Bag %lld · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bag %lld · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bolsa %lld · %@"
+          }
+        }
+      }
+    },
+    "Clear this walk and its prices?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear this walk and its prices?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Borrar esta compra y sus precios?"
+          }
+        }
+      }
+    },
+    "End walk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End walk"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminar la compra"
+          }
+        }
+      }
+    },
+    "Reopen both lists to start a new walk.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen both lists to start a new walk."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a abrir las dos listas para iniciar otra compra."
+          }
+        }
+      }
+    },
+    "One trip, two bags": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One trip, two bags"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una vuelta, dos bolsas"
+          }
+        }
+      }
+    },
+    "Shop the items left at each list’s current stop. Each bag gets its own total.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shop the items left at each list’s current stop. Each bag gets its own total."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compra lo que falta en la tienda actual de cada lista. Cada bolsa tiene su propio total."
+          }
+        }
+      }
+    },
+    "Open the list menu in Shop and create a second list. Add groceries for that home, then come back here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the list menu in Shop and create a second list. Add groceries for that home, then come back here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En Compras, toca el nombre de la lista y crea otra. Agrega los productos para esa casa y regresa aquí."
+          }
+        }
+      }
+    },
+    "First bag": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First bag"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primera bolsa"
+          }
+        }
+      }
+    },
+    "Second bag": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Second bag"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Segunda bolsa"
+          }
+        }
+      }
+    },
+    "List": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista"
+          }
+        }
+      }
+    },
+    "Choose a list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una lista"
+          }
+        }
+      }
+    },
+    "Both lists need items left to pick at this stop. Check the lists or choose another one.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both lists need items left to pick at this stop. Check the lists or choose another one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debe haber productos pendientes en ambas listas para esta tienda. Revisa las listas o elige otra."
+          }
+        }
+      }
+    },
+    "Start aisle walk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start aisle walk"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrer los pasillos"
+          }
+        }
+      }
+    },
+    "Closing this walk clears your picks and prices. Your lists and Reminders stay unchanged.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closing this walk clears your picks and prices. Your lists and Reminders stay unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al cerrar se borran las marcas y los precios de esta compra. Tus listas y la app Recordatorios quedan igual."
+          }
+        }
+      }
+    },
+    "Name on bag (optional)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name on bag (optional)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre en la bolsa (opcional)"
+          }
+        }
+      }
+    },
+    "Check each bag": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check each bag"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa cada bolsa"
+          }
+        }
+      }
+    },
+    "Tick each item as you put it in the right bag.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tick each item as you put it in the right bag."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marca cada producto al ponerlo en la bolsa que le toca."
+          }
+        }
+      }
+    },
+    "Bags checked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bags checked"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bolsas revisadas"
+          }
+        }
+      }
+    },
+    "These totals include only prices you entered on this walk.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These totals include only prices you entered on this walk."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los totales solo incluyen los precios que anotaste en esta compra."
+          }
+        }
+      }
+    },
+    "Correct or clear the highlighted prices.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correct or clear the highlighted prices."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corrige o borra los precios señalados."
+          }
+        }
+      }
+    },
+    "Check bags · %lld picked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check bags · %lld picked"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar bolsas · %lld en el carrito"
+          }
+        }
+      }
+    },
+    "Back to aisles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to aisles"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a los pasillos"
+          }
+        }
+      }
+    },
+    "Review bags": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review bags"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar las bolsas"
+          }
+        }
+      }
+    },
+    "See totals · %lld of %lld checked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See totals · %lld of %lld checked"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver totales · %lld de %lld revisados"
+          }
+        }
+      }
+    },
+    "Line total (%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line total (%@)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total del producto (%@)"
+          }
+        }
+      }
+    },
+    "Enter a price like 3.50 or leave it blank.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a price like 3.50 or leave it blank."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe un precio como 3.50 o deja el campo vacío."
+          }
+        }
+      }
+    },
+    "Picked %lld · Missing prices %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picked %lld · Missing prices %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En el carrito %lld · Sin precio %lld"
+          }
+        }
+      }
+    },
+    "Not picked · %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not picked · %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin comprar · %lld"
+          }
+        }
+      }
+    },
+    "Subtotal · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtotal · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtotal · %@"
+          }
+        }
+      }
+    },
+    "Review pantry items · %lld left": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review pantry items · %lld left"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa la despensa · Faltan %lld"
+          }
+        }
+      }
+    },
+    "An earlier meal or pantry check may cover this item. Check the amount, then pick it or skip it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An earlier meal or pantry check may cover this item. Check the amount, then pick it or skip it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quizá ya tengas este producto o lo hayas usado en una comida. Revisa la cantidad y decide si lo llevas."
+          }
+        }
+      }
+    },
+    "Skip this time": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip this time"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omitir esta vez"
+          }
+        }
+      }
+    },
+    "Undo skip": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo skip"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deshacer omisión"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

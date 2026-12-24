@@ -90,6 +90,7 @@ extension PantryErasureCoordinator {
 
     private func checkLedger(_ workspace: LedgerWorkspace, rules: PantryArchivePrivacyValidator.LocalRules,
                              links: [PantryLegacyMigration.SourceLink]) throws {
+        try rules.checkPlannedStock(workspace)
         for pack in workspace.packSelections {
             // An ordinary gross calculation in an independently owned shopping
             // list carries no pantry or pickup proof.

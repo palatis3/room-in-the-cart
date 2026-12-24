@@ -7726,6 +7726,788 @@
           }
         }
       }
+    },
+    "Import several dishes from a post": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import several dishes from a post"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importar varios platillos de una publicación"
+          }
+        }
+      }
+    },
+    "Meal prep from a post": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meal prep from a post"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comidas de una publicación"
+          }
+        }
+      }
+    },
+    "Review each dish": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review each dish"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa cada platillo"
+          }
+        }
+      }
+    },
+    "Discard these recipe drafts?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard these recipe drafts?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Descartar estos borradores de recetas?"
+          }
+        }
+      }
+    },
+    "Return to the post and discard edits to the dishes?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return to the post and discard edits to the dishes?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Volver a la publicación y descartar los cambios en los platillos?"
+          }
+        }
+      }
+    },
+    "One grocery list": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One grocery list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una sola lista del súper"
+          }
+        }
+      }
+    },
+    "One post, one grocery list": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One post, one grocery list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una publicación, una lista del súper"
+          }
+        }
+      }
+    },
+    "Paste a caption or choose screenshots in order. Check each dish before combining groceries.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste a caption or choose screenshots in order. Check each dish before combining groceries."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pega el texto de la publicación o elige las capturas de pantalla en orden. Revisa cada platillo antes de juntar los ingredientes."
+          }
+        }
+      }
+    },
+    "Paste the caption here": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste the caption here"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pega aquí el texto de la publicación"
+          }
+        }
+      }
+    },
+    "Put each title on its own line. Add --- on a separate line between dishes if needed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put each title on its own line. Add --- on a separate line between dishes if needed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pon cada título en su propio renglón. Si hace falta, agrega --- en un renglón aparte entre platillos."
+          }
+        }
+      }
+    },
+    "Choose screenshots": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose screenshots"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir capturas de pantalla"
+          }
+        }
+      }
+    },
+    "Reading on this iPhone…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading on this iPhone…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyendo en este iPhone…"
+          }
+        }
+      }
+    },
+    "Check these words in the caption": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check these words in the caption"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa estas palabras en el texto"
+          }
+        }
+      }
+    },
+    "Text recognition stays on this iPhone. Links are kept for reference. Screenshots aren’t saved.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text recognition stays on this iPhone. Links are kept for reference. Screenshots aren’t saved."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El texto se reconoce en este iPhone. Los enlaces se conservan como referencia. Las capturas no se guardan."
+          }
+        }
+      }
+    },
+    "Separate the dishes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separate the dishes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separar los platillos"
+          }
+        }
+      }
+    },
+    "Try a three-dish example": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try a three-dish example"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probar con tres platillos de ejemplo"
+          }
+        }
+      }
+    },
+    "Choose up to 3 dishes per post for free or 12 with Household.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose up to 3 dishes per post for free or 12 with Household."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige hasta 3 platillos por publicación gratis o 12 con Hogar."
+          }
+        }
+      }
+    },
+    "Post link (optional)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post link (optional)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlace a la publicación (opcional)"
+          }
+        }
+      }
+    },
+    "Couldn’t read the selection. Try fewer screenshots or paste the text. Your caption is unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t read the selection. Try fewer screenshots or paste the text. Your caption is unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo leer la selección. Elige menos capturas o pega el texto. Se conservó el texto anterior."
+          }
+        }
+      }
+    },
+    "Check the post. Include a dish title and ingredients. Use up to 12 dishes, 200 lines and 20 KB of text.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the post. Include a dish title and ingredients. Use up to 12 dishes, 200 lines and 20 KB of text."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa la publicación. Incluye el título del platillo y los ingredientes. Usa hasta 12 platillos, 200 renglones y 20 KB de texto."
+          }
+        }
+      }
+    },
+    "Approved %lld of %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approved %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platillos aprobados %lld de %lld"
+          }
+        }
+      }
+    },
+    "Approve only the dishes you want. The list uses each recipe once, with no changes for servings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve only the dishes you want. The list uses each recipe once, with no changes for servings."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aprueba solo los platillos que quieras. La lista cuenta cada receta una vez, sin ajustar las porciones."
+          }
+        }
+      }
+    },
+    "Groceries added. You can still save the recipes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groceries added. You can still save the recipes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se agregaron los ingredientes. Aún puedes guardar las recetas."
+          }
+        }
+      }
+    },
+    "Edit the post or change the breaks": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit the post or change the breaks"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar el texto o cambiar la separación"
+          }
+        }
+      }
+    },
+    "Add a dish title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a dish title"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrega el nombre del platillo"
+          }
+        }
+      }
+    },
+    "Original text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original text"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texto original"
+          }
+        }
+      }
+    },
+    "Dish title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dish title"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre del platillo"
+          }
+        }
+      }
+    },
+    "Servings as written (optional)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servings as written (optional)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porciones según la receta (opcional)"
+          }
+        }
+      }
+    },
+    "Servings unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servings unknown"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se sabe cuántas porciones rinde"
+          }
+        }
+      }
+    },
+    "Ingredients, one per line": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingredients, one per line"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingredientes, uno por renglón"
+          }
+        }
+      }
+    },
+    "Check these amounts or leave them off the list": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check these amounts or leave them off the list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa estas cantidades o deja los ingredientes fuera de la lista"
+          }
+        }
+      }
+    },
+    "Steps": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steps"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasos"
+          }
+        }
+      }
+    },
+    "Move any ingredients from these notes to the ingredient list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move any ingredients from these notes to the ingredient list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si hay ingredientes en estas notas, pásalos a la lista de ingredientes."
+          }
+        }
+      }
+    },
+    "Notes kept off the list": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes kept off the list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notas que no van en la lista"
+          }
+        }
+      }
+    },
+    "Check the title, ingredient lines and optional web link.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the title, ingredient lines and optional web link."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa el nombre, los ingredientes y el enlace opcional."
+          }
+        }
+      }
+    },
+    "Remove approval": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove approval"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar aprobación"
+          }
+        }
+      }
+    },
+    "Approve this dish": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve this dish"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aprobar este platillo"
+          }
+        }
+      }
+    },
+    "Meal prep groceries": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meal prep groceries"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingredientes para las comidas"
+          }
+        }
+      }
+    },
+    "Ingredients counted together": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingredients counted together"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingredientes que se sumaron"
+          }
+        }
+      }
+    },
+    "Left out of groceries and prices": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left out of groceries and prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuera de la lista y del cálculo de precios"
+          }
+        }
+      }
+    },
+    "Review groceries and pack prices": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review groceries and pack prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar la lista y los precios por paquete"
+          }
+        }
+      }
+    },
+    "Review for my private recipe library": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review for my private recipe library"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar para guardar en mi recetario privado"
+          }
+        }
+      }
+    },
+    "This closes the post. Review the approved recipes once more before saving them on this iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This closes the post. Review the approved recipes once more before saving them on this iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se cerrará la publicación. Revisa las recetas aprobadas una vez más antes de guardarlas en este iPhone."
+          }
+        }
+      }
+    },
+    "Check for duplicate dishes or amounts that are too large.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check for duplicate dishes or amounts that are too large."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa si hay platillos repetidos o cantidades demasiado grandes."
+          }
+        }
+      }
+    },
+    "Couldn’t open the private library review. Check the recipe text and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t open the private library review. Check the recipe text and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo abrir la revisión del recetario privado. Revisa el texto de las recetas e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Recipe 1: Rice bowls\nServes 2\nIngredients\n1 cup cooked rice\n2 eggs\nSteps\nTop the rice with cooked eggs.\n\nRecipe 2: Bean tacos\nServes 2\nIngredients\n1 cup cooked beans\n4 tortillas\nSteps\nFill the warm tortillas with beans.\n\nRecipe 3: Rice and beans\nIngredients\n1 cup cooked rice\n1 cup cooked beans\nSalt to taste\nSteps\nMix the rice and beans.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recipe 1: Rice bowls\nServes 2\nIngredients\n1 cup cooked rice\n2 eggs\nSteps\nTop the rice with cooked eggs.\n\nRecipe 2: Bean tacos\nServes 2\nIngredients\n1 cup cooked beans\n4 tortillas\nSteps\nFill the warm tortillas with beans.\n\nRecipe 3: Rice and beans\nIngredients\n1 cup cooked rice\n1 cup cooked beans\nSalt to taste\nSteps\nMix the rice and beans."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receta 1: Tazones de arroz\nPorciones: 2\nIngredientes\n1 taza de arroz cocido\n2 huevos\nPasos\nColoca los huevos cocidos sobre el arroz.\n\nReceta 2: Tacos de frijoles\nPorciones: 2\nIngredientes\n1 taza de frijoles cocidos\n4 tortillas\nPasos\nRellena las tortillas calientes con los frijoles.\n\nReceta 3: Arroz con frijoles\nIngredientes\n1 taza de arroz cocido\n1 taza de frijoles cocidos\nSal al gusto\nPasos\nMezcla el arroz y los frijoles."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

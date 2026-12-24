@@ -58,7 +58,7 @@ struct CartBudgetReview: View {
         let cart = CartBudget(shop: shop)
         let input = Binding(get: { manualLimit ?? cart.savedLimit.map(cartAmountInput) ?? "" }, set: { manualLimit = $0 })
         return WorkingForm {
-            CartLimitSection(cart: cart, limit: input, focused: $editingLimit)
+            CartLimitSection(cart: cart, shop: shop, limit: input, focused: $editingLimit)
             Section {
                 Text(shelfText("Household compares lower prices and flexible picks together. You decide what stays."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
@@ -127,7 +127,7 @@ private struct CartBudgetPlanner: View {
     var body: some View {
         let current = proposal
         WorkingForm {
-            CartLimitSection(cart: cart, limit: $limit, focused: $focused)
+            CartLimitSection(cart: cart, shop: shop, limit: $limit, focused: $focused)
             CartUnresolvedPrices(cart: cart)
             Section(shelfText("What can change")) {
                 Text(shelfText("Keep essentials locked. Pick a lower price or let an item wait. Dinner ingredients stay in the cart."))
@@ -216,8 +216,14 @@ private struct CartBudgetPlanner: View {
     }
 }
 
+private func allListPricesRecorded(_ shop: ShoppingLedger?, cart: CartBudget) -> Bool {
+    guard let shop, cart.fees != nil, cart.subtotal.priced == cart.subtotal.picked else { return false }
+    return shop.purchaseReviewLines.allSatisfy { $0.isChecked || shop.isLeftForNextTrip($0) }
+}
+
 private struct CartLimitSection: View {
     let cart: CartBudget
+    let shop: ShoppingLedger
     @Binding var limit: String
     let focused: FocusState<Bool>.Binding
 
@@ -236,8 +242,10 @@ private struct CartLimitSection: View {
                     if gap.minorUnits > 0 {
                         Label(shelfFormat("%@ over the limit so far", moneyText(gap)), systemImage: "cart.badge.minus")
                             .foregroundStyle(Theme.warning)
-                    } else if cart.subtotal.picked == cart.subtotal.priced {
+                    } else if allListPricesRecorded(shop, cart: cart) {
                         Text(shelfText("Known costs are within this limit.")).foregroundStyle(Theme.action)
+                    } else {
+                        Text(listCostText("Only confirmed costs count toward this comparison.")).foregroundStyle(Theme.secondary)
                     }
                 }
             }
@@ -432,9 +440,11 @@ private struct CartBudgetApproval: View {
                     if plan.remainingGap.minorUnits > 0 {
                         Label(shelfFormat("Still %@ over", moneyText(plan.remainingGap)), systemImage: "exclamationmark.triangle")
                             .foregroundStyle(Theme.warning)
-                    } else if plan.source.subtotal.priced == plan.source.subtotal.picked {
+                    } else if allListPricesRecorded(model.shop, cart: plan.source) {
                         Label(shelfText("Known costs are within this limit."), systemImage: "checkmark.circle")
                             .foregroundStyle(Theme.action)
+                    } else {
+                        Text(listCostText("Only confirmed costs count toward this comparison.")).foregroundStyle(Theme.secondary)
                     }
                 }
                 .monospacedDigit().fixedSize(horizontal: false, vertical: true)

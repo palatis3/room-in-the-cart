@@ -225,7 +225,7 @@ import RecordArchive
     private var manualMatches: [UUID: [UUID: UUID]] = [:]
     private var overriddenIngredients: [UUID: Set<UUID>] = [:]
     private var selectedVersions: [UUID: MealTemplate] = [:]
-    private var foodEvidence: [UUID: MealEligibilityEvidence] = [:]
+    private(set) var foodEvidence: [UUID: MealEligibilityEvidence] = [:]
 
     var recipes: [MealTemplate] {
         guard let input else { return [] }

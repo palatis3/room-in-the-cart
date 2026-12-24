@@ -146,6 +146,7 @@ import RecordArchive
                 try ledger(namespace)
                 guard let payload = record.nativePayload else { return }
                 let workspace = try RecordsNativeCodec.ledger(payload)
+                try checkPlannedStock(workspace)
                 for selection in workspace.packSelections {
                     if let inventory = selection.canonicalStockEvidence?.basis.originID ?? selection.stockEvidence?.sourceWorkspaceID {
                         try pack(selection, inventory)
@@ -347,6 +348,15 @@ import RecordArchive
                 try key(.lot, issue.lotID, ns)
                 try key(.reservation, issue.claimID, ns)
                 for id in issue.sourceIDs { try journeyID(id, ns) }
+            }
+        }
+        func checkPlannedStock(_ workspace: LedgerWorkspace) throws {
+            for shop in workspace.shops {
+                for revision in shop.revisions {
+                    guard let stock = revision.savedDinnerReceipt?.plannedStock else { continue }
+                    try checkOrigin(stock.originID)
+                    for use in stock.uses { try key(.lot, use.lotID, stock.originID) }
+                }
             }
         }
         func legacyLot(_ id: UUID, _ ns: UUID) throws {

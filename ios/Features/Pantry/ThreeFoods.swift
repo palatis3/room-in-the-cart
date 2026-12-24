@@ -50,21 +50,7 @@ enum ThreeFoods {
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US"))
     }
 
-    static let recipes: [MealTemplate] = {
-        let catalog = DinnerPatternCatalog.patterns
-        guard let two = try? Rational(2), let eggs = catalog.flatMap(\.ingredients).first(where: { $0.formNames?.contains("Eggs") == true }),
-              let tortillas = catalog.flatMap(\.ingredients).first(where: { $0.formNames?.contains("Tortillas") == true }) else { return catalog }
-        let greens = MealIngredient(name: threeText("Spinach"), quantity: .init(amount: .one, unit: .cup, originalLiteral: "1"))
-        var wraps = MealTemplate(title: threeText("Spinach and egg wraps"), servings: two, ingredients: [eggs, tortillas, greens], leadTimeMinutes: 15,
-            recipeSteps: [RecipeStep(threeText("Wilt the washed spinach in a nonstick skillet.")),
-                          RecipeStep(dinnerText("Beat the eggs. Stir them into the skillet and cook until firm, with no liquid egg remaining.")),
-                          RecipeStep(threeText("Divide the filling among the warm tortillas and roll them up."))])
-        wraps.ingredients[2].formNames = ["Spinach", "Espinaca", "Espinacas"]
-        var facts = MealEligibilityEvidence()
-        facts.requiredAppliances = [dinnerText("Stovetop")]
-        wraps.eligibilityEvidence = facts
-        return catalog + [wraps]
-    }()
+    static let recipes = DinnerPatternCatalog.patterns
 
     static let suggestions: [MealIngredient] = {
         var seen = Set<String>()
@@ -76,17 +62,62 @@ enum ThreeFoods {
         return suggestions.first { key($0.name) == match || ($0.formNames ?? []).map(key).contains(match) }
     }
 
-    static func ideas(_ foods: [Food], profile: MealPreferenceProfile?, stovetop: Bool) -> [Idea] {
+    /// A name match is a possible dish, never proof of enough food.
+    /// Preview rows deliberately have no shopping action or stock mutation.
+    struct Preview: Identifiable {
+        let recipe: MealTemplate
+        let unchecked: [Food]
+        let missing: MealIngredient?
+        let needsStove: Bool
+        var id: UUID { recipe.id }
+    }
+
+    private static func checkedEntries(_ foods: [Food]) -> [String: Food]? {
         guard foods.count == 3, foods.allSatisfy({ !$0.key.isEmpty && $0.valid }),
-              Set(foods.map { ingredient($0.name)?.name ?? $0.key }).count == foods.count else { return [] }
+              Set(foods.map { ingredient($0.name)?.name ?? $0.key }).count == foods.count else { return nil }
+        var result: [String: Food] = [:]
+        for food in foods {
+            if let item = ingredient(food.name) { result[item.name] = food }
+        }
+        return result
+    }
+
+    static func previews(_ foods: [Food], profile: MealPreferenceProfile?, stovetop: Bool) -> [Preview] {
+        guard let entries = checkedEntries(foods) else { return [] }
+        return recipes.compactMap { recipe -> Preview? in
+            let matches = recipe.ingredients.compactMap { entries[$0.name] }
+            guard matches.count >= 2, MealEligibilityPolicy.evaluate(profile: profile, template: recipe).eligible else { return nil }
+            let unchecked = matches.filter { $0.free == nil }
+            let stove = !stovetop && recipe.eligibilityEvidence?.requiredAppliances != []
+            guard !unchecked.isEmpty || stove else { return nil }
+            let missing = recipe.ingredients.filter { line in
+                guard let row = entries[line.name] else { return true }
+                guard let available = row.free, let required = line.quantity else { return false }
+                return available < required.amount
+            }
+            guard missing.count < 2 else { return nil }
+            return Preview(recipe: recipe, unchecked: unchecked, missing: missing.first, needsStove: stove)
+        }.sorted { lhs, rhs in
+            if (lhs.missing == nil) != (rhs.missing == nil) { return lhs.missing == nil }
+            if lhs.recipe.ingredients.count != rhs.recipe.ingredients.count {
+                return lhs.recipe.ingredients.count > rhs.recipe.ingredients.count
+            }
+            if lhs.needsStove != rhs.needsStove { return !lhs.needsStove }
+            return false
+        }
+    }
+
+    static func ideas(_ foods: [Food], profile: MealPreferenceProfile?, stovetop: Bool) -> [Idea] {
+        guard let entries = checkedEntries(foods) else { return [] }
         return recipes.compactMap { recipe -> Idea? in
-            guard MealEligibilityPolicy.evaluate(profile: profile, template: recipe).eligible,
+            guard recipe.ingredients.filter({ entries[$0.name] != nil }).count >= 2,
+                  MealEligibilityPolicy.evaluate(profile: profile, template: recipe).eligible,
                   stovetop || recipe.eligibilityEvidence?.requiredAppliances == [] else { return nil }
             var gap: MealIngredient?
             var unsure = false
             for line in recipe.ingredients {
                 guard let q = line.quantity else { return nil }
-                let entry = foods.first { ingredient($0.name)?.name == line.name }
+                let entry = entries[line.name]
                 if let value = entry?.free, value >= q.amount { continue }
                 guard gap == nil else { return nil }
                 gap = line
@@ -98,6 +129,12 @@ enum ThreeFoods {
             }
             return Idea(recipe: recipe, gap: gap, needsCount: unsure)
         }
+    }
+
+    static func unused(_ foods: [Food], for recipe: MealTemplate) -> String? {
+        guard recipe.ingredients.count == 2 else { return nil }
+        let used = Set(recipe.ingredients.map(\.name))
+        return foods.first { !used.contains(ingredient($0.name)?.name ?? "") }?.name
     }
 
     struct Addition: Identifiable {
@@ -244,7 +281,10 @@ private struct ThreeFoodsView: View {
                 ThreeFoodRow(food: $foods[index], purchases: purchases, index: index, focused: $focused)
             }
             Section {
-                Toggle(threeText("I can use a stovetop"), isOn: $stove)
+                if ThreeFoods.previews(foods, profile: ledger.workspace.dinnerPlanning.privateMealPreferences,
+                                       stovetop: false).contains(where: \.needsStove) {
+                    Toggle(threeText("I can use a stovetop"), isOn: $stove)
+                }
                 if duplicate { Text(threeText("Choose three different foods.")).foregroundStyle(Theme.warning) }
             } footer: {
                 Text(threeText("Use what you have today. Include any food you’re saving for later in the total and enter it under Held."))
@@ -271,40 +311,83 @@ private struct ThreeFoodsView: View {
         let ideas = ThreeFoods.ideas(foods, profile: profile, stovetop: stove)
         let ready = ideas.filter { $0.gap == nil }
         let possible = ideas.filter { $0.gap != nil && !$0.needsCount }
-        let uncertain = ideas.filter(\.needsCount)
+        let preview = ThreeFoods.previews(foods, profile: profile, stovetop: stove)
+        let choices = Array(preview.prefix(3))
+        let unchecked = foods.filter { food in choices.contains { $0.unchecked.contains(food) } }
+        let hasStoveOption = stove || preview.contains(where: \.needsStove)
         return WorkingForm {
             Section {
                 HistoryPanel(threeText("Dinner for two"), detail: threeText("Based on your three foods only. Check ingredients and any restrictions before cooking."),
                              pose: ready.isEmpty ? .search : .cook, tint: DinnerTint.sage)
-                Toggle(threeText("I can use a stovetop"), isOn: $stove)
+                if hasStoveOption {
+                    Toggle(threeText("I can use a stovetop"), isOn: $stove)
+                }
                 Button(threeText("Edit my foods")) { showingIdeas = false }
                     .accessibilityIdentifier("three.edit")
             }
-            if ideas.isEmpty {
-                let unchecked = foods.filter { $0.free == nil && ThreeFoods.ingredient($0.name) != nil }
-                if !unchecked.isEmpty {
-                    Section {
-                        Text(threeText("Tap a food to enter its amount. Nothing goes on your list until you confirm."))
-                            .foregroundStyle(Theme.secondary)
-                        ForEach(unchecked, id: \.key) { food in
-                            Button {
-                                if let index = foods.firstIndex(of: food) {
-                                    countRequest = .init(id: index, food: food)
-                                }
-                            } label: {
-                                ShopActionLabel(food.name, systemImage: "pencil")
-                            }.accessibilityIdentifier("three.checkAmount")
-                        }
-                    } header: { HistoryHeading(threeText("Check amounts"), symbol: "questionmark.circle") }
-                } else {
-                    Section {
-                        Text(threeText("No close match yet. Try cooked beans, tortillas and shredded cabbage, or check your amounts and kitchen settings."))
+            group(ready, heading: "Cook now", symbol: "frying.pan")
+            if !choices.isEmpty {
+                Section {
+                    ForEach(choices) { option in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(verbatim: option.recipe.title).marketJournalTitle(.title3)
+                                .accessibilityIdentifier("three.preview.title")
+                            if option.needsStove {
+                                Label(threeText("Needs a stovetop"), systemImage: "flame").font(.subheadline)
+                            }
+                            if let other = option.missing {
+                                Text(verbatim: threeText("Also needed") + " · " + other.name)
+                            }
+                            unusedFood(for: option.recipe)
+                            if !option.unchecked.isEmpty {
+                                Text(verbatim: threeText("Check amounts") + " · " + option.unchecked.map(\.name).joined(separator: ", "))
+                                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                            }
+                            directions(for: option.recipe)
+                        }.padding(.vertical, 6)
                     }
+                } header: { HistoryHeading(threeText("Ideas to check"), symbol: "lightbulb") }
+            }
+            if !unchecked.isEmpty {
+                Section {
+                    ForEach(unchecked, id: \.key) { food in
+                        Button {
+                            if let index = foods.firstIndex(of: food) {
+                                countRequest = .init(id: index, food: food)
+                            }
+                        } label: {
+                            ShopActionLabel(food.name, systemImage: "pencil")
+                        }.accessibilityIdentifier("three.checkAmount")
+                    }
+                } header: { HistoryHeading(threeText("Check amounts"), symbol: "questionmark.circle") }
+                  footer: { Text(threeText("Tap a food to enter its amount. Nothing goes on your list until you confirm.")) }
+            }
+            if choices.isEmpty && ready.isEmpty && possible.isEmpty {
+                Section {
+                    Text(threeText("No close match yet. Try cooked beans, tortillas and shredded cabbage, or check your amounts and kitchen settings."))
                 }
             }
-            group(ready, heading: "Cook now", symbol: "frying.pan")
-            group(uncertain, heading: "Check one amount", symbol: "questionmark.circle")
             group(possible, heading: "One item away", symbol: "basket")
+        }
+    }
+
+    @ViewBuilder private func unusedFood(for recipe: MealTemplate) -> some View {
+        if let name = ThreeFoods.unused(foods, for: recipe) {
+            Label(threeText("Save for later") + " · " + name, systemImage: "leaf")
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+        }
+    }
+
+    private func directions(for recipe: MealTemplate) -> some View {
+        DisclosureGroup(threeText("Ingredients and steps")) {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(recipe.ingredients) { line in MealIngredientLine(ingredient: line) }
+                ForEach(Array((recipe.recipeSteps ?? []).enumerated()), id: \.offset) { index, step in
+                    Text(verbatim: "\(index + 1). " + step.instruction)
+                }
+                CatalogRecipeBookmarkButton(recipe: recipe)
+                PublicDinnerShare(recipe: recipe)
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
         }
     }
 
@@ -314,6 +397,7 @@ private struct ThreeFoodsView: View {
                 ForEach(ideas) { idea in
                     VStack(alignment: .leading, spacing: 10) {
                         Text(verbatim: idea.recipe.title).marketJournalTitle(.title3)
+                        unusedFood(for: idea.recipe)
                         MealFacts(recipe: idea.recipe)
                         if let gap = idea.gap, let q = gap.quantity {
                             Text(verbatim: gap.name + " · " + cookingQuantity(q)).font(.headline)
@@ -336,14 +420,7 @@ private struct ThreeFoodsView: View {
                                     .accessibilityIdentifier("three.review")
                             }
                         }
-                        DisclosureGroup(threeText("Ingredients and steps")) {
-                            VStack(alignment: .leading, spacing: 10) {
-                                ForEach(idea.recipe.ingredients) { line in MealIngredientLine(ingredient: line) }
-                                ForEach(Array((idea.recipe.recipeSteps ?? []).enumerated()), id: \.offset) { index, step in
-                                    Text(verbatim: "\(index + 1). " + step.instruction)
-                                }
-                            }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-                        }
+                        directions(for: idea.recipe)
                     }.padding(.vertical, 6)
                 }
             } header: { HistoryHeading(threeText(heading), symbol: symbol) }

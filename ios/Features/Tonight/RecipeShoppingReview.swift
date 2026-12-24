@@ -7,6 +7,7 @@ import CoreDomain
     let recipe: MealTemplate
     @ObservedObject var ledger: LedgerModel
     var saved = false
+    var wholeBatch = false
     var requiredShopID: UUID?
     var authorize: @MainActor () -> Bool = { true }
     var verifySource: @MainActor () async throws -> Void = {}
@@ -131,19 +132,21 @@ import CoreDomain
         }
 
         Section {
-            DinnerBanner(saved ? recipe.title : recipeShopText("Tonight’s groceries"),
+            DinnerBanner(saved || wholeBatch ? recipe.title : recipeShopText("Tonight’s groceries"),
                          detail: recipeShopText("Choose the food you have. Unmatched ingredients go on the list in full."),
                          pose: .basket, acknowledgement: value.matches.count)
                 .listRowInsets(EdgeInsets())
-            Stepper {
-                Text(recipeShopText(saved ? "Servings · %@" : "Servings tonight · %@", value.servings.description)).font(.headline).monospacedDigit()
-            } onIncrement: {
-                if let more = try? value.servings.adding(.one) { draft?.servings = more }
-            } onDecrement: {
-                if value.servings > .one, let fewer = try? value.servings.subtracting(.one) { draft?.servings = fewer }
+            if !wholeBatch {
+                Stepper {
+                    Text(recipeShopText(saved ? "Servings · %@" : "Servings tonight · %@", value.servings.description)).font(.headline).monospacedDigit()
+                } onIncrement: {
+                    if let more = try? value.servings.adding(.one) { draft?.servings = more }
+                } onDecrement: {
+                    if value.servings > .one, let fewer = try? value.servings.subtracting(.one) { draft?.servings = fewer }
+                }
+                .disabled(!recipe.servingGroups.isEmpty || busy || ledger.hasPendingSave)
+                .accessibilityIdentifier("recipeShopping.servings")
             }
-            .disabled(!recipe.servingGroups.isEmpty || busy || ledger.hasPendingSave)
-            .accessibilityIdentifier("recipeShopping.servings")
             if value.servings != recipe.servings {
                 Button(recipeShopText("Use the original yield · %@", recipe.servings.description)) { draft?.servings = recipe.servings }
             }

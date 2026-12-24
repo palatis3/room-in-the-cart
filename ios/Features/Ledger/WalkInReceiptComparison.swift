@@ -22,6 +22,7 @@ struct WalkInReceiptBasis: Equatable {
 struct WalkInReceiptComparisonLink: View {
     @ObservedObject var ledger: LedgerModel
     let shop: ShoppingLedger
+    @Binding var requests: ReceiptRequests
     @EnvironmentObject private var pickup: PickupModel
     @EnvironmentObject private var household: HouseholdModel
     @EnvironmentObject private var access: WorkspaceAccess
@@ -29,6 +30,7 @@ struct WalkInReceiptComparisonLink: View {
     @Environment(\.shoppingListAuthorization) private var authorize
     @Environment(\.scenePhase) private var scene
     @State private var session: Session?
+    @State private var editingRequests = false
     @State private var failed = false
 
     private struct Session: Identifiable {
@@ -52,6 +54,18 @@ struct WalkInReceiptComparisonLink: View {
     }
     var body: some View {
         Group {
+            if adult != nil, shop.lines.contains(where: { !$0.isTrashed && !$0.isHandled }) {
+                Button { editingRequests = true } label: {
+                    ShopActionLabel(receiptSplitText("Who asked for what?"),
+                                    detail: receiptSplitText("Plan a receipt split"), systemImage: "person.2")
+                }
+                .accessibilityIdentifier("trip.receipt.requests")
+                .sheet(isPresented: $editingRequests) {
+                    if adult != nil, ledger.shop?.id == shop.id {
+                        NavigationStack { ReceiptRequestEditor(requests: $requests, shop: shop) }
+                    }
+                }
+            }
             if adult != nil, pickup.pantryReadIsCurrent, shop.lines.contains(where: { !$0.isTrashed && !$0.isHandled && $0.inStorePickedAt != nil }) {
                 Button {
                     guard let adult, let ledgerID = ledger.sourceWorkspaceID, let pantryID = pickup.sourceWorkspaceID,
@@ -63,18 +77,20 @@ struct WalkInReceiptComparisonLink: View {
                     ShopActionLabel(receiptJourneyText("Compare a saved receipt with this list"), systemImage: "receipt")
                 }
                 .accessibilityIdentifier("trip.receipt.compare")
+                .sheet(item: $session) { value in
+                    NavigationStack {
+                        if valid(value) {
+                            WalkInReceiptReview(model: value.pantry, basis: value.basis, shop: shop,
+                                                layout: ledger.workspace.listLayout.layout(for: shop),
+                                                requests: requests, authorize: { valid(value) })
+                        } else { Text(receiptJourneyText("The stop or access changed. Return to the list to start again.")) }
+                    }
+                }
                 if failed { Text(putawayText("This receipt is unavailable.")) }
             }
         }
-        .sheet(item: $session) { value in
-            NavigationStack {
-                if valid(value) {
-                    WalkInReceiptReview(model: value.pantry, basis: value.basis, shop: shop, authorize: { valid(value) })
-                } else { Text(receiptJourneyText("The stop or access changed. Return to the list to start again.")) }
-            }
-        }
         .onChange(of: scene) { _, phase in if phase != .active { session = nil } }
-        .onChange(of: adult) { _, _ in session = nil; failed = false }
+        .onChange(of: adult) { _, _ in session = nil; editingRequests = false; failed = false }
     }
 }
 
@@ -82,6 +98,8 @@ private struct WalkInReceiptReview: View {
     @ObservedObject var model: PantryModel
     let basis: WalkInReceiptBasis
     let shop: ShoppingLedger
+    let layout: ShopListLayout
+    let requests: ReceiptRequests
     let authorize: @MainActor () -> Bool
     @Environment(\.dismiss) private var dismiss
     @State private var headers: [ReviewedReceiptHeader] = []
@@ -93,6 +111,7 @@ private struct WalkInReceiptReview: View {
     @State private var lines: [ReviewedReceiptDecision] = []
     @State private var loadedState: InventoryState?
     @State private var comparisons: [UUID: UUID] = [:]
+    @State private var split = ReceiptSplit(requests: .init(), rows: [], header: nil)
 
     var body: some View {
         JournalList {
@@ -140,8 +159,25 @@ private struct WalkInReceiptReview: View {
         let options = lines.filter { $0.selectableItemName != nil }
         Section {
             ReviewedReceiptHeading(header: header)
+            if !lines.isEmpty {
+                NavigationLink {
+                    ReceiptSplitReview(split: $split, model: model, header: header, authorize: {
+                        authorize() && selection == header && model.permitsReceiptCopy(header) &&
+                        loadedState != nil && model.snapshot?.state == loadedState
+                    }, verify: {
+                        guard let state = loadedState, try await model.savedReceipt(id: header.id) == header else { return false }
+                        return try await readLines(header, state: state) == lines
+                    })
+                } label: {
+                    ShopActionLabel(receiptSplitText("Split this receipt"),
+                                    detail: receiptSplitText("Match picks below to bring over requests."),
+                                    systemImage: "person.2")
+                }
+                .accessibilityIdentifier("trip.receipt.split")
+            }
             Button {
                 selection = nil
+                split = ReceiptSplit(requests: .init(), rows: [], header: nil)
                 loadedState = nil
                 comparisons = [:]
                 lines = []
@@ -166,7 +202,13 @@ private struct WalkInReceiptReview: View {
                 let currentID = comparisons[picked.id]
                 let matched = options.first { $0.id == currentID }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(verbatim: picked.name).marketJournalTitle(.title3)
+                    Text(verbatim: requests.people.isEmpty ? picked.name : "#\(picked.originalOrder + 1) · " + picked.name)
+                        .marketJournalTitle(.title3)
+                    let names = requests.names(for: picked.id)
+                    if !names.isEmpty {
+                        Text(receiptSplitFormat("Requested by %@", names.formatted(.list(type: .and))))
+                            .font(.subheadline.weight(.medium)).foregroundStyle(Theme.action)
+                    }
                     if let quantity = shop.pricedPickQuantity(picked) {
                         Text(verbatim: quantity).font(.subheadline).monospacedDigit()
                     }
@@ -182,6 +224,10 @@ private struct WalkInReceiptReview: View {
                     }
                     if let matched {
                         if let paid = matched.paidMinor {
+                            if header.currencyCode == shop.basis.currency.rawValue,
+                               let original = layout.wholeLineEstimate(for: picked, in: shop) {
+                                priceRow(listCostText("Before shopping"), receiptMoney(original))
+                            }
                             priceRow(receiptJourneyText("Paid line total"), receiptMoney(paid, currencyCode: header.currencyCode))
                         } else {
                             Text(pantryText("Paid price unknown")).foregroundStyle(Theme.secondary)
@@ -265,6 +311,9 @@ private struct WalkInReceiptReview: View {
                 guard options.contains(where: { $0.id == selected }),
                       !comparisons.contains(where: { $0.key != picked.id && $0.value == selected }) else { return }
             }
+            guard comparisons[picked.id] != selected else { return }
+            if let previous = comparisons[picked.id] { split.match(previous, pick: nil) }
+            if let selected { split.match(selected, pick: picked) }
             comparisons[picked.id] = selected
         })
         return journalStackedMenu(title, value: value, id: "trip.receipt.match-\(picked.id)") {
@@ -288,21 +337,27 @@ private struct WalkInReceiptReview: View {
         } catch { failed = true }
     }
 
+    private func readLines(_ header: ReviewedReceiptHeader, state: InventoryState) async throws -> [ReviewedReceiptDecision] {
+        var all: [ReviewedReceiptDecision] = []
+        var page: [ReviewedReceiptDecision]
+        repeat {
+            try Task.checkCancellation()
+            guard authorize(), model.permitsReceiptCopy(header) else { throw LedgerError.stalePreview }
+            page = try await model.currentPurchaseDecisions(header, after: all.last?.id, expected: state)
+            all += page
+        } while page.count == 50
+        return all.sorted { $0.ordinal < $1.ordinal }
+    }
+
     private func select(_ header: ReviewedReceiptHeader) async {
         guard !busy, authorize(), model.permitsReceiptCopy(header), let state = model.snapshot?.state else { return }
         busy = true; defer { busy = false }
         do {
             guard try await model.savedReceipt(id: header.id) == header else { throw LedgerError.stalePreview }
-            var all: [ReviewedReceiptDecision] = []
-            var page: [ReviewedReceiptDecision]
-            repeat {
-                try Task.checkCancellation()
-                guard authorize(), model.permitsReceiptCopy(header) else { return }
-                page = try await model.currentPurchaseDecisions(header, after: all.last?.id, expected: state)
-                all += page
-            } while page.count == 50
+            let all = try await readLines(header, state: state)
             guard authorize(), model.snapshot?.state == state else { return }
-            lines = all.sorted { $0.ordinal < $1.ordinal }; comparisons = [:]
+            lines = all; comparisons = [:]
+            split = ReceiptSplit(requests: requests, rows: lines, header: header)
             loadedState = state; selection = header; failed = false
         } catch { failed = true }
     }

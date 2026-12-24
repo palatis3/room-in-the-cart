@@ -229,6 +229,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Theme.surface)
                         .listRowSeparator(.hidden)
+                    PackedMealsLink(model: model)
                     if model.preview != nil {
                         Section {
                             DinnerDecisionButton(model: model, title: dinnerText("Return to dinner preview"),

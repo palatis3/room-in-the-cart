@@ -1,0 +1,11 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Share recipe link": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Share recipe link"}}, "es": {"stringUnit": {"state": "translated", "value": "Compartir enlace de la receta"}}}},
+    "Share recipe": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Share recipe"}}, "es": {"stringUnit": {"state": "translated", "value": "Compartir receta"}}}},
+    "Only the original recipe is shared.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Only the original recipe is shared."}}, "es": {"stringUnit": {"state": "translated", "value": "Solo se comparte la receta original."}}}},
+    "Ingredients": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Ingredients"}}, "es": {"stringUnit": {"state": "translated", "value": "Ingredientes"}}}},
+    "Shared recipe": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Shared recipe"}}, "es": {"stringUnit": {"state": "translated", "value": "Receta compartida"}}}}
+  },
+  "version": "1.0"
+}

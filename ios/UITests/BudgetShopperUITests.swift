@@ -1,0 +1,51 @@
+import XCTest
+
+@MainActor final class BudgetShopperUITests: XCTestCase {
+    func testTapFiveGroceriesUndoOneAndCheckWhatStillNeedsPricing() {
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: "dev.roominthecart.app.debug")
+        app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        defer { app.terminate() }
+
+        func tap(_ button: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            let ready = NSPredicate(format: "exists == true AND enabled == true")
+            let wait = XCTNSPredicateExpectation(predicate: ready, object: button)
+            XCTAssertEqual(XCTWaiter.wait(for: [wait], timeout: 12), .completed, file: file, line: line)
+            button.tap()
+        }
+
+        func expectText(_ id: String, _ label: String, file: StaticString = #filePath, line: UInt = #line) {
+            let element = app.descendants(matching: .any).matching(identifier: id).firstMatch
+            let condition = NSPredicate(format: "exists == true AND label CONTAINS %@", label)
+            let wait = XCTNSPredicateExpectation(predicate: condition, object: element)
+            XCTAssertEqual(XCTWaiter.wait(for: [wait], timeout: 10), .completed, file: file, line: line)
+        }
+
+        let tab = app.tabBars.buttons["Shop"]
+        let sideTab = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier == %@", "Shop", "cart")).firstMatch
+        tap(tab.waitForExistence(timeout: 5) ? tab : sideTab)
+        for key in ["milk", "eggs", "tortillas", "bread", "apples"] {
+            tap(app.buttons["quickGrocery.starter." + key])
+            expectText("quickGrocery.added", key.capitalized)
+        }
+        let scroll = app.scrollViews["shopContentScroll"]
+        let undo = app.buttons["quickGrocery.undo"]
+        if !undo.isHittable { scroll.swipeUp() }
+        tap(undo)
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 8))
+        let open = app.buttons["listCost.open"]
+        if !open.isHittable { scroll.swipeUp() }
+        tap(open)
+        expectText("listCost.missing", "4 items need prices")
+        tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "listCost.edit.")).firstMatch)
+        let field = app.textFields["listCost.amount"]
+        tap(field)
+        field.typeText("4.75")
+        tap(app.buttons["listCost.save"])
+        expectText("listCost.subtotal", "$4.75")
+        expectText("listCost.missing", "3 items need prices")
+        tap(app.buttons["listCost.done"])
+        XCTAssertTrue(app.buttons["listCost.open"].waitForExistence(timeout: 8))
+    }
+}

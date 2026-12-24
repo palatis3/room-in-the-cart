@@ -107,6 +107,8 @@ struct TripHandoffEntry: View {
     let shopID: UUID
     @Environment(\.shoppingListAuthorization) private var authorize
     @Environment(\.dynamicTypeSize) private var typeSize
+    @EnvironmentObject private var household: HouseholdModel
+    @EnvironmentObject private var access: WorkspaceAccess
     @State private var selected: Set<UUID> = []
     @State private var includePack: Set<UUID> = []
     @State private var preview: Preview?
@@ -169,6 +171,17 @@ struct TripHandoffEntry: View {
         return WorkingForm {
             ShopHeading(shop.title, detail: shopText("Send a dated copy of the items you select. Your notes and prices stay private."), pose: .share)
             DinnerPantryReviewSection(shopID: shop.id, reviews: status.pending)
+            if let client = GuestErrandClient.approved, !model.isRecoveredCopy, !household.guardianChildOnly,
+               household.projection?.grantId == nil, let workspace = model.sourceWorkspaceID,
+               let persona = CapturePrivateIdentity.current(access: access, household: household)?.mealFeedbackOwner {
+                NavigationLink {
+                    GuestErrandView(model: model, vault: GuestErrandVault(workspace: workspace, shop: shopID,
+                                    origin: client.origin, persona: persona),
+                                    revision: shop.revisionID, ids: rows.filter { selected.contains($0.id) }.map(\.id))
+                } label: {
+                    ShopActionLabel(errandText("Preview or manage a helper link"), systemImage: "link")
+                }
+            }
             if !rows.isEmpty {
                 NavigationLink {
                     DepartmentHandoffView(model: model, shopID: shopID)

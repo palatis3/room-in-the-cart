@@ -89,6 +89,7 @@ private enum LedgerDeletionJournal {
     @Published private(set) var workspace = LedgerWorkspace() {
         didSet {
             listSnapshot = nil
+            if workspace.selectedShopID != oldValue.selectedShopID { clearReceiptRequests() }
             if workspace.selectedShopID != oldValue.selectedShopID && !search.isEmpty {
                 search = ""
             }
@@ -99,7 +100,43 @@ private enum LedgerDeletionJournal {
     @Published private(set) var opening = false
     @Published private(set) var ready = false
     @Published private(set) var revision: Int64 = 0
-    @Published private(set) var sourceWorkspaceID: UUID?
+    @Published private(set) var sourceWorkspaceID: UUID? {
+        didSet { if oldValue != sourceWorkspaceID { clearReceiptRequests() } }
+    }
+
+    /// A shopper can leave store mode to save a receipt in Pantry. Keep the request
+    /// names out of the workspace, saved documents, exports and navigation state.
+    struct RequestScope: Equatable {
+        let adult: CapturePrivateIdentity
+        let workspace, shop, accessGeneration, householdGeneration, listGeneration: UUID
+    }
+    private var requestListGeneration = UUID()
+    @Published private var requestSession: (scope: RequestScope, value: ReceiptRequests)?
+    var hasReceiptRequests: Bool { requestSession != nil }
+
+    func requestScope(shopID: UUID, access: WorkspaceAccess, household: HouseholdModel) -> RequestScope? {
+        guard ready, !hasPendingLedgerDeletion, let workspace = sourceWorkspaceID,
+              self.workspace.selectedShopID == shopID, household.projection?.grantId == nil,
+              let adult = CapturePrivateIdentity.current(access: access, household: household) else { return nil }
+        return RequestScope(adult: adult, workspace: workspace, shop: shopID, accessGeneration: access.generation,
+                            householdGeneration: household.generation, listGeneration: requestListGeneration)
+    }
+
+    func receiptRequests(in scope: RequestScope?, access: WorkspaceAccess, household: HouseholdModel) -> ReceiptRequests {
+        guard let scope, let session = requestSession, session.scope == scope,
+              scope == requestScope(shopID: scope.shop, access: access, household: household) else { return .init() }
+        return session.value
+    }
+
+    func setReceiptRequests(_ value: ReceiptRequests, in scope: RequestScope?, access: WorkspaceAccess, household: HouseholdModel) {
+        guard let scope, scope == requestScope(shopID: scope.shop, access: access, household: household) else { return }
+        requestSession = value.people.isEmpty ? nil : (scope, value)
+    }
+
+    func clearReceiptRequests() {
+        requestListGeneration = UUID()
+        if requestSession != nil { requestSession = nil }
+    }
     @Published private(set) var hasPendingSave = false
     @Published private(set) var hasPendingLedgerDeletion = false
     @Published var error: String?
