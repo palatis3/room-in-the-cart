@@ -3,6 +3,71 @@ import XCTest
 @testable import RoomInTheCart
 
 @MainActor final class TwoHomeShoppingTests: XCTestCase {
+    func testReviewedChecklistKeepsDuplicateNamesInSeparateBagsAndRejectsStaleOrMissingOwners() throws {
+        var a = ShoppingLedger(title: "Groceries")
+        var b = ShoppingLedger(title: "Groceries")
+        let first = try a.addManualLine(name: "Milk", quantity: nil, notes: "Private instructions")
+        let second = try b.addManualLine(name: "Milk", quantity: nil)
+        let coffee = try b.addManualLine(name: "Coffee", quantity: nil)
+        let missed = try b.addManualLine(name: "Bread", quantity: nil)
+        let workspace = LedgerWorkspace(shops: [a, b], selectedShopID: a.id)
+        let owner = UUID()
+        let walk = try XCTUnwrap(TwoHomeShopping(workspace: workspace, workspaceID: owner, revision: 8,
+            first: a.id, second: b.id, names: [a.id: "Private alias", b.id: "Private alias"]))
+        func copy(_ id: UUID, in source: LedgerWorkspace, adult: Bool = true) -> TwoHomeShopping.Checklist? {
+            walk.checklist(for: id, in: source, workspaceID: owner, revision: 8, adultAuthorized: adult)
+        }
+        let milkA = TwoHomeShopping.Row.ID(shop: a.id, line: first)
+        let milkB = TwoHomeShopping.Row.ID(shop: b.id, line: second)
+        let coffeeB = TwoHomeShopping.Row.ID(shop: b.id, line: coffee)
+        for id in [milkA, milkB, coffeeB] { walk.toggle(id) }
+        walk.setPrice("17.31", for: milkA)
+        walk.advance()
+        walk.toggle(milkA)
+        XCTAssertNil(copy(a.id, in: workspace))
+        walk.toggle(milkB)
+        walk.toggle(coffeeB)
+        walk.advance()
+        let one = try XCTUnwrap(copy(a.id, in: workspace))
+        let two = try XCTUnwrap(copy(b.id, in: workspace))
+        XCTAssertNotEqual(one.source, two.source)
+        XCTAssertNotEqual(one.bag, two.bag)
+        XCTAssertEqual(one.items.map(\.id), [milkA])
+        XCTAssertEqual(Set(two.items.map(\.id)), [milkB, coffeeB])
+        XCTAssertNil(two.text(for: []))
+        XCTAssertNil(two.text(for: [milkA, milkB]))
+        XCTAssertNil(two.text(for: [.init(shop: b.id, line: missed)]))
+        let text = try XCTUnwrap(one.text(for: [milkA]))
+        XCTAssertTrue(text.contains("Milk"))
+        for value in ["Private", "Groceries", "17.31", owner.uuidString, "Coffee", "Bread"] {
+            XCTAssertFalse(text.contains(value))
+        }
+        let onlyCoffee = try XCTUnwrap(two.text(for: [coffeeB]))
+        XCTAssertTrue(onlyCoffee.contains("Coffee"))
+        XCTAssertFalse(onlyCoffee.contains("Milk"))
+        XCTAssertNil(copy(b.id, in: workspace, adult: false))
+        XCTAssertNil(copy(UUID(), in: workspace))
+        XCTAssertNil(walk.checklist(for: b.id, in: workspace, workspaceID: UUID(), revision: 8, adultAuthorized: true))
+        XCTAssertNil(walk.checklist(for: b.id, in: workspace, workspaceID: owner, revision: 9, adultAuthorized: true))
+        var changed = workspace
+        changed.shops.removeLast()
+        XCTAssertNil(copy(a.id, in: changed))
+        XCTAssertNil(copy(b.id, in: changed))
+        changed.shops += [b, b]
+        XCTAssertNil(copy(b.id, in: changed))
+        XCTAssertNil(TwoHomeShopping(workspace: changed, workspaceID: owner, revision: 8, first: a.id, second: b.id))
+        changed = workspace
+        changed.shops[1].title = "Different owner"
+        XCTAssertNil(copy(b.id, in: changed))
+        changed = workspace
+        try changed.shops[1].setChecked(lineID: second, checked: true)
+        XCTAssertNil(copy(b.id, in: changed))
+        XCTAssertNil(copy(a.id, in: changed))
+        XCTAssertEqual(workspace.shops, [a, b])
+        walk.back()
+        XCTAssertNil(copy(b.id, in: workspace))
+    }
+
     func testTwoMilksKeepTheirOwnBagsPricesAndCurrency() throws {
         var first = ShoppingLedger(title: "Groceries", basis: ShopBasis(currency: .usd))
         var second = ShoppingLedger(title: "Groceries", basis: ShopBasis(currency: .mxn))

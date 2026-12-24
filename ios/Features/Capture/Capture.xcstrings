@@ -8508,6 +8508,295 @@
           }
         }
       }
+    },
+    "Read text from a short video": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read text from a short video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leer el texto de un video corto"
+          }
+        }
+      }
+    },
+    "Choose the lines to add to your caption.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the lines to add to your caption."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige qué líneas agregar al texto de tu publicación."
+          }
+        }
+      }
+    },
+    "Video text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video text"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texto del video"
+          }
+        }
+      }
+    },
+    "Add text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add text"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar texto"
+          }
+        }
+      }
+    },
+    "Catch the recipe on screen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catch the recipe on screen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lee la receta en pantalla"
+          }
+        }
+      }
+    },
+    "Pick a video with the ingredients written on screen. Up to 90 seconds and 64 MB.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a video with the ingredients written on screen. Up to 90 seconds and 64 MB."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige un video que muestre los ingredientes por escrito. Hasta 90 segundos y 64 MB."
+          }
+        }
+      }
+    },
+    "Choose a video": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir un video"
+          }
+        }
+      }
+    },
+    "No readable text. Try a shorter clip, choose screenshots or paste the caption.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No readable text. Try a shorter clip, choose screenshots or paste the caption."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo leer el texto. Prueba con un video más corto, elige capturas o pega el texto."
+          }
+        }
+      }
+    },
+    "This iPhone checks up to 12 frames. It can miss fast text. The app skips audio and keeps no video.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This iPhone checks up to 12 frames. It can miss fast text. The app skips audio and keeps no video."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este iPhone revisa hasta 12 imágenes del video. Puede pasar por alto texto que aparece y desaparece rápido. La app omite el audio y no guarda el video."
+          }
+        }
+      }
+    },
+    "Choose only the text you need. Fix amounts and remove repeated ingredients before adding.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose only the text you need. Fix amounts and remove repeated ingredients before adding."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige solo el texto que necesitas. Corrige las cantidades y quita los ingredientes repetidos antes de agregarlo."
+          }
+        }
+      }
+    },
+    "Remove blank lines or shorten the selected text. Your caption is unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove blank lines or shorten the selected text. Your caption is unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quita los fragmentos vacíos o acorta el texto elegido. El texto original sigue igual."
+          }
+        }
+      }
+    },
+    "Use text at %lld s": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use text at %lld s"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar el texto en el segundo %lld"
+          }
+        }
+      }
+    },
+    "Text on screen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text on screen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texto en pantalla"
+          }
+        }
+      }
+    },
+    "Start a new dish here": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start a new dish here"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empezar un platillo aquí"
+          }
+        }
+      }
+    },
+    "Caption preview": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caption preview"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista previa de la publicación"
+          }
+        }
+      }
+    },
+    "Text at %lld s": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text at %lld s"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texto en el segundo %lld"
+          }
+        }
+      }
+    },
+    "Start a new dish at %lld s": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start a new dish at %lld s"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empezar un nuevo platillo en el segundo %lld"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

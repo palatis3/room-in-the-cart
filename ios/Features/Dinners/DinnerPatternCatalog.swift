@@ -301,18 +301,26 @@ enum DinnerPatternCatalog {
                 notes: "Flake the drained canned tuna and spread it over two slices of bread.",
                 method: ["Flake the drained canned tuna and spread it over two slices of bread.",
                          "Top with the remaining slices and cut each sandwich in half."],
-                minutes: 5, usesStovetop: false)
+                minutes: 5, usesStovetop: false),
+            // A heated option for ordinary peas. The cold salad still
+            // explicitly requires confirmed ready-to-eat peas.
+            Pattern(number: 29, title: "Cheesy bean and pea skillet",
+                lines: [Line(.cookedBeans, .one, .cup), Line(.peas, .one, .cup), Line(.cheese, half, .cup)],
+                notes: "Cook the peas according to the package directions, then drain.",
+                method: ["Cook the peas according to the package directions, then drain.",
+                         "Stir the peas and cooked beans together in a skillet. Heat through, then top with shredded cheese and let it melt."],
+                minutes: 15, usesStovetop: true)
         ]
     }()
 
-    // Public protocol v1. Pattern numbers are permanent identifiers, independent of sort order.
+    // Ranking protocol v2. Pattern numbers are permanent identifiers, independent of sort order.
     private static func code(_ number: UInt8) -> String { number < 10 ? "d0" + String(number) : "d" + String(number) }
-    static let publicDishes: [String: [String]] = Dictionary(uniqueKeysWithValues: revisionOne.filter { $0.number <= 15 }.map { pattern in
+    static let publicDishes: [String: [String]] = Dictionary(uniqueKeysWithValues: revisionOne.map { pattern in
         (code(pattern.number), pattern.lines.map { $0.form.token })
     })
     private static let publicNames: [String: Set<String>] = {
         var result: [String: Set<String>] = [:]
-        for form in Form.allCases where form != .spinach && form != .readyPeas {
+        for form in Form.allCases {
             for name in form.aliases + form.recognizableNames {
                 result[normalizedName(name), default: []].insert(form.token)
             }
@@ -328,7 +336,7 @@ enum DinnerPatternCatalog {
         return keys.first
     }
     static func publicCode(for recipe: MealTemplate) -> String? {
-        // The optional network ranker only accepts the original protocol vocabulary.
+        // Rank only unmodified originals with an approved public identifier.
         guard let value = shareCode(for: recipe), publicDishes[value] != nil else { return nil }
         return value
     }

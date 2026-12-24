@@ -181,6 +181,11 @@ final class PackedMealTests: XCTestCase {
         recipe.select(first) { "Pack " + $0 }
         XCTAssertEqual(recipe.title, "Beans")
         XCTAssertEqual(recipe.directions, "Add lime")
+        recipe.useIndependentRecipe(title: "Sandwich", directions: "Pack one sandwich")
+        XCTAssertNil(recipe.dinner)
+        XCTAssertEqual(recipe.person, "Sol")
+        XCTAssertEqual(recipe.title, "Sandwich")
+        XCTAssertEqual(recipe.directions, "Pack one sandwich")
     }
 
     func testMeasuredBatchShortfallBlocksSecondBagWhilePreservingFirstAssignment() throws {

@@ -275,6 +275,9 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                                 detail: dinnerText("Compare whole packs with the portions you’ll use.")) {
                                 DinnerScenarioEditor(model: model, shop: shop)
                             }
+                            if let library = privateRecipeLibrary, let household {
+                                BakeryBatchLink(ledger: library, household: household)
+                            }
                             NavigationLink { DinnerQuotesView(model: model) } label: {
                                 WorkingRouteLabel(dinnerText("Compare two store trips"), systemImage: "cart")
                             }
@@ -499,6 +502,9 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
         }
         Section {
             startPickupButton
+            if let library = privateRecipeLibrary, let household {
+                BakeryBatchLink(ledger: library, household: household)
+            }
             if privateRecipeLibrary != nil, model.workspace.shops.isEmpty { costExample }
             if let household { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.planTogether") }
             if let liveLedger, liveLedger.ready, model.store === liveLedger {

@@ -152,6 +152,7 @@ private struct MealPrepPostEditor: View {
                     .frame(minHeight: 44)
             }
             .accessibilityIdentifier("mealPrepPost.photos")
+            RecipeClipButton(caption: $caption, authorize: authorize)
             if !photos.isEmpty { ProgressView(captureText("Reading on this iPhone…")) }
             if !uncertain.isEmpty {
                 DisclosureGroup(captureText("Check these words in the caption")) {

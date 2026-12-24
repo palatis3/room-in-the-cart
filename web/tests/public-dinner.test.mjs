@@ -44,7 +44,7 @@ test('deployment and real app entry reserve all dinner paths, even invalid links
 });
 
 test('every original has both languages, public fields only, scalable directions and another dinner', () => {
-  assert.deepEqual(publicDishes.map(d => d.id), Array.from({length: 28}, (_, i) => 'd' + String(i + 1).padStart(2, '0')));
+  assert.deepEqual(publicDishes.map(d => d.id), Array.from({length: 29}, (_, i) => 'd' + String(i + 1).padStart(2, '0')));
   for (const dish of publicDishes) {
     assert.deepEqual(Object.keys(dish).sort(), ['id','items','minutes','serves','steps','title']);
     for (const item of dish.items) {

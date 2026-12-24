@@ -578,6 +578,23 @@
           }
         }
       }
+    },
+    "Only a title? The printed card leaves room to write the recipe by hand.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only a title? The printed card leaves room to write the recipe by hand."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Solo tienes el título? La hoja impresa deja espacio para escribir la receta a mano."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

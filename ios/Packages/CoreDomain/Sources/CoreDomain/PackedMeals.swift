@@ -80,6 +80,14 @@ public struct PackedMeal: Codable, Equatable, Sendable, Identifiable {
             dinner = source
         }
 
+        /// A library recipe supplies its own ingredients. It must not inherit
+        /// a serving claim from a previously selected dinner.
+        public mutating func useIndependentRecipe(title: String, directions: String) {
+            self.title = title
+            self.directions = directions
+            dinner = nil
+        }
+
         public func validate() throws {
             try ledgerText(person, nonempty: true, maximum: 120)
             try ledgerText(title, nonempty: true, maximum: 512)

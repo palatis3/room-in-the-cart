@@ -5,37 +5,58 @@ func threeText(_ key: String) -> String {
     String(localized: String.LocalizationValue(key), table: "ThreeFoods")
 }
 
-/// A scratchpad, deliberately separate from inventory. A receipt describes a
-/// purchase, not how much is usable now. Only the shopper supplies availability.
+/// This scratchpad stays separate from inventory. Receipts and reviewed photos
+/// supply names only. The shopper supplies current amounts and commitments.
 enum ThreeFoods {
     struct Food: Equatable {
         var name = ""
         var amount = ""
         var held = ""
         var key: String { ThreeFoods.key(name) }
+        var selectionKey: String { ThreeFoods.ingredient(name).map { ThreeFoods.key($0.name) } ?? key }
+        var isBlank: Bool { name.allSatisfy(\.isWhitespace) && amount.isEmpty && held.isEmpty }
 
         static func number(_ source: String) -> Rational? {
             let text = source.trimmingCharacters(in: .whitespaces)
             guard text.count <= 12 else { return nil }
             let pair = text.split(separator: "/", omittingEmptySubsequences: false)
             if pair.count == 2, let n = Int64(pair[0]), let d = Int64(pair[1]) { return try? Rational(n, d) }
-            return try? Rational(decimal: (text.hasPrefix(".") ? "0" : "") + text)
+            let decimal = text.replacingOccurrences(of: ",", with: ".")
+            let parts = decimal.split(separator: ".", omittingEmptySubsequences: false)
+            // Accept either decimal keyboard, never silently shrink 1,000 to 1.
+            guard parts.count <= 2 else { return nil }
+            if parts.count == 2, parts[1].count == 3, parts[0].contains(where: { $0 != "0" }) { return nil }
+            return try? Rational(decimal: (decimal.hasPrefix(".") ? "0" : "") + decimal)
         }
         var free: Rational? {
             guard let total = Self.number(amount),
                   let reserved = Self.number(held.isEmpty ? "0" : held) else { return nil }
             return try? total.subtracting(reserved)
         }
-        var valid: Bool { (amount.isEmpty && held.isEmpty) || free != nil }
+        var valid: Bool { (amount.isEmpty && held.isEmpty) || (!key.isEmpty && free != nil) }
     }
 
     static func receiptNames(_ rows: [(String, Date)]) -> [String] {
         var seen = Set<String>()
         return rows.sorted { $0.1 > $1.1 }.compactMap { name, _ in
-            let normalized = key(name)
+            let normalized = Food(name: name).selectionKey
             guard !normalized.isEmpty, seen.insert(normalized).inserted else { return nil }
             return name
         }
+    }
+
+    /// Apply only explicitly reviewed names to empty rows. Even when the
+    /// picker opened earlier, existing amounts and held portions take priority.
+    static func addingReviewedNames(_ names: [String], to foods: [Food]) -> [Food] {
+        var rows = foods
+        var used = Set(foods.map { PhotoFood.reviewKey($0.name) })
+        for name in names {
+            guard let slot = rows.firstIndex(where: \.isBlank) else { break }
+            let candidate = Food(name: name.trimmingCharacters(in: .whitespacesAndNewlines))
+            guard !candidate.key.isEmpty, used.insert(PhotoFood.reviewKey(candidate.name)).inserted else { continue }
+            rows[slot] = candidate
+        }
+        return rows
     }
 
     struct Idea: Identifiable {
@@ -46,8 +67,10 @@ enum ThreeFoods {
     }
 
     static func key(_ name: String) -> String {
-        name.trimmingCharacters(in: .whitespacesAndNewlines)
-            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US"))
+        name.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
+                     locale: Locale(identifier: "en_US_POSIX"))
+            .split(whereSeparator: { $0.isWhitespace || $0 == "-" || $0 == "‑" })
+            .joined(separator: " ")
     }
 
     static let recipes = DinnerPatternCatalog.patterns
@@ -57,9 +80,73 @@ enum ThreeFoods {
         return recipes.flatMap(\.ingredients).filter { seen.insert($0.name).inserted }
     }()
 
+    // Keep regional wording in the starter, outside the published recipe
+    // edition. Only complete, equivalent forms can accept an amount directly.
+    private static let equivalentNames: [String: [String]] = [
+        "Cooked rice": ["Freshly cooked rice", "Cooked white rice", "Cooked brown rice",
+                        "Arroz recién cocido", "Arroz blanco cocido", "Arroz integral cocido"],
+        "Cooked beans": ["Cooked black beans", "Cooked pinto beans", "Frijol cocido",
+                         "Frijoles negros cocidos", "Frijoles pintos cocidos", "Frijoles bayos cocidos"],
+        "Corn kernels": ["Maíz desgranado", "Elotes desgranados", "Kernels of corn"],
+        "Shredded cabbage": ["Repollo finamente rallado", "Col finamente rallada"],
+        "Prepared salsa": ["Salsa lista para comer", "Ready to eat salsa"],
+        "Sliced bread": ["Bread slices", "Pan de caja rebanado", "Pan de molde rebanado", "Rebanadas de pan"],
+        "Tomatoes": ["Tomate rojo", "Tomates rojos", "Jitomate bola", "Jitomates bola"],
+        "Drained canned tuna": ["Canned tuna drained", "Drained tinned tuna", "Atún de lata escurrido",
+                                "Atún en lata escurrido", "Atún escurrido de lata"],
+        "Spinach": ["Baby spinach", "Spinach leaves", "Espinaca baby", "Espinacas baby", "Hojas de espinaca"],
+        "Ready-to-eat peas": ["Arvejas listas para comer"]
+    ]
+
+    private struct Form {
+        let ingredient: MealIngredient
+        let accepted: Set<String>
+        let hints: Set<String>
+    }
+
+    private static let forms: [Form] = suggestions.map { item in
+        let labels = item.formNames ?? []
+        let aliases = labels.flatMap { equivalentNames[$0] ?? [] }
+        let accepted = Set(([item.name] + labels + aliases).map(key))
+        let recipe = recipes.first { $0.ingredients.contains(item) }
+        let hints = recipe.map { DinnerPatternCatalog.reviewNames(for: item, in: $0, includeGeneric: true) } ?? []
+        return Form(ingredient: item, accepted: accepted, hints: accepted.union(hints.map(key)))
+    }
+
     static func ingredient(_ name: String) -> MealIngredient? {
-        let match = key(name)
-        return suggestions.first { key($0.name) == match || ($0.formNames ?? []).map(key).contains(match) }
+        let query = key(name)
+        let matches = forms.filter { $0.accepted.contains(query) }
+        return matches.count == 1 ? matches[0].ingredient : nil
+    }
+
+    /// Spelling corrections and generic product names can suggest a form.
+    /// They never confirm preparation, make quantities available or change a recipe.
+    static func suggestions(for name: String) -> [MealIngredient] {
+        let query = key(name)
+        guard !query.isEmpty, query.count <= 48 else { return [] }
+        let words = Set(query.split(separator: " ").filter { $0.count >= 3 })
+            .subtracting(["raw", "cooked", "dry", "fresh", "crudo", "cruda", "cocido", "cocida", "con", "para"])
+        func rank(_ form: Form) -> Int {
+            if form.hints.contains(query) { return 0 }
+            if form.hints.contains(where: { $0.hasPrefix(query) }) { return 1 }
+            if form.hints.contains(where: { $0.contains(query) || closeSpelling(query, $0) }) { return 2 }
+            if form.hints.contains(where: { !words.isDisjoint(with: $0.split(separator: " ")) }) { return 3 }
+            return 4
+        }
+        return forms.map { ($0.ingredient, rank($0)) }.filter { $0.1 < 4 }
+            .sorted { $0.1 < $1.1 }.map { $0.0 }
+    }
+
+    /// One insertion, omission, replacement or adjacent transposition.
+    private static func closeSpelling(_ query: String, _ label: String) -> Bool {
+        guard min(query.count, label.count) >= 4, abs(query.count - label.count) <= 1 else { return false }
+        let lhs = Array(query), rhs = Array(label)
+        guard let i = lhs.indices.first(where: { $0 >= rhs.count || lhs[$0] != rhs[$0] }) else { return true }
+        if lhs.count > rhs.count { return lhs.dropFirst(i + 1).elementsEqual(rhs.dropFirst(i)) }
+        if rhs.count > lhs.count { return lhs.dropFirst(i).elementsEqual(rhs.dropFirst(i + 1)) }
+        if lhs.dropFirst(i + 1).elementsEqual(rhs.dropFirst(i + 1)) { return true }
+        return i + 1 < lhs.count && lhs[i] == rhs[i + 1] && lhs[i + 1] == rhs[i]
+            && lhs.dropFirst(i + 2).elementsEqual(rhs.dropFirst(i + 2))
     }
 
     /// A name match is a possible dish, never proof of enough food.
@@ -72,9 +159,18 @@ enum ThreeFoods {
         var id: UUID { recipe.id }
     }
 
+    static func hasDuplicates(_ foods: [Food]) -> Bool {
+        let names = foods.filter { !$0.key.isEmpty }.map(\.selectionKey)
+        return Set(names).count != names.count
+    }
+
+    static func canFind(_ foods: [Food]) -> Bool {
+        (2...3).contains(foods.count) && foods.filter({ !$0.key.isEmpty }).count >= 2
+            && foods.allSatisfy(\.valid) && !hasDuplicates(foods)
+    }
+
     private static func checkedEntries(_ foods: [Food]) -> [String: Food]? {
-        guard foods.count == 3, foods.allSatisfy({ !$0.key.isEmpty && $0.valid }),
-              Set(foods.map { ingredient($0.name)?.name ?? $0.key }).count == foods.count else { return nil }
+        guard canFind(foods) else { return nil }
         var result: [String: Food] = [:]
         for food in foods {
             if let item = ingredient(food.name) { result[item.name] = food }
@@ -132,9 +228,8 @@ enum ThreeFoods {
     }
 
     static func unused(_ foods: [Food], for recipe: MealTemplate) -> String? {
-        guard recipe.ingredients.count == 2 else { return nil }
         let used = Set(recipe.ingredients.map(\.name))
-        return foods.first { !used.contains(ingredient($0.name)?.name ?? "") }?.name
+        return foods.first { !$0.key.isEmpty && !used.contains(ingredient($0.name)?.name ?? "") }?.name
     }
 
     struct Addition: Identifiable {
@@ -187,7 +282,7 @@ struct ThreeFoodsLink: View {
         NavigationLink {
             ThreeFoodsView(purchases: purchases)
         } label: {
-            HistoryRouteLabel(threeText("Start with three foods"),
+            HistoryRouteLabel(threeText("Start with two or three foods"),
                               detail: threeText("See what you can cook or what’s missing."),
                               symbol: "fork.knife", tint: DinnerTint.honey)
         }.accessibilityIdentifier("three.start")
@@ -207,6 +302,7 @@ private struct ThreeFoodsView: View {
     @State private var owner: CapturePrivateIdentity?
     @State private var workspace: UUID?
     @State private var foods = Array(repeating: ThreeFoods.Food(), count: 3)
+    @State private var skippedPhotoDuplicate = false
     @State private var showingIdeas = false
     @State private var stove = false
     @State private var addition: ThreeFoods.Addition?
@@ -225,11 +321,6 @@ private struct ThreeFoodsView: View {
         owner != nil && owner == identity && workspace != nil && workspace == ledger.sourceWorkspaceID && ledger.ready
     }
 
-    private var duplicate: Bool {
-        let names = foods.filter { !$0.key.isEmpty }.map { ThreeFoods.ingredient($0.name)?.name ?? $0.key }
-        return Set(names).count != names.count
-    }
-
     var body: some View {
         Group {
             if live {
@@ -238,7 +329,7 @@ private struct ThreeFoodsView: View {
                 Text(tonightText("Refresh before reviewing this match."))
             } else { ProgressView() }
         }
-        .navigationTitle(threeText("Three foods"))
+        .navigationTitle(threeText("Two or three foods"))
         .navigationBarTitleDisplayMode(.inline)
         .privacySensitive()
         .onAppear {
@@ -264,9 +355,9 @@ private struct ThreeFoodsView: View {
     }
 
     private var findDinners: some View {
-        Button(threeText("Find dinners")) { showingIdeas = true }
+        Button(threeText("Find dinners")) { focused = nil; showingIdeas = true }
             .buttonStyle(PrimaryAction(journal: true))
-            .disabled(duplicate || !foods.allSatisfy { !$0.key.isEmpty && $0.valid })
+            .disabled(!ThreeFoods.canFind(foods))
             .accessibilityIdentifier("three.find")
     }
 
@@ -274,8 +365,19 @@ private struct ThreeFoodsView: View {
         WorkingForm {
             Section {
                 HistoryPanel(threeText("What’s in your kitchen?"),
-                             detail: threeText("Choose three foods for two people. Leave amounts blank if you’re unsure. This won’t change your pantry."),
+                             detail: threeText("Pick two foods and add a third if you like. Leave amounts blank if you’re unsure. Your pantry won’t change."),
                              pose: .cook, tint: DinnerTint.honey)
+                ThreeFoodsPhotoButton(availableSlots: foods.filter(\.isBlank).count) { names in
+                    guard live, scene == .active, !showingIdeas else { return }
+                    focused = nil
+                    let updated = ThreeFoods.addingReviewedNames(names, to: foods)
+                    skippedPhotoDuplicate = foods.filter(\.isBlank).count - updated.filter(\.isBlank).count < names.count
+                    foods = updated
+                }
+                if skippedPhotoDuplicate {
+                    Text(threeText("A food from the photo was already here. We kept your original entry."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
             }
             ForEach(foods.indices, id: \.self) { index in
                 ThreeFoodRow(food: $foods[index], purchases: purchases, index: index, focused: $focused)
@@ -285,7 +387,9 @@ private struct ThreeFoodsView: View {
                                        stovetop: false).contains(where: \.needsStove) {
                     Toggle(threeText("I can use a stovetop"), isOn: $stove)
                 }
-                if duplicate { Text(threeText("Choose three different foods.")).foregroundStyle(Theme.warning) }
+                if ThreeFoods.hasDuplicates(foods) {
+                    Text(threeText("Choose different foods. Count each one only once.")).foregroundStyle(Theme.warning)
+                }
             } footer: {
                 Text(threeText("Use what you have today. Include any food you’re saving for later in the total and enter it under Held."))
             }
@@ -317,7 +421,7 @@ private struct ThreeFoodsView: View {
         let hasStoveOption = stove || preview.contains(where: \.needsStove)
         return WorkingForm {
             Section {
-                HistoryPanel(threeText("Dinner for two"), detail: threeText("Based on your three foods only. Check ingredients and any restrictions before cooking."),
+                HistoryPanel(threeText("Dinner for two"), detail: threeText("These ideas use the foods you entered. Check ingredients and any restrictions before cooking."),
                              pose: ready.isEmpty ? .search : .cook, tint: DinnerTint.sage)
                 if hasStoveOption {
                     Toggle(threeText("I can use a stovetop"), isOn: $stove)
@@ -364,7 +468,7 @@ private struct ThreeFoodsView: View {
             }
             if choices.isEmpty && ready.isEmpty && possible.isEmpty {
                 Section {
-                    Text(threeText("No close match yet. Try cooked beans, tortillas and shredded cabbage, or check your amounts and kitchen settings."))
+                    Text(threeText("No close match yet. Check the food names, amounts and kitchen settings, or try another pair."))
                 }
             }
             group(possible, heading: "One item away", symbol: "basket")
@@ -373,7 +477,7 @@ private struct ThreeFoodsView: View {
 
     @ViewBuilder private func unusedFood(for recipe: MealTemplate) -> some View {
         if let name = ThreeFoods.unused(foods, for: recipe) {
-            Label(threeText("Save for later") + " · " + name, systemImage: "leaf")
+            Label(threeText("Unused in this dish") + " · " + name, systemImage: "leaf")
                 .font(.subheadline).foregroundStyle(Theme.secondary)
         }
     }
@@ -528,22 +632,19 @@ private struct ThreeFoodRow: View {
     let focused: FocusState<Int?>.Binding
     var amountOnly = false
 
-    private var options: [MealIngredient] {
-        let all = ThreeFoods.suggestions
-        let filtered = all.filter { ThreeFoods.key($0.name).contains(food.key) }
-        return filtered.isEmpty ? all : filtered
-    }
     private func choose(_ name: String) {
         food = .init(name: name)
         focused.wrappedValue = nil
     }
     var body: some View {
         let label = amountOnly ? food.name : threeText("Food") + " \(index + 1)"
+            + (index == 2 ? " · " + threeText("Optional") : "")
         let match = ThreeFoods.ingredient(food.name)
         Section {
             if !amountOnly {
                 HStack {
                     TextField(label, text: $food.name).textFieldStyle(WorkingInputStyle())
+                        .autocorrectionDisabled()
                         .focused(focused, equals: 3 * index)
                         .accessibilityIdentifier("three.food.\(index)")
                     Menu {
@@ -570,6 +671,9 @@ private struct ThreeFoodRow: View {
                 .onChange(of: food.name) { _, _ in food.amount = ""; food.held = "" }
             }
             if let line = match, let q = line.quantity {
+                if ThreeFoods.key(line.name) != food.key {
+                    Label(line.name, systemImage: "fork.knife").font(.subheadline).foregroundStyle(Theme.secondary)
+                }
                 ViewThatFits(in: .horizontal) {
                     HStack {
                         amount(threeText("Total"), value: $food.amount, offset: 1)
@@ -588,13 +692,19 @@ private struct ThreeFoodRow: View {
                         .foregroundStyle(Theme.secondary)
                 }
             } else if !food.key.isEmpty {
-                Text(threeText("No exact match. Keep this food aside or choose the closest recipe ingredient you can confirm."))
+                let options = ThreeFoods.suggestions(for: food.name)
+                Text(threeText(options.isEmpty
+                    ? "No match yet. Check the spelling or choose a recipe ingredient from the menu."
+                    : "Choose a match only if it’s the food you have, prepared as shown."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
-                ScrollView(.horizontal) {
-                    HStack {
-                        ForEach(options) { line in
-                            Button(line.name) { choose(line.name) }.buttonStyle(.bordered)
-                                .frame(minHeight: 44)
+                if !options.isEmpty {
+                    ScrollView(.horizontal) {
+                        HStack {
+                            ForEach(options) { line in
+                                Button(line.name) { choose(line.name) }.buttonStyle(.bordered)
+                                    .frame(minHeight: 44)
+                                    .accessibilityIdentifier("three.suggestion.\(index)")
+                            }
                         }
                     }
                 }

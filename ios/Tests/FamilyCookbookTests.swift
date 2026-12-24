@@ -5,6 +5,20 @@ import XCTest
 @testable import RoomInTheCart
 
 final class FamilyCookbookTests: XCTestCase {
+    @MainActor func testTitleOnlyCardMakesRoomForHandwritingWithoutInventingInstructions() throws {
+        var card = CookbookCard(id: "handwritten", recipe: ImportedRecipe(title: "Pozole de la abuela"))
+        card.chapter = "Domingos"
+        let document = try XCTUnwrap(PDFDocument(data: FamilyCookbookPDF.render([card])))
+        XCTAssertEqual(document.pageCount, 1)
+        let text = try XCTUnwrap(document.page(at: 0)?.string)
+        for label in ["Pozole de la abuela", "Domingos", "Ingredients", "Ingredientes", "Method", "Preparación"] {
+            XCTAssertTrue(text.contains(label), text)
+        }
+        XCTAssertFalse(text.contains("1. "))
+        card.translation = "A full recipe supplied by the cook"
+        XCTAssertFalse(card.needsWritingSpace)
+    }
+
     @MainActor func testOneBilingualCardReopensWithChosenWordsAndPhotoWithoutPrivateFields() async throws {
         var recipe = ImportedRecipe(title: "Pozole", yieldText: "4 porciones", ingredients: ["2 limones"],
             steps: ["Servir caliente."], sourceURL: "https://example.org/private-link", notes: "private-note")

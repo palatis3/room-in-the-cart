@@ -209,5 +209,53 @@
     "RoomInTheCartTests/ReceiptSplitTests/testSharedRefundCancelsOddCentsAndFreeLineStillRequiresReview",
     "RoomInTheCartTests/ReceiptSplitTests/testMissingPricesNeverActAsFreeItemsAndOverflowBlocksSharing",
     "RoomInTheCartTests/ReceiptSplitTests/testPrivateRequestsSurviveANewPantryReceiptButNeverCrossListsOrLocks"
+  ],
+  "Recognize two ingredients or review photo suggestions before cooking": [
+    "RoomInTheCartTests/DinnerDiscoveryCoverageTests/testEveryOriginalTrioFindsTheSameDinnerWithEitherLanguageBeforeAmounts",
+    "RoomInTheCartTests/DinnerDiscoveryCoverageTests/testOrdinaryPeasNeverStandInForReadyToEatPeas",
+    "RoomInTheCartTests/ThreeFoodsTests/testAllFourPublishedPairsWorkWithTwoFoodsOrAnEmptyThirdRow",
+    "RoomInTheCartTests/ThreeFoodsTests/testTwoNamesGiveAPreviewBeforeCountsAndRespectHoldsEquipmentAndExclusions",
+    "RoomInTheCartTests/ThreeFoodsTests/testOptionalThirdFoodNeverCountsAsSupplyOrSurplus",
+    "RoomInTheCartTests/ThreeFoodsTests/testRegionalNamesMatchWithoutChangingRecipeEditions",
+    "RoomInTheCartTests/ThreeFoodsTests/testSpellingAndGenericLabelsSuggestButNeverConfirmPreparation",
+    "RoomInTheCartTests/ThreeFoodsTests/testReviewedPhotoNamesFillOnlyEmptyRowsAndNeverSupplyAmounts",
+    "RoomInTheCartTests/ThreeFoodsTests/testDecimalKeyboardsAndPastedAmountsDoNotShrinkThousands",
+    "RoomInTheCartTests/ThreeFoodsPhotoTests/testMalformedDataCannotProduceAReview",
+    "RoomInTheCartTests/ThreeFoodsPhotoTests/testCancelledReadDoesNotProcessTheSelectedBytes",
+    "RoomInTheCartTests/ThreeFoodsPhotoTests/testBilingualLabelsTakePriorityAndDiscardSizesBeforeTheReview",
+    "RoomInTheCartTests/ThreeFoodsPhotoTests/testIgnoreNonfoodTextSubstitutesAllergiesAndUnsupportedClasses",
+    "RoomInTheCartTests/ThreeFoodsPhotoTests/testVisualMatchesFillOnlyRemainingPlacesAndNeverAssumePreparation",
+    "RoomInTheCartTests/ThreeFoodsPhotoTests/testCorrectionRequiresFreshConfirmationAndRejectsDuplicateOrNumericalEdits",
+    "RoomInTheCartTests/ThreeFoodsPhotoTests/testOnlyConfirmedNamesReachEmptySlotsAndExistingHoldsStayUntouched",
+    "RoomInTheCartTests/PantryIdeaRequestTests/testNewCodesRankOnlyAfterConsentAndNeverConfusePeaForms",
+    "RoomInTheCartUITests/FreeJourneyUITests/testTwoFoodsOfferDinnerBeforeSetupWithoutAnAmountOrAThirdFood"
+  ],
+  "Review recipe video text and save an original from a friend": [
+    "RoomInTheCartTests/RecipeClipTests/testFrameSelectionBoundsAndNoDuplicateMoments",
+    "RoomInTheCartTests/RecipeClipTests/testVideoTextIsOptInAndKeepsAmountsAndDishBreaksEditable",
+    "RoomInTheCartTests/RecipeClipTests/testRefuseTruncatedPartialOrInvalidMaterialBeforeAppending",
+    "RoomInTheCartTests/RecipeClipTests/testTheSameRiceLineSurvivesAcrossDistinctDishes",
+    "RoomInTheCartTests/RecipeClipTests/testReaderRejectsRemoteSourcesAndBadFiles",
+    "RoomInTheCartTests/FamilyCookbookTests/testTitleOnlyCardMakesRoomForHandwritingWithoutInventingInstructions",
+    "RoomInTheCartTests/PublicDinnerShareTests/testEveryOriginalCanBeFoundByEitherSendersTitleAndSavedByTheRecipient",
+    "RoomInTheCartTests/PublicDinnerShareTests/testIncomingOriginalCannotOverwritePrivateRecipeOrAnotherAdultsBookmark",
+    "RoomInTheCartUITests/TonightUITests/testIncomingOriginalCanBeSavedAndFoundInEitherLanguageWithoutPantrySetup"
+  ],
+  "Use confirmed batch yields for label amounts and bakery orders": [
+    "RoomInTheCartTests/ProteinPerPortionTests/testCommuterUsesSeveralLabelsAndConfirmsActualYield",
+    "RoomInTheCartTests/ProteinPerPortionTests/testUnknownIngredientNeverProducesAPartialBatchAndZeroNeedsAnExplicitEntry",
+    "RoomInTheCartTests/ProteinPerPortionTests/testStrictValuesRejectPrefixesGroupingInconsistentMassAndFractionalYield",
+    "RoomInTheCartTests/ProteinPerPortionTests/testUnitChangesEraseOldQuantitiesAndClearingDropsPrivateFields",
+    "RoomInTheCartTests/ProteinPerPortionTests/testEditsAndIngredientRemovalRequireFreshConfirmation",
+    "RoomInTheCartTests/BakeryBatchTests/testProratesBeforeRoundingAndUsesSellablePiecesInsteadOfServings",
+    "RoomInTheCartTests/BakeryBatchTests/testUnknownCostsInvalidYieldAndFractionalPricesCannotBecomeQuotes",
+    "RoomInTheCartTests/BakeryBatchTests/testCurrencySwitchClearsPricesAndApprovalWithoutConverting",
+    "RoomInTheCartTests/BakeryBatchTests/testOneHundredGramsFromFiveDollarKiloRequiresUnambiguousPackSize",
+    "RoomInTheCartTests/BakeryBatchTests/testNamedOrUnknownCountsRequireDirectUsedCostEvenWithAPlainEditedAmount",
+    "RoomInTheCartTests/BakeryBatchTests/testBuyerCopyExcludesAllSourcesAndNeedsCurrentApproval",
+    "RoomInTheCartTests/BakeryBatchTests/testManualWorksheetRequiresEveryIngredientAndExplicitZeroPackaging"
+  ],
+  "Check a grocery bag against the same two source lists": [
+    "RoomInTheCartTests/TwoHomeShoppingTests/testReviewedChecklistKeepsDuplicateNamesInSeparateBagsAndRejectsStaleOrMissingOwners"
   ]
 }

@@ -26,6 +26,10 @@ struct CookbookCard: Identifiable, Sendable {
     }
 
     var chapterName: String { chapter.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var needsWritingSpace: Bool {
+        ingredients.isEmpty && steps.isEmpty && photo == nil &&
+        translation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
     var textBytes: Int {
         ([title, yield, chapter, note, translation] + ingredients + steps).reduce(0) { $0 + $1.utf8.count }
     }
@@ -84,6 +88,14 @@ enum FamilyCookbookPDF {
                             let length = CTFrameGetVisibleStringRange(frame).length
                             guard length > 0 else { throw ArchiveError.invalidRecipe }
                             offset += length
+                            if offset == text.length, card.needsWritingSpace {
+                                let count = CFArrayGetCount(CTFrameGetLines(frame))
+                                guard count > 0 else { throw ArchiveError.invalidRecipe }
+                                var baseline = CGPoint.zero
+                                CTFrameGetLineOrigins(frame, CFRange(location: count - 1, length: 1), &baseline)
+                                let last = page.height - path.boundingBox.minY - baseline.y
+                                writingSpace(below: last + 32, in: context)
+                            }
                         }
                     }
                 }
@@ -92,6 +104,31 @@ enum FamilyCookbookPDF {
         if let failure { throw failure }
         guard data.count <= 32 * 1024 * 1024 else { throw ArchiveError.tooLarge }
         return data
+    }
+
+    /// A recipe saved as a title can become a handwritten family card.
+    /// Leave long pages intact and never invent ingredients or directions.
+    private static func writingSpace(below top: CGFloat, in context: CGContext) {
+        let available = page.height - 84 - top
+        guard available >= 210 else { return }
+        let labels: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: 13, weight: .bold), .foregroundColor: green
+        ]
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.setStrokeColor(plum.withAlphaComponent(0.3).cgColor)
+        context.setLineWidth(0.8)
+        for (index, heading) in ["Ingredients / Ingredientes", "Method / Preparación"].enumerated() {
+            let y = top + CGFloat(index) * available / 2
+            (heading as NSString).draw(at: CGPoint(x: 54, y: y), withAttributes: labels)
+            let rows = Int((available / 2 - 30) / 31)
+            for row in 1...rows {
+                let baseline = y + 15 + CGFloat(row) * 31
+                context.move(to: CGPoint(x: 54, y: baseline))
+                context.addLine(to: CGPoint(x: page.width - 54, y: baseline))
+            }
+            context.strokePath()
+        }
     }
 
     private static func furniture(_ number: Int) {

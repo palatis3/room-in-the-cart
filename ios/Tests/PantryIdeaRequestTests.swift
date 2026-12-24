@@ -33,6 +33,25 @@ final class PantryIdeaRequestTests: XCTestCase {
         XCTAssertNotEqual(payload.requestID, try options.makePayload(foods, consent: true, now: now).requestID)
     }
 
+    func testNewCodesRankOnlyAfterConsentAndNeverConfusePeaForms() throws {
+        let options = PantryIdeaRequest.Selection(locale: "es", options: [
+            .init(id: UUID(), code: "d16", title: "Private display title", supported: ["eggs", "spinach"]),
+            .init(id: UUID(), code: "d20", title: "Salad", supported: ["ready_peas", "cheese"]),
+            .init(id: UUID(), code: "d29", title: "Skillet", supported: ["peas", "cheese"])
+        ])
+        XCTAssertThrowsError(try options.makePayload(["eggs", "spinach"], consent: false, now: now))
+        let payload = try options.makePayload(["eggs", "spinach"], consent: true, now: now)
+        XCTAssertEqual(payload.version, 2)
+        XCTAssertEqual(payload.ingredients, ["eggs", "spinach"])
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(payload), as: UTF8.self).contains("Private"))
+        XCTAssertEqual(try options.resolve(.init(requestID: payload.requestID, dishes: ["d16"]),
+            for: payload, now: now), [options.options[0]])
+        XCTAssertEqual(options.matches(["peas", "cheese"]).map(\.code), ["d29"])
+        XCTAssertEqual(options.matches(["ready_peas", "cheese"]).map(\.code), ["d20"])
+        XCTAssertEqual(DinnerPatternCatalog.publicDishes.count, 29)
+        XCTAssertNil(DinnerPatternCatalog.publicToken(for: "Spinach for my sister"))
+    }
+
     func testAbsentOrMisconfiguredBuildSettingNeverEnablesRequests() {
         for setting: Any? in [nil, false, true, "true", "", "$(RITC_PANTRY_IDEAS_ONLINE)", "NO"] {
             XCTAssertFalse(PantryIdeaRequest.onlineAllowed(setting: setting))
@@ -82,11 +101,11 @@ final class PantryIdeaRequestTests: XCTestCase {
         XCTAssertEqual(try changed.resolve(reply, for: payload, now: now), [options.options[0]])
         XCTAssertThrowsError(try options.resolve(reply, for: payload, now: now.addingTimeInterval(301)))
         XCTAssertThrowsError(try options.resolve(.init(requestID: UUID(), dishes: []), for: payload, now: now))
-        XCTAssertThrowsError(try options.resolve(.init(version: 2, requestID: payload.requestID, dishes: []), for: payload, now: now))
+        XCTAssertThrowsError(try options.resolve(.init(version: 1, requestID: payload.requestID, dishes: []), for: payload, now: now))
         for invalid in [["d04", "d04"], ["d01"], ["d99"], ["d04", "d03", "d05", "d06"]] {
             XCTAssertThrowsError(try options.resolve(.init(requestID: payload.requestID, dishes: invalid), for: payload, now: now))
         }
-        let extra = #"{"version":1,"requestID":"\#(payload.requestID)","dishes":["d04"],"advice":"unexpected"}"#
+        let extra = #"{"version":2,"requestID":"\#(payload.requestID)","dishes":["d04"],"advice":"unexpected"}"#
         XCTAssertThrowsError(try JSONDecoder().decode(PantryIdeaRequest.Reply.self, from: Data(extra.utf8)))
     }
 }

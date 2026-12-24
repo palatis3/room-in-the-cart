@@ -229,6 +229,11 @@ struct MealReadingActions: View {
                 }.buttonStyle(.borderless).accessibilityIdentifier(identifier)
             }
         }
+        if showsBookmark {
+            PublicDinnerShare(recipe: recipe)
+                .font(.subheadline.weight(.semibold))
+                .frame(minHeight: 44)
+        }
     }
 }
 

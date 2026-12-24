@@ -544,6 +544,150 @@
           }
         }
       }
+    },
+    "Bag %lld · Packed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bag %lld · Packed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bolsa %lld · Empacado"
+          }
+        }
+      }
+    },
+    "Review packed checklist": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review packed checklist"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar la lista de lo empacado"
+          }
+        }
+      }
+    },
+    "Back to both bags": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to both bags"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a las dos bolsas"
+          }
+        }
+      }
+    },
+    "Source list · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source list · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista de origen · %@"
+          }
+        }
+      }
+    },
+    "Choose packed items to copy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose packed items to copy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige qué productos empacados quieres copiar"
+          }
+        }
+      }
+    },
+    "Use the copy to check off items on the original list yourself. This leaves your lists and Apple Reminders unchanged.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the copy to check off items on the original list yourself. This leaves your lists and Apple Reminders unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa la copia como guía para marcar los productos en la lista original. Tus listas y la app Recordatorios de Apple quedan igual."
+          }
+        }
+      }
+    },
+    "Copied on this iPhone for five minutes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied on this iPhone for five minutes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La copia estará disponible en este iPhone durante cinco minutos."
+          }
+        }
+      }
+    },
+    "Copy this checklist": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy this checklist"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar esta lista"
+          }
+        }
+      }
+    },
+    "Clipboard preview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clipboard preview"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista previa de la copia"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

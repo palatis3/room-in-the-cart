@@ -43,7 +43,7 @@ private extension PackedMeal.Equipment {
     }
 }
 
-private struct PackingOrigin: Identifiable {
+struct PackingOrigin: Identifiable {
     let id = UUID()
     let workspace: UUID
     let adult: CapturePrivateIdentity
@@ -66,6 +66,9 @@ struct PackedMealsLink: View {
     @EnvironmentObject private var household: HouseholdModel
     @Environment(\.scenePhase) private var scene
     @State private var origin: PackingOrigin?
+    // The source is a lazy row on Dinners. Keep its path at the same
+    // lifetime as the presentation, independent of changing ledger rows.
+    @State private var path: [PackedMeal.Slot] = []
 
     var body: some View {
         if scene == .active, model.basketPrepAccess(), let workspace = model.localIdeaWorkspaceID,
@@ -78,6 +81,7 @@ struct PackedMealsLink: View {
                 $0.slot.day == today && $0.needsConfirmation && (model.paid || $0.slot.adult == .me)
             }
             Button {
+                path.removeAll()
                 origin = PackingOrigin(workspace: workspace, adult: adult, generation: access.generation, editor: editor)
             } label: {
                 WorkingRouteLabel(packedText("Breakfast & packed lunch"),
@@ -86,8 +90,11 @@ struct PackedMealsLink: View {
             }
             .accessibilityIdentifier("dinner.packedMeals")
             .sheet(item: $origin) { source in
-                NavigationStack {
+                NavigationStack(path: $path) {
                     PackingAgenda(model: model, ledger: ledger, origin: source)
+                        .navigationDestination(for: PackedMeal.Slot.self) { slot in
+                            PackingEditor(model: model, ledger: ledger, origin: source, slot: slot)
+                        }
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
                                 Button(ledgerText("Close")) { origin = nil }
@@ -150,6 +157,15 @@ private struct PackingAgenda: View {
                             } header: { DinnerSectionTitle(packedText("Other days"), symbol: "calendar") }
                         }
                     }
+                    Section {
+                        NavigationLink {
+                            ProteinPerPortionView(model: model, ledger: ledger, origin: origin)
+                        } label: {
+                            WorkingRouteLabel(proteinText("Protein per portion"),
+                                detail: proteinText("Use package labels and the portions you made."), systemImage: "divide.circle")
+                        }
+                        .accessibilityIdentifier("packing.protein")
+                    }
                     if !saved.isEmpty {
                         Section {
                             DisclosureGroup(packedText("Manage saved plans")) {
@@ -177,11 +193,6 @@ private struct PackingAgenda: View {
             } else { Text(dinnerText("Unlock the same private workspace to review this meal.")) }
         }
         .navigationTitle(packedText("Breakfast & packed lunch")).navigationBarTitleDisplayMode(.inline)
-        // A first save replaces the empty row and inserts management controls.
-        // Keep navigation independent of that lazy list row while it changes.
-        .navigationDestination(for: PackedMeal.Slot.self) { slot in
-            PackingEditor(model: model, ledger: ledger, origin: origin, slot: slot)
-        }
     }
 
     private func route(_ slot: PackedMeal.Slot, meal: PackedMeal?, dated: Bool = false) -> some View {
@@ -357,11 +368,11 @@ private struct PackingEditor: View {
                     ForEach(favorites) { favorite in
                         Button(favorite.template.title) {
                             let recipe = favorite.template
-                            draft.title = recipe.title
-                            draft.directions = ([packedFormat("Original recipe · %@ servings", recipe.servings.description)] +
+                            let directions = ([packedFormat("Original recipe · %@ servings", recipe.servings.description)] +
                                 recipe.ingredients.map { $0.name + " · " + dinnerQuantity($0.quantity) } +
                                 (recipe.recipeSteps?.map(\.instruction) ?? []) + [recipe.notes])
                                 .filter { !$0.isEmpty }.joined(separator: "\n")
+                            draft.useIndependentRecipe(title: recipe.title, directions: directions)
                         }
                     }
                 }

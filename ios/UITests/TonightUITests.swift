@@ -14,6 +14,37 @@ import XCTest
         }
         app.terminate()
     }
+    func testIncomingOriginalCanBeSavedAndFoundInEitherLanguageWithoutPantrySetup() throws {
+        let id = "60FAD324-EDB2-472A-B387-829051D61C00"
+        app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Dinners"].waitForExistence(timeout: 10))
+        app.open(try XCTUnwrap(URL(string: "roominthecart-debug://dinner/d28")))
+        let save = app.buttons["dinner.bookmark." + id]
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        XCTAssertEqual(save.label, "Save to Bookmarked ideas")
+        tap(save)
+        XCTAssertTrue(app.staticTexts["Saved privately in Dinners → Bookmarked ideas."].waitForExistence(timeout: 8))
+        tap(app.buttons["publicDinner.done"])
+        app.terminate()
+
+        app.launchArguments = ["--ui-testing", "-AppleLanguages", "(es-MX)", "-AppleLocale", "es_MX"]
+        app.launch()
+        tap(app.tabBars.buttons["Cenas"])
+        tap(app.buttons["dinner.savedRecipes"])
+        let saved = app.buttons["dinner.savedRecipe." + id]
+        reveal(saved)
+        XCTAssertTrue(saved.label.contains("Sándwiches de atún"))
+        tap(app.navigationBars.buttons.element(boundBy: 0))
+        tap(app.buttons["dinner.originalRecipes"])
+        let search = app.textFields["publicDinner.search"]
+        tap(search)
+        search.typeText("Tuna sandwiches\n")
+        tap(app.buttons["publicDinner.open.d28"])
+        XCTAssertTrue(app.buttons["publicDinner.share.d28"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["dinner.bookmark." + id].isSelected)
+    }
+
     func testBookmarkOriginalBeforePantrySetupReopensInSpanish() {
         let bowl = "60FAD324-EDB2-472A-B387-829051D60100"
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]

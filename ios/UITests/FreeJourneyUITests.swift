@@ -569,10 +569,16 @@ import XCTest
         tap(element("dinnerStartPickup"))
         fill("Thursday groceries", into: "ledgerShopName")
         tap(element("ledgerCreateShop"))
+        XCTAssertTrue(app.buttons["ledgerCreateShop"].waitForNonExistence(timeout: 10))
         func openBag() {
-            tap(app.buttons["dinner.packedMeals"])
+            // The save dismisses a sheet and replaces the Dinners root. A
+            // drag during that transition can scroll past the first section.
+            let route = app.buttons["dinner.packedMeals"]
+            XCTAssertTrue(route.waitForExistence(timeout: 12))
+            tapVisibleFormRow(route, marker: "PACKING_AGENDA")
+            XCTAssertTrue(app.navigationBars["Breakfast & packed lunch"].waitForExistence(timeout: 10))
             let lunch = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "packing.lunch.me.")).firstMatch
-            tap(lunch)
+            tapVisibleFormRow(lunch, marker: "PACKING_LUNCH")
         }
         openBag()
         fill("Pita and hummus", into: "packing.title", requireDone: true)
@@ -599,6 +605,29 @@ import XCTest
         reveal(morning)
         XCTAssertFalse(app.buttons["packing.confirm"].exists)
         XCTAssertFalse(pack.exists)
+    }
+
+    func testTwoFoodsOfferDinnerBeforeSetupWithoutAnAmountOrAThirdFood() {
+        launch(reset: true)
+        tap(app.pantryTab)
+        tap(app.buttons["three.start"])
+        for (index, name) in ["Tomatoes", "Eggs"].enumerated() {
+            let field = app.textFields["three.food.\(index)"]
+            let center = CGVector(dx: 0.5, dy: 0.5)
+            reveal(field, requiredHit: center)
+            field.coordinate(withNormalizedOffset: center).tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            field.typeText(name)
+            tap(app.buttons["Done"].firstMatch)
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        }
+        tap(app.buttons["three.find"])
+        let first = app.staticTexts.matching(identifier: "three.preview.title").firstMatch
+        reveal(first)
+        XCTAssertTrue(first.label.contains("Tomato and egg scramble"))
+        XCTAssertFalse(app.buttons["three.review"].exists)
+        XCTAssertFalse(app.buttons["three.add"].exists)
+        capture("Two names show a dinner before counting or shopping")
     }
 
     func testSpanishThreeFoodsKeepsUnknownAmountsOffTheListAtLargestText() {

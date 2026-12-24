@@ -9,11 +9,14 @@ enum PantryIdeaRequest {
         "dry_pasta": "Dry pasta", "tomato_sauce": "Tomato sauce", "peas": "Peas",
         "tortillas": "Tortillas", "cabbage": "Cabbage", "ground_beef": "Ground beef",
         "eggs": "Eggs", "cheese": "Cheese", "salsa": "Salsa", "bread": "Bread",
-        "tomato": "Tomato", "tuna": "Tuna", "potatoes": "Potatoes"
+        "tomato": "Tomato", "tuna": "Tuna", "potatoes": "Potatoes",
+        "spinach": "Spinach", "ready_peas": "Ready-to-eat peas"
     ]
 
+    static let catalogVersion = 2
+
     struct Payload: Encodable, Sendable {
-        let version = 1
+        let version = PantryIdeaRequest.catalogVersion
         let requestID: UUID
         let issuedAt: Int64
         let consent = true
@@ -41,7 +44,7 @@ enum PantryIdeaRequest {
             dishes = try values.decode([String].self, forKey: .dishes)
         }
         private enum CodingKeys: CodingKey { case version, requestID, dishes }
-        init(version: Int = 1, requestID: UUID, dishes: [String]) {
+        init(version: Int = PantryIdeaRequest.catalogVersion, requestID: UUID, dishes: [String]) {
             self.version = version
             self.requestID = requestID
             self.dishes = dishes
@@ -92,7 +95,7 @@ enum PantryIdeaRequest {
             let tokens = Set(payload.ingredients)
             guard payload.locale == locale, tokens.count == payload.ingredients.count,
                   tokens.isSubset(of: offered), (2...8).contains(tokens.count),
-                  reply.requestID == payload.requestID, reply.version == 1, reply.dishes.count <= 3,
+                  reply.requestID == payload.requestID, reply.version == payload.version, reply.dishes.count <= 3,
                   Set(reply.dishes).count == reply.dishes.count,
                   reply.dishes.allSatisfy({ code in
                       guard let names = DinnerPatternCatalog.publicDishes[code] else { return false }

@@ -539,7 +539,7 @@ extension TonightMealModelTests {
 
     func testSkilletUsesOnlyReviewedPublicVocabularyAndConfirmedStock() async throws {
         let recipe = try XCTUnwrap(DinnerPatternCatalog.patterns.first { DinnerPatternCatalog.publicCode(for: $0) == "d04" })
-        XCTAssertEqual(DinnerPatternCatalog.publicDishes.count, 15)
+        XCTAssertEqual(DinnerPatternCatalog.publicDishes.count, 29)
         XCTAssertEqual(DinnerPatternCatalog.publicDishes["d04"], ["ground_beef", "peas", "corn"])
         XCTAssertEqual(recipe.ingredients.map { $0.quantity?.unit }, [.ounce, .cup, .cup])
         XCTAssertEqual(recipe.ingredients.map { $0.quantity?.amount }, [try Rational(8), try Rational(1, 2), try Rational(1, 2)])
@@ -1002,18 +1002,12 @@ extension TonightMealModelTests {
         XCTAssertTrue(model.discoveryIdeas.isEmpty)
         let spanishBundle = try XCTUnwrap(Bundle(url: XCTUnwrap(Bundle.main.url(forResource: "es", withExtension: "lproj"))))
         let spanish = DinnerPatternCatalog.templates { spanishBundle.localizedString(forKey: $0, value: nil, table: "Dinners") }
-        XCTAssertEqual(spanish.count, 28)
+        XCTAssertEqual(spanish.count, 29)
         XCTAssertEqual(spanish.map(\.id), DinnerPatternCatalog.patterns.map(\.id))
         for (index, recipe) in DinnerPatternCatalog.patterns.enumerated() {
             try spanish[index].validate()
             let share = try XCTUnwrap(DinnerPatternCatalog.shareCode(for: recipe))
             XCTAssertEqual(share, String(format: "d%02d", index + 1))
-            if index >= 15 {
-                // The new offline recipes have share IDs but no network-ranker contract.
-                XCTAssertNil(DinnerPatternCatalog.publicCode(for: recipe))
-                XCTAssertNil(DinnerPatternCatalog.publicDishes[share])
-                continue
-            }
             let code = try XCTUnwrap(DinnerPatternCatalog.publicCode(for: recipe))
             XCTAssertEqual(code, share)
             let tokens = try XCTUnwrap(DinnerPatternCatalog.publicDishes[code])

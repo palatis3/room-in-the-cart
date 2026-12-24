@@ -1,5 +1,6 @@
 import CoreDomain
 import SwiftUI
+import UIKit
 
 struct TwoHomeShoppingSheet: View {
     @ObservedObject var model: LedgerModel
@@ -32,6 +33,7 @@ private struct TwoHomeEntry: View {
     @State private var names: [UUID: String] = [:]
     @State private var empty = false
     @State private var ending = false
+    @State private var reviewing: UUID?
     var pantry = ShoppingDinnerPantry()
 
     private var available: Bool {
@@ -47,7 +49,15 @@ private struct TwoHomeEntry: View {
                 if let walk {
                     if walk.isCurrent(workspaceID: model.sourceWorkspaceID, revision: model.revision, selected: first.id),
                        walk.homes.allSatisfy({ pickup.canEditPrivateShoppingList($0.id) }) {
-                        TwoHomeWalkView(walk: walk, close: close)
+                        if let owner = reviewing {
+                            if let checklist = currentChecklist(for: owner) {
+                                TwoHomeChecklistReview(checklist: checklist, refresh: { currentChecklist(for: owner) },
+                                                       finish: { reviewing = nil })
+                                    .id(owner)
+                            } else { unavailable }
+                        } else {
+                            TwoHomeWalkView(walk: walk, close: close, review: { reviewing = $0 })
+                        }
                     } else { unavailable }
                 } else { setup(first) }
             } else { unavailable }
@@ -66,6 +76,13 @@ private struct TwoHomeEntry: View {
             Button(twoHomeText("End walk"), role: .destructive, action: close)
             Button(ledgerText("Cancel"), role: .cancel) {}
         }
+    }
+
+    private func currentChecklist(for owner: UUID) -> TwoHomeShopping.Checklist? {
+        guard reviewing == owner, available, let walk,
+              walk.homes.allSatisfy({ pickup.canEditPrivateShoppingList($0.id) }) else { return nil }
+        return walk.checklist(for: owner, in: model.workspace, workspaceID: model.sourceWorkspaceID,
+                              revision: model.revision, adultAuthorized: authorize() && !household.guardianChildOnly)
     }
 
     private var unavailable: some View {
@@ -130,6 +147,7 @@ private struct TwoHomeEntry: View {
 private struct TwoHomeWalkView: View {
     let walk: TwoHomeShopping
     let close: () -> Void
+    let review: (UUID) -> Void
     @FocusState private var editing: TwoHomeShopping.Row.ID?
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var height
@@ -281,11 +299,76 @@ private struct TwoHomeWalkView: View {
                 if walk.stage == .checking { checkRow(row) }
                 else { grocery(row) }
             }
+            if walk.stage == .summary, !summary.picked.isEmpty {
+                Button { review(home.id) } label: {
+                    ShopActionLabel(twoHomeText("Review packed checklist"), detail: home.label, systemImage: "checklist")
+                }.accessibilityIdentifier("twoHomes.review.\(home.number)")
+            }
             if !summary.missed.isEmpty {
                 DisclosureGroup(twoHomeFormat("Not picked · %lld", Int64(summary.missed.count))) {
                     ForEach(summary.missed) { row in grocery(row) }
                 }
             }
         } header: { owner(home) }
+    }
+}
+
+private struct TwoHomeChecklistReview: View {
+    let checklist: TwoHomeShopping.Checklist
+    let refresh: () -> TwoHomeShopping.Checklist?
+    let finish: () -> Void
+    @State private var omitted = Set<TwoHomeShopping.Row.ID>()
+    @State private var copied = false
+    @State private var changed = false
+
+    var body: some View {
+        let selection = Set(checklist.items.map(\.id)).subtracting(omitted)
+        WorkingForm {
+            Button(action: finish) {
+                Label(twoHomeText("Back to both bags"), systemImage: "chevron.backward")
+            }
+            ShopHeading(checklist.bag, detail: twoHomeFormat("Source list · %@", checklist.source), pose: .checked)
+            Section {
+                ForEach(checklist.items) { item in
+                    Toggle(isOn: Binding(get: { !omitted.contains(item.id) }, set: { include in
+                        if include { omitted.remove(item.id) } else { omitted.insert(item.id) }
+                        copied = false
+                    })) { Text(verbatim: item.text) }
+                    .toggleStyle(LabeledRowToggleStyle())
+                }
+            } header: {
+                Text(twoHomeText("Choose packed items to copy"))
+            } footer: {
+                Text(twoHomeText("Use the copy to check off items on the original list yourself. This leaves your lists and Apple Reminders unchanged."))
+            }
+            if let preview = checklist.text(for: selection) {
+                Section {
+                    Text(verbatim: preview)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .shopPaper()
+                    if changed {
+                        Text(twoHomeText("Reopen both lists to start a new walk.")).foregroundStyle(Theme.error)
+                    } else if copied {
+                        Label(twoHomeText("Copied on this iPhone for five minutes."), systemImage: "checkmark.circle")
+                            .accessibilityAddTraits(.updatesFrequently)
+                    } else {
+                        Button(twoHomeText("Copy this checklist")) {
+                            guard let fresh = refresh(), fresh == checklist,
+                                  selection == Set(fresh.items.map(\.id)).subtracting(omitted),
+                                  fresh.text(for: selection) == preview else {
+                                changed = true
+                                return
+                            }
+                            UIPasteboard.general.setItems([["public.utf8-plain-text": preview]],
+                                options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
+                            copied = true
+                        }.buttonStyle(PrimaryAction())
+                        .accessibilityIdentifier("twoHomes.copy.\(checklist.number)")
+                    }
+                } header: { Text(twoHomeText("Clipboard preview")) }
+            }
+            Button(twoHomeText("Back to both bags"), action: finish)
+        }.privacySensitive()
     }
 }

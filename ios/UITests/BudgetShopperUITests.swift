@@ -25,7 +25,19 @@ import XCTest
         let tab = app.tabBars.buttons["Shop"]
         let sideTab = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier == %@", "Shop", "cart")).firstMatch
         tap(tab.waitForExistence(timeout: 5) ? tab : sideTab)
-        for key in ["milk", "eggs", "tortillas", "bread", "apples"] {
+        let staples = ["milk", "eggs", "tortillas", "bread", "apples"]
+        for key in staples {
+            let chip = app.buttons["quickGrocery.starter." + key]
+            XCTAssertTrue(chip.waitForExistence(timeout: 8))
+            XCTAssertGreaterThanOrEqual(chip.frame.minX, app.frame.minX)
+            XCTAssertLessThanOrEqual(chip.frame.maxX, app.frame.maxX)
+            XCTAssertGreaterThanOrEqual(chip.frame.height, 44)
+        }
+        let shelf = XCTAttachment(screenshot: app.screenshot())
+        shelf.name = "Five starter groceries fit without a horizontal swipe"
+        shelf.lifetime = .keepAlways
+        add(shelf)
+        for key in staples {
             tap(app.buttons["quickGrocery.starter." + key])
             expectText("quickGrocery.added", key.capitalized)
         }

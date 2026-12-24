@@ -35,6 +35,7 @@ private struct BookmarkScope: Equatable {
 
 struct CatalogRecipeBookmarkButton: View {
     let recipe: MealTemplate
+    private let saveTitle: String?
     private var access = BookmarkAccess()
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var removeFor: CatalogRecipeBookmark?
@@ -42,9 +43,16 @@ struct CatalogRecipeBookmarkButton: View {
     @State private var notice: String?
     @State private var saving = false
 
-    init(recipe: MealTemplate) { self.recipe = recipe }
+    init(recipe: MealTemplate, saveTitle: String? = nil) {
+        self.recipe = recipe
+        self.saveTitle = saveTitle
+    }
 
     var body: some View {
+        content.onChange(of: access.scope) { _, _ in notice = nil; removeFor = nil; removed = nil }
+    }
+
+    @ViewBuilder private var content: some View {
         if let origin = access.scope {
             let reference = CatalogRecipeBookmark(owner: origin.adult.mealFeedbackOwner, recipeID: recipe.id, revision: recipe.revision)
             let saved = access.ledger.workspace.catalogRecipeBookmarks.contains(reference)
@@ -55,7 +63,8 @@ struct CatalogRecipeBookmarkButton: View {
                         if saved { removeFor = reference }
                         else { Task { await change(reference, origin: origin, removing: false) } }
                     } label: {
-                        let action = bookmarkText(saved ? "Bookmarked" : removed == reference ? "Undo removal" : "Bookmark idea")
+                        let action = saved ? bookmarkText("Bookmarked") : removed == reference
+                            ? bookmarkText("Undo removal") : (saveTitle ?? bookmarkText("Bookmark idea"))
                         Group {
                             if typeSize.isAccessibilitySize {
                                 Text(verbatim: action)
@@ -93,8 +102,13 @@ struct CatalogRecipeBookmarkButton: View {
                     if notice != nil && access.ledger.hasPendingSave {
                         LedgerSaveStatus(model: access.ledger, showsLastSave: false)
                     }
-                }.onChange(of: access.scope) { _, _ in notice = nil; removeFor = nil; removed = nil }
+                }
+            } else if saveTitle != nil {
+                Text(bookmarkText("This recipe version is unavailable.")).foregroundStyle(Theme.secondary)
             }
+        } else if saveTitle != nil {
+            Text(publicDinnerText("Open your private workspace to save this recipe."))
+                .font(.footnote).foregroundStyle(Theme.secondary)
         }
     }
 
@@ -139,6 +153,16 @@ struct SavedCatalogRecipesLink: View {
                 WorkingRouteLabel(bookmarkText("Bookmarked ideas"), detail: detail(count),
                                   systemImage: count > 0 ? "bookmark.fill" : "bookmark")
             }.privacySensitive().accessibilityIdentifier("dinner.savedRecipes")
+            NavigationLink {
+                if access.scope == origin {
+                    PublicDinnerCatalog().id(origin.generation)
+                } else {
+                    Text(bookmarkText("Reopen Bookmarked ideas in your private workspace."))
+                }
+            } label: {
+                WorkingRouteLabel(publicDinnerText("Original recipes"),
+                                  detail: publicDinnerText("Find a recipe by title or ingredient."), systemImage: "book")
+            }.accessibilityIdentifier("dinner.originalRecipes")
         }
     }
 }
@@ -158,8 +182,10 @@ private struct SavedCatalogRecipesView: View {
             if access.scope == origin {
                 let rows = access.bookmarks(for: origin)
                 let visible = rows.filter { reference in
-                    query.isEmpty || reference.recipe(in: DinnerPatternCatalog.readableEditions, workspace: access.ledger.workspace)?
-                        .matchesRecipeSearch(query) == true
+                    if query.isEmpty { return true }
+                    guard let recipe = reference.recipe(in: DinnerPatternCatalog.readableEditions,
+                                                        workspace: access.ledger.workspace) else { return false }
+                    return PublicDinnerLink(recipe: recipe)?.matches(query) ?? recipe.matchesRecipeSearch(query)
                 }
                 JournalList {
                     if rows.isEmpty {

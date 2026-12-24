@@ -15,6 +15,8 @@ func twoHomeFormat(_ key: String, _ arguments: CVarArg...) -> String {
 @MainActor @Observable final class TwoHomeShopping {
     struct Home: Identifiable {
         let id: UUID
+        let sourceRevision: UUID
+        let sourceLabel: String
         let number: Int
         let name: String
         let currency: Currency
@@ -44,6 +46,26 @@ func twoHomeFormat(_ key: String, _ arguments: CVarArg...) -> String {
         let unpriced: Int
     }
 
+    /// Reminders imports retain titles only. Keep the private list and alias
+    /// on the review screen. Copy only the bag number and selected groceries.
+    struct Checklist: Equatable {
+        struct Item: Identifiable, Equatable {
+            let id: Row.ID
+            let text: String
+        }
+        let bag: String
+        let number: Int
+        let source: String
+        let items: [Item]
+
+        func text(for selection: Set<Row.ID>) -> String? {
+            guard !selection.isEmpty, selection.isSubset(of: Set(items.map(\.id))) else { return nil }
+            let heading = twoHomeFormat("Bag %lld · Packed", Int64(number))
+            let lines = items.filter { selection.contains($0.id) }.map { "✓ " + $0.text }
+            return ([heading] + lines).joined(separator: "\n")
+        }
+    }
+
     enum Stage { case picking, checking, summary }
     let homes: [Home]
     let aisles: [Aisle]
@@ -64,6 +86,7 @@ func twoHomeFormat(_ key: String, _ arguments: CVarArg...) -> String {
     init?(workspace: LedgerWorkspace, workspaceID: UUID, revision: Int64, first: UUID, second: UUID,
           names: [UUID: String] = [:], coveredOnFirst: Set<UUID> = [], review: [UUID: Set<UUID>] = [:]) {
         guard first != second, workspace.selectedShopID == first,
+              Set(workspace.shops.map(\.id)).count == workspace.shops.count,
               let a = workspace.shops.first(where: { $0.id == first }),
               let b = workspace.shops.first(where: { $0.id == second }) else { return nil }
         self.workspaceID = workspaceID
@@ -78,9 +101,9 @@ func twoHomeFormat(_ key: String, _ arguments: CVarArg...) -> String {
         }
         for shop in [a, b] {
             let alias = names[shop.id]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let home = Home(id: shop.id, number: owners.count + 1,
-                name: alias.isEmpty ? privateListLabel(shop, among: workspace.shops) : alias,
-                currency: shop.basis.currency)
+            let source = privateListLabel(shop, among: workspace.shops)
+            let home = Home(id: shop.id, sourceRevision: shop.revisionID, sourceLabel: source,
+                number: owners.count + 1, name: alias.isEmpty ? source : alias, currency: shop.basis.currency)
             let rules = shop.listExclusions
             // Only the selected list has a live pantry projection. Historical
             // stock choices and cook omissions can prompt review, never hide a row.
@@ -120,6 +143,26 @@ func twoHomeFormat(_ key: String, _ arguments: CVarArg...) -> String {
 
     func isCurrent(workspaceID: UUID?, revision: Int64, selected: UUID?) -> Bool {
         self.workspaceID == workspaceID && self.revision == revision && selected == homes.first?.id
+    }
+
+    func checklist(for owner: UUID, in workspace: LedgerWorkspace, workspaceID: UUID?,
+                   revision: Int64, adultAuthorized: Bool) -> Checklist? {
+        guard adultAuthorized, stage == .summary, checked == picked,
+              isCurrent(workspaceID: workspaceID, revision: revision, selected: workspace.selectedShopID),
+              let home = homes.first(where: { $0.id == owner }) else { return nil }
+        // Both bindings matter even for a single copy. Never infer an owner
+        // from a duplicate display name or a restored list's row identifiers.
+        for binding in homes {
+            let matches = workspace.shops.filter { $0.id == binding.id }
+            guard matches.count == 1, let shop = matches.first, shop.revisionID == binding.sourceRevision,
+                  privateListLabel(shop, among: workspace.shops) == binding.sourceLabel else { return nil }
+        }
+        let items = (rowsByHome[owner] ?? []).filter { checked.contains($0.id) }.map { row in
+            let text = row.grocery.text(includePack: false).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            return Checklist.Item(id: row.id, text: text)
+        }
+        guard !items.isEmpty else { return nil }
+        return Checklist(bag: home.label, number: home.number, source: home.sourceLabel, items: items)
     }
 
     func toggle(_ id: Row.ID) {

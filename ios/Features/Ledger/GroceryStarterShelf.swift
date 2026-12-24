@@ -61,46 +61,63 @@ struct GroceryStarterButtons: View {
     let recent: [String]
     let listed: [String]
     let add: (String) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    // Horizontal scrolling left half-visible actions beside the screen edge.
+    // Wrap the shelf as the phone gets narrower or the shopper increases type.
+    private var columns: [GridItem] {
+        if typeSize.isAccessibilitySize { return [GridItem(.flexible())] }
+        return [GridItem(.adaptive(minimum: typeSize >= .xxLarge ? 132 : 94), spacing: 8)]
+    }
 
     var body: some View {
         let choices = GroceryStarterShelf.available(recent: recent, listed: listed)
         if !choices.quick.isEmpty {
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    if !choices.byAisle.isEmpty {
-                        Menu {
-                            ForEach(GroceryDepartment.allCases, id: \.self) { aisle in
-                                let group = choices.byAisle.filter { $0.aisle == aisle }
-                                if !group.isEmpty {
-                                    Section(aisle.label(spanish: GroceryDepartment.usesSpanish)) {
-                                        ForEach(group) { item in
-                                            Button(item.name) { add(item.name) }
-                                                .accessibilityIdentifier("quickGrocery.aisle.\(item.id)")
-                                        }
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
+                if !choices.byAisle.isEmpty {
+                    Menu {
+                        ForEach(GroceryDepartment.allCases, id: \.self) { aisle in
+                            let group = choices.byAisle.filter { $0.aisle == aisle }
+                            if !group.isEmpty {
+                                Section(aisle.label(spanish: GroceryDepartment.usesSpanish)) {
+                                    ForEach(group) { item in
+                                        Button(item.name) { add(item.name) }
+                                            .accessibilityIdentifier("quickGrocery.aisle.\(item.id)")
                                     }
                                 }
                             }
-                        } label: {
-                            Image(systemName: "square.grid.2x2")
-                                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                         }
-                        .accessibilityLabel(listCostText("Browse groceries by aisle"))
-                        .accessibilityIdentifier("quickGrocery.aisles")
+                    } label: {
+                        Image(systemName: "square.grid.2x2")
+                            .foregroundStyle(Theme.action)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+                            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.controlEdge))
+                            .contentShape(Rectangle())
                     }
-                    ForEach(choices.quick) { item in
-                        Button {
-                            add(item.name)
-                        } label: {
-                            Label(item.name, systemImage: "plus")
-                                .font(.subheadline.weight(.medium)).lineLimit(1)
-                                .padding(.horizontal, 10).frame(minHeight: 44)
-                                .background(Theme.selection, in: Capsule())
-                                .contentShape(Capsule())
+                    .accessibilityLabel(listCostText("Browse groceries by aisle"))
+                    .accessibilityIdentifier("quickGrocery.aisles")
+                }
+                ForEach(choices.quick) { item in
+                    Button {
+                        add(item.name)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "plus").font(.caption.weight(.semibold))
+                                .accessibilityHidden(true)
+                            Text(verbatim: item.name)
+                                .font(.subheadline.weight(.semibold))
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel(listCostFormat("Add %@", item.name))
-                        .accessibilityIdentifier("quickGrocery.starter.\(item.id)")
+                        .foregroundStyle(Theme.onSelection)
+                        .padding(.horizontal, 6).padding(.vertical, 5)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Theme.selection, in: RoundedRectangle(cornerRadius: 16))
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(listCostFormat("Add %@", item.name))
+                    .accessibilityIdentifier("quickGrocery.starter.\(item.id)")
                 }
             }
             .privacySensitive()

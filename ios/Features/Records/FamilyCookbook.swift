@@ -112,6 +112,10 @@ private struct FamilyCookbook: View {
     private func cardEditor(_ card: Binding<CookbookCard>) -> some View {
         let id = card.wrappedValue.id
         return Section {
+            if card.wrappedValue.needsWritingSpace {
+                Label(cookbookText("Only a title? The printed card leaves room to write the recipe by hand."),
+                      systemImage: "pencil").font(.subheadline).foregroundStyle(Theme.secondary)
+            }
             TextField(cookbookText("Chapter, such as Sunday dinners"), text: card.chapter)
                 .focused($editing)
                 .accessibilityIdentifier("cookbook.chapter")
