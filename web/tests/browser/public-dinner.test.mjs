@@ -25,6 +25,8 @@ test('a phone recipient can shop, cook and start another dinner without sending 
   await page.goto(origin + '/dinner/d05#token=fictional');
   await page.getByRole('heading', {name: 'Tacos de carne molida y elote'}).waitFor();
   assert.equal(page.url(), origin + '/dinner/d05');
+  const servings = await page.getByRole('combobox').boundingBox();
+  assert.ok(servings && servings.height >= 44 && servings.width >= 44);
   await page.getByRole('combobox').selectOption('3');
   await page.getByRole('checkbox', {name: /Granos de maíz/}).check();
   await page.getByRole('button', {name: /Copiar lo que falta/}).click();

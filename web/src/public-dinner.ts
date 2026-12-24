@@ -130,7 +130,9 @@ export function mountPublicDinner(root: HTMLElement): boolean {
         if (recheck) root.querySelector('[role=status]')!.textContent =
           t('Amounts changed. Check what you have again.', 'Cambiaron las cantidades. Vuelve a marcar lo que tienes.');
       };
-      portions.append(select);
+      const servingsControl = el('span', undefined, 'dinner-servings');
+      servingsControl.append(select);
+      portions.append(servingsControl);
       facts.append(el('span', dish.minutes + ' min'), portions);
       main.append(facts, ingredients(dish));
 

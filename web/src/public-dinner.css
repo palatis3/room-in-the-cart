@@ -16,7 +16,36 @@
 }
 .dinner-facts { margin-top: 1rem; justify-content: space-between; font-weight: 600; color: var(--accent); }
 .dinner-facts label { margin: 0; min-height: 44px; }
-.dinner-facts select { width: auto; padding: .5rem 1rem; background: var(--selection); color: var(--on-selection); }
+.dinner-servings { display: inline-flex; position: relative; }
+.dinner-facts select {
+  appearance: none;
+  width: auto;
+  min-width: 4.6rem;
+  padding: .5rem 2.25rem .5rem .95rem;
+  min-height: 44px;
+  background: var(--selection);
+  color: var(--on-selection);
+  border: 1px solid var(--control-edge);
+  border-radius: .85rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.dinner-servings::after {
+  content: "";
+  position: absolute;
+  right: 1rem;
+  bottom: calc(50% - .11rem);
+  width: .45rem;
+  height: .45rem;
+  border: solid var(--on-selection);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .dinner-facts select { appearance: auto; }
+  .dinner-servings::after { content: none; }
+}
 .public-dinner .card { margin-block: 1rem 1.75rem; }
 .public-dinner p { margin: .5rem 0 .75rem; color: var(--secondary); }
 .public-dinner .checkbox { margin: 0; padding: .85rem 0; border-top: 1px solid var(--divider); }
