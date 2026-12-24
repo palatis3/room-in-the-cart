@@ -75,3 +75,15 @@ Host/SDK integration evidence is recorded separately. No physical-device, simula
 
 
 Barcode compatibility: use the current Vision detector first. If it errors or finds no valid codes, make at most one supported revision-2 pass using each stage's supported CPU device. This addresses the iOS 27 simulator inference-context failure reproduced with generated QR images. Cancellation is checked between passes; both results remain untrusted identifiers requiring manual matching. The test retains its exact payload assertion. This simulator evidence does not certify physical camera conditions.
+
+## Several dishes from one post
+
+From Dinners → **Import and use recipes** → **Import several dishes from a post**, paste a caption or select screenshots in order. The picker supplies only selected images. The app runs Vision on this iPhone and keeps the editable text in the sheet. A line containing `---` separates screenshots. Remove that line to join a recipe that spans two screenshots. Links remain text. The post reader never opens them.
+
+Each dish starts unchecked. Edits revoke its approval. Free allows three approved dishes per post and Household allows twelve. The existing single-recipe, file import and favorite limits still apply independently. **Review groceries and pack prices** uses one batch of each approved recipe, with no inference about missing servings. Only named ingredients and measured totals reach the shopping review. Unclear or compound amounts stay visible as omissions. The separate library review keeps source links, notes and ingredients, including unmeasured ones. Saving still requires confirmation there.
+
+### Simulated shopper walkthrough
+
+A shopper preparing three dinners has no pantry counts. Choose **Try a three-dish example**. Approve the rice bowls, bean tacos and rice with beans. The last dish has no serving count. Leave salt unmeasured. Expect four grocery rows, including two cups each of cooked rice and cooked beans. Salt stays off the list. Enter a two-cup pack of rice at $3.50. Expect one pack and a $3.50 partial estimate, with the remaining prices unknown. Approve the destination, then return and review all three private recipes. Confirm that the list contains no link or instructions and that a second library import recognizes the existing copies.
+
+Repeat in Spanish, then try two screenshots of one recipe and a third of another. Check the words Vision flagged, remove the extra separator and verify that exactly two dishes appear. Compare against separate imports using elapsed time, incorrect merges, missed quantities and approved recipes represented in the final list. Device OCR quality and shopper timing still require a hands-on test.

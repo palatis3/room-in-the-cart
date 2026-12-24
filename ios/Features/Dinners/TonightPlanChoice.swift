@@ -613,7 +613,13 @@ struct SavedDinnerHandoffView: View {
             invalidateProductChoice()
             review = nil
             error = nil
-        } label: { Label(dinnerText("Shop without planning a dinner"), systemImage: "checklist") }
+        } label: {
+            Label(dinnerText("Shop without planning a dinner"), systemImage: "checklist")
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
         .accessibilityIdentifier("dinner.handoff.select")
     }
 

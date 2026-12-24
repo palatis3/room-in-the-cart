@@ -205,7 +205,10 @@ struct RecordsToolsView: View {
             }
             if recipeLibraryOnly {
                 Section {
-                    if let liveLedger, liveLedger.ready { DinnerPasteRecipeButton(ledger: liveLedger) }
+                    if let liveLedger, liveLedger.ready {
+                        DinnerPasteRecipeButton(ledger: liveLedger)
+                        MealPrepPostButton(ledger: liveLedger, records: model)
+                    }
                     recipePageButton
                     manualRecipeButton
                     recipeFileButton
@@ -271,6 +274,9 @@ struct RecordsToolsView: View {
         Section(recordsText("Saved recipes")) {
             let recipes = model.recoveredRecords.filter { $0.record.kind == .recipe && $0.record.nativePayload != nil }
             if recipes.isEmpty { Text(recordsText("No saved recipes yet.")) }
+            if !recipes.isEmpty {
+                FamilyCookbookButton(model: model, recipes: recipes)
+            }
             let categories = Set(recipes.flatMap { recipe($0.record)?.categories ?? [] }).sorted()
             if !categories.isEmpty {
                 Picker(recordsText("Cookbook category"), selection: $libraryCategory) {

@@ -465,13 +465,15 @@ struct LedgerLineEditor: View {
     var body: some View {
         WorkingForm {
             Section {
-                WorkingField(ledgerText("Item name"), onTitleTap: { focusedField = "name" }) {
+                WorkingField(ledgerText("Item name")) {
                     TextField(ledgerText("Item name"), text: $name, prompt: Text(verbatim: ""))
                         .textFieldStyle(WorkingInputStyle())
                         .focused($focusedField, equals: "name")
                         .submitLabel(.done).onSubmit { focusedField = nil }
                         .accessibilityIdentifier("ledgerEditItemName")
                 }
+                .contentShape(Rectangle())
+                .simultaneousGesture(TapGesture().onEnded { focusedField = "name" })
                 if renamingLinkedIngredient {
                     Text(shopText("Renaming this ingredient removes its links to recipe steps."))
                         .font(.footnote).foregroundStyle(Theme.warning)

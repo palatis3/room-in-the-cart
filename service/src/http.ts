@@ -63,7 +63,10 @@ import {privacyHTTPCall,type PrivacyCall} from './privacy-call.js';
 import {GuardianEnrollmentService,guardianCreateSchema,childDeletionReviewSchema,manualChildDeletionSchema,guardianActionSchema,guardianConsentSchema,guardianInvitationSchema,guardianConfirmSchema,childClaimSchema,childFinishSchema,childAuthStartSchema,childNativeStartSchema,childNativeAdmitSchema} from './guardian.js';
 import {viewReplacementSchema,proposalResolutionSchema,householdCreateSchema,inviteCreateSchema,invitePreviewSchema,inviteRedeemSchema,viewCreateSchema,viewUpdateSchema,proposalSchema,revocationSchema, parseCommand,previewSchema,uuid } from './contracts.js';
 import { SharedFallbackRegistry } from './shared-fallback-registry.js';
+import {guestErrand} from './guest-errand.js';
+import {serveErrandPage} from './guest-errand-page.js';
 export interface HTTPOptions {
+  errandLimitKey?: string | undefined;
   renewalNotices?:RenewalConfig; closedReview?:ClosedReview; repository:HouseholdRepository; pantryIdeas?:ReceiptAssistance; receiptAssistance?:ReceiptAssistance; voiceAssistance?:VoiceAssistance; verifier?:IdentityVerifier; webOrigin?:string; maxRequestsPerMinute?:number; billing?:BillingService; browserAuth?:BrowserAuthService; privacy?:PrivacyService; guardian?:GuardianEnrollmentService; clientAddress?:(request:IncomingMessage)=>string|undefined }
 async function rawBody(req:IncomingMessage,maxBytes=65_536):Promise<Buffer> {
   if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']??''))throw new ServiceError(415,'json_required','Send a JSON command.');
@@ -132,6 +135,14 @@ export function createHTTPServer(options:HTTPOptions) {
       if(limits.size>=10_000&&!old){res.setHeader('Retry-After','60');throw new ServiceError(429,'rate_limited','Retry later.');}
       const bucket=old&&old.until>now?old:{count:0,until:now+60_000};bucket.count++;limits.set(ip,bucket);
       if(bucket.count>(options.maxRequestsPerMinute??120)){res.setHeader('Retry-After','60');throw new ServiceError(429,'rate_limited','Keep the operation key and retry later.');}
+      if (url.pathname === '/v1/errand' || url.pathname.startsWith('/v1/errand/')) {
+        if (!options.errandLimitKey || !options.webOrigin || url.search) throw unavailable();
+        if (method === 'GET' && url.pathname === '/v1/errand') return serveErrandPage(res);
+        if (method !== 'POST' || req.headers.authorization || req.headers.cookie) throw unavailable();
+        const action = url.pathname.slice('/v1/errand/'.length);
+        send(200, await guestErrand(repository.pool, options.errandLimitKey, ip, action, await body(req, 4096)));
+        return;
+      }
       if(method==='POST'&&url.pathname==='/v1/renewal-notices/delivery'){
         if(!options.renewalNotices?.webhook)throw new ServiceError(404,'unavailable','Unavailable.');
         await recordRenewalDelivery(repository.pool,options.renewalNotices.webhook,await rawBody(req,16384),req.headers);

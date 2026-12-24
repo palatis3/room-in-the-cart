@@ -90,6 +90,7 @@ struct GroceryWindow: View {
     @StateObject private var household: HouseholdModel
 
     @State private var invitedDinner: InvitedDinnerLink?
+    @State private var publicDinner: PublicDinnerLink?
     private let approvedURL: Binding<URL?>?
     init(notificationDelegate: SurfaceNotificationDelegate, household: HouseholdModel? = nil, approvedURL: Binding<URL?>? = nil, accountAccess: HouseholdAccountAccess = .declarationRequired) {
         self.approvedURL = approvedURL
@@ -143,6 +144,9 @@ struct GroceryWindow: View {
             .environment(\.pickupLedger, ledger)
             .environment(\.offersDuplicateAssistance, true)
             .environment(\.privatePantryRetry, pantryRetry)
+            .sheet(item: $publicDinner) { link in
+                if !guardianChild.presented { PublicDinnerReader(link: link) }
+            }
             .sheet(item: $invitedDinner) { link in
                 if !guardianChild.presented {
                     NavigationStack {
@@ -184,7 +188,10 @@ struct GroceryWindow: View {
             }
             .modifier(GroceryURLDelivery(approvedURL: approvedURL) { url in
                 guard !guardianChild.presented else { return }
-                if let link = InvitedDinnerLink(url: url, scheme: Bundle.main.object(forInfoDictionaryKey: SurfaceInfo.schemeKey) as? String) {
+                let scheme = Bundle.main.object(forInfoDictionaryKey: SurfaceInfo.schemeKey) as? String
+                if let link = PublicDinnerLink(url: url, scheme: scheme) {
+                    publicDinner = link
+                } else if let link = InvitedDinnerLink(url: url, scheme: scheme) {
                     invitedDinner = link
                 } else { navigation.preferIncomingLink(); surfaces.handle(url: url) }
             })
@@ -216,7 +223,10 @@ struct GroceryWindow: View {
                 if previous != nil { pickup.suspendPrivatePantry() }
             }
             .task(id: scenePhase) {
-                if scenePhase == .active { try? await PrivateReceiptInbox.expireOnForeground() }
+                if scenePhase == .active {
+                    try? await PrivateReceiptInbox.expireOnForeground()
+                    await GuestErrandVault.expireOnForeground()
+                }
             }
             .task(id: scenePhase == .active ? membership.model?.renewal : nil) {
                 guard scenePhase == .active, let model = membership.model, let renewal = model.renewal else { return }
@@ -229,17 +239,21 @@ struct GroceryWindow: View {
             .onChange(of: household.deviceReminderPersona) { _, _ in surfaces.scopeChanged() }
             .onChange(of: guardianChild.presented) { _, childActive in
                 if childActive {
+                    ledger.clearReceiptRequests()
+                    publicDinner = nil
                     invitedDinner = nil
                     navigation.suspend()
                     guardianChild.enforcePrivacyBoundary(adult: household, access: access, surfaces: surfaces)
                 }
             }
             .onChange(of: access.unlocked) { _, unlocked in
+                if !unlocked { ledger.clearReceiptRequests() }
                 if unlocked && !guardianChild.presented { Task { await openAdultWorkspace() } }
             }
             .onChange(of: scenePhase) { _, phase in
                 permissionWindow.sceneChanged(phase)
                 if phase == .background {
+                    ledger.clearReceiptRequests()
                     guardianChild.suspend()
                     navigation.suspend(); surfaces.background(); access.background(); household.lock()
                 }

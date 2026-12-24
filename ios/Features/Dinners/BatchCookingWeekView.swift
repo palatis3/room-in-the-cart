@@ -334,30 +334,8 @@ private struct BatchWeekResult: View {
         var yields: [BatchCookingWeek.MeasuredYield?] = [nil, nil]
         for (session, cook) in cooks.enumerated() {
             guard let cook else { continue }
-            guard let snapshot = pickup.pantrySnapshot, pickup.pantryReadIsCurrent,
-                  snapshot.state.workspaceID == cook.inventoryID else { return nil }
-            let lots = Set(cook.leftovers.map(\.id))
-            guard let originalHolds = try? cook.leftovers.flatMap({ try cook.outputReservations(for: $0) }) else { return nil }
-            let lunchIDs = Set(originalHolds.filter { $0.personal != nil }.map(\.id))
-            var holds: [BatchCookingWeek.MeasuredYield.Hold] = []
-            for hold in snapshot.reservations where hold.lotID.map(lots.contains) == true {
-                let served = hold.cookedDinner?.servedAt != nil
-                guard hold.state != .released || served else { continue }
-                guard let amount = hold.amount, amount.unit == .count else { return nil }
-                if !served {
-                    guard hold.state == .active, let basis = snapshot.availability.reservations.first(where: { $0.id == hold.id }),
-                          !basis.unresolved, basis.backed?.amount == amount.amount, basis.shortfall?.amount == .zero else { return nil }
-                }
-                if let dinner = hold.cookedDinner, dinner.ledgerID == cook.ledgerID, dinner.shopID == cook.shopID {
-                    let day = week.days.indices.first { (try? week.date($0).hasSameCivilDate(as: dinner.day)) == true }
-                    holds.append(.dinner(amount.amount, offset: day))
-                } else if lunchIDs.contains(hold.id) {
-                    holds.append(.lunch(amount.amount))
-                } else {
-                    holds.append(.other(amount.amount))
-                }
-            }
-            yields[session] = .init(made: cook.servingsMade, holds: holds)
+            guard let measurement = BatchMealYield.read(cook, week: week, pickup: pickup) else { return nil }
+            yields[session] = measurement
         }
         return try? week.reconcile(yields: yields, otherDinnerCoverage: currentCovered)
     }
@@ -416,6 +394,7 @@ private struct BatchWeekResult: View {
                     }
                 }
             }
+            if saved, week.days.contains(where: { $0.lunches > 0 }) { PackedMealsLink(model: model) }
             Section(dinnerText("Eating days")) {
                 ForEach(week.days.indices, id: \.self) { i in
                     if let day = try? week.date(i) {
@@ -443,5 +422,38 @@ private struct BatchWeekResult: View {
                 if status == nil && !unchanged.contains(false) { Text(dinnerText("Refresh the pantry to check current portion coverage.")) }
             }
         }
+    }
+}
+
+/// Both the seven-day review and packing use the same physical hold evidence.
+@MainActor enum BatchMealYield {
+    static func read(_ cook: CookCompletionDraft, week: BatchCookingWeek?,
+                     pickup: PickupModel) -> BatchCookingWeek.MeasuredYield? {
+        guard let snapshot = pickup.pantrySnapshot, pickup.pantryReadIsCurrent,
+              snapshot.state.workspaceID == cook.inventoryID else { return nil }
+        let lots = Set(cook.leftovers.map(\.id))
+        guard let originalHolds = try? cook.leftovers.flatMap({ try cook.outputReservations(for: $0) }) else { return nil }
+        let lunchIDs = Set(originalHolds.filter { $0.personal != nil }.map(\.id))
+        var holds: [BatchCookingWeek.MeasuredYield.Hold] = []
+        for hold in snapshot.reservations where hold.lotID.map(lots.contains) == true {
+            let served = hold.cookedDinner?.servedAt != nil
+            guard hold.state != .released || served else { continue }
+            guard let amount = hold.amount, amount.unit == .count else { return nil }
+            if !served {
+                guard hold.state == .active, let basis = snapshot.availability.reservations.first(where: { $0.id == hold.id }),
+                      !basis.unresolved, basis.backed?.amount == amount.amount, basis.shortfall?.amount == .zero else { return nil }
+            }
+            if let dinner = hold.cookedDinner, dinner.ledgerID == cook.ledgerID, dinner.shopID == cook.shopID {
+                let day = week.flatMap { schedule in
+                    schedule.days.indices.first { (try? schedule.date($0).hasSameCivilDate(as: dinner.day)) == true }
+                }
+                holds.append(.dinner(amount.amount, offset: day))
+            } else if lunchIDs.contains(hold.id) {
+                holds.append(.lunch(amount.amount))
+            } else {
+                holds.append(.other(amount.amount))
+            }
+        }
+        return .init(made: cook.servingsMade, holds: holds)
     }
 }

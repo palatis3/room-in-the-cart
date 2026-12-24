@@ -1,6 +1,13 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "A food from the photo was already here. We kept your original entry.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "A food from the photo was already here. We kept your original entry."}}, "es": {"stringUnit": {"state": "translated", "value": "Ya habías anotado un alimento de la foto. Conservamos lo que escribiste."}}}},
+    "Needs a stovetop": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Needs a stovetop"}}, "es": {"stringUnit": {"state": "translated", "value": "Necesitas estufa"}}}},
+    "Also needed": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Also needed"}}, "es": {"stringUnit": {"state": "translated", "value": "También necesitas"}}}},
+    "Unused in this dish": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Unused in this dish"}}, "es": {"stringUnit": {"state": "translated", "value": "Este platillo no lleva"}}}},
+    "Optional": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Optional"}}, "es": {"stringUnit": {"state": "translated", "value": "Opcional"}}}},
+    "No match yet. Check the spelling or choose a recipe ingredient from the menu.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "No match yet. Check the spelling or choose a recipe ingredient from the menu."}}, "es": {"stringUnit": {"state": "translated", "value": "No hay coincidencias. Revisa cómo se escribe o elige un ingrediente del menú."}}}},
+    "Ideas to check": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Ideas to check"}}, "es": {"stringUnit": {"state": "translated", "value": "Ideas por confirmar"}}}},
     "Add another line": {
       "localizations": {
         "en": {
@@ -81,18 +88,18 @@
         }
       }
     },
-    "Based on your three foods only. Check ingredients and any restrictions before cooking.": {
+    "These ideas use the foods you entered. Check ingredients and any restrictions before cooking.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Based on your three foods only. Check ingredients and any restrictions before cooking."
+            "value": "These ideas use the foods you entered. Check ingredients and any restrictions before cooking."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo se consideran tus tres alimentos. Revisa los ingredientes y las restricciones antes de cocinar."
+            "value": "Estas ideas se basan en los alimentos que anotaste. Revisa los ingredientes y las restricciones antes de cocinar."
           }
         }
       }
@@ -179,34 +186,34 @@
         }
       }
     },
-    "Choose three different foods.": {
+    "Choose different foods. Count each one only once.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose three different foods."
+            "value": "Choose different foods. Count each one only once."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elige tres alimentos distintos."
+            "value": "Elige alimentos distintos. Cuenta cada uno una sola vez."
           }
         }
       }
     },
-    "Choose three foods for two people. Leave amounts blank if you’re unsure. This won’t change your pantry.": {
+    "Pick two foods and add a third if you like. Leave amounts blank if you’re unsure. Your pantry won’t change.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose three foods for two people. Leave amounts blank if you’re unsure. This won’t change your pantry."
+            "value": "Pick two foods and add a third if you like. Leave amounts blank if you’re unsure. Your pantry won’t change."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elige tres alimentos para dos personas. Si no sabes las cantidades, déjalas en blanco. Tu despensa no cambiará."
+            "value": "Elige dos alimentos y agrega un tercero si quieres. Si no sabes las cantidades, déjalas en blanco. Tu despensa no cambiará."
           }
         }
       }
@@ -405,34 +412,34 @@
         }
       }
     },
-    "No close match yet. Try cooked beans, tortillas and shredded cabbage, or check your amounts and kitchen settings.": {
+    "No close match yet. Check the food names, amounts and kitchen settings, or try another pair.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No close match yet. Try cooked beans, tortillas and shredded cabbage, or check your amounts and kitchen settings."
+            "value": "No close match yet. Check the food names, amounts and kitchen settings, or try another pair."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No hay coincidencias cercanas. Prueba con frijoles cocidos, tortillas y col rallada o revisa las cantidades y tus preferencias de cocina."
+            "value": "No hay coincidencias cercanas. Revisa los nombres, las cantidades y tus preferencias de cocina o prueba con otro par."
           }
         }
       }
     },
-    "No exact match. Keep this food aside or choose the closest recipe ingredient you can confirm.": {
+    "Choose a match only if it’s the food you have, prepared as shown.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No exact match. Keep this food aside or choose the closest recipe ingredient you can confirm."
+            "value": "Choose a match only if it’s the food you have, prepared as shown."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No hay coincidencias exactas. Deja este alimento aparte o elige un ingrediente que puedas confirmar."
+            "value": "Elige una opción solo si tienes el alimento tal como se indica."
           }
         }
       }
@@ -565,34 +572,34 @@
         }
       }
     },
-    "Start with three foods": {
+    "Start with two or three foods": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start with three foods"
+            "value": "Start with two or three foods"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empieza con tres alimentos"
+            "value": "Empieza con dos o tres alimentos"
           }
         }
       }
     },
-    "Three foods": {
+    "Two or three foods": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Three foods"
+            "value": "Two or three foods"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tres alimentos"
+            "value": "Dos o tres alimentos"
           }
         }
       }

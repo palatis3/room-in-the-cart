@@ -44,6 +44,59 @@ extension EnvironmentValues {
     let store: LedgerStore
     let owner: Data
     private(set) var text: String
+    // A single Return freezes the word being saved. Further keystrokes
+    // belong to this draft's next grocery, even before SQLite has a token.
+    private(set) var nextEntry: String?
+    var editorText: String { nextEntry ?? text }
+    // A focused native editor accepts only deliberate replacements. Keep
+    // this with the draft so completing a retried write also clears the field.
+    private(set) var editorReplacement = 0
+
+    func beginNextEntry() {
+        if nextEntry == nil { nextEntry = "" }
+    }
+
+    func type(_ value: String, revision: Int64, originalSpelling: String? = nil, replacing: Bool = false) {
+        if nextEntry != nil {
+            nextEntry = value
+        } else {
+            update(value, revision: revision, originalSpelling: originalSpelling)
+        }
+        if replacing { editorReplacement &+= 1 }
+    }
+
+    // A second Return can arrive before the first transaction finishes.
+    // Preserve the separator for batch review instead of joining the names.
+    func retainLineBreakWhileSaving(busy: Bool, revision: Int64) -> Bool {
+        guard (nextEntry != nil || busy), !editorText.isEmpty else { return false }
+        type(editorText + "\n", revision: revision)
+        return true
+    }
+
+    private enum InterruptedReturn { case unsubmitted, queuedForRetry }
+    private var interruptedReturn: InterruptedReturn?
+
+    /// A separate list draft needs review. Never present it with a stale
+    /// single name while the shopper has already started a second one.
+    var canHandOffToBulkReview: Bool { nextEntry?.isEmpty != false }
+
+    func markInterruptedReturn(queuedForRetry: Bool) {
+        guard nextEntry != nil else { return }
+        interruptedReturn = queuedForRetry ? .queuedForRetry : .unsubmitted
+    }
+
+    func resumeInterruptedReturn(persona: Data, store: LedgerStore, revision: Int64) {
+        guard self.store === store, owner == LedgerStore.quickGroceryDraftOwner(persona: persona, shopID: shopID),
+              let interruption = interruptedReturn, let following = nextEntry else { return }
+        defer { if following != editorText { editorReplacement &+= 1 } }
+        interruptedReturn = nil
+        nextEntry = nil
+        guard !following.isEmpty else { return }
+        // A queued retry already owns the first grocery. Otherwise keep
+        // both lines for review instead of concatenating two names.
+        update(interruption == .queuedForRetry ? following : text + "\n" + following, revision: revision)
+    }
+
     private(set) var isRestored = false
     private(set) var originalSpelling: String?
     private(set) var version: FirstListDraftVersion?
@@ -68,7 +121,7 @@ extension EnvironmentValues {
         }
     }
 
-    var hasLocalEdits: Bool { writer != nil || text != saved }
+    var hasLocalEdits: Bool { nextEntry != nil || writer != nil || text != saved }
 
     func update(_ wording: String, revision: Int64, originalSpelling: String? = nil) {
         if text != wording {
@@ -89,8 +142,15 @@ extension EnvironmentValues {
         guard let shopID, previous.shopID == nil, previous.store === store,
               owner == LedgerStore.quickGroceryDraftOwner(persona: persona, shopID: shopID),
               previous.owner == LedgerStore.quickGroceryDraftOwner(persona: persona, shopID: nil),
-              previous.text != wording || previous.version != consumed,
               !hasLocalEdits, version == nil, text.isEmpty else { return }
+        defer { if !editorText.isEmpty { editorReplacement &+= 1 } }
+        if let following = previous.nextEntry, previous.text == wording, previous.version == consumed {
+            previous.interruptedReturn = nil
+            previous.nextEntry = nil
+            update(following, revision: revision)
+            return
+        }
+        guard previous.text != wording || previous.version != consumed else { return }
         text = previous.text
         originalSpelling = previous.originalSpelling
         write(revision: revision, previous: previous, consumed: consumed)
@@ -147,13 +207,17 @@ extension EnvironmentValues {
         await writer?.value
         guard version == consumed else { return }
         version = nil
+        let before = editorText
         if text == wording {
-            text = ""
+            text = nextEntry ?? ""
+            interruptedReturn = nil
+            nextEntry = nil
             isRestored = false
             originalSpelling = nil
         }
         saved = ""
         update(text, revision: revision)
+        if before != editorText { editorReplacement &+= 1 }
     }
 }
 
@@ -212,13 +276,20 @@ struct QuickGroceryKeyboardInset: ViewModifier {
                     .accessibilityIdentifier("quickGrocery.keyboardDone")
                     Spacer()
                     Button(action: actions.add) {
-                        Label(quickGroceryText("Add"), systemImage: "plus")
-                            .font(.body.weight(.semibold))
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
+                        // Keep the keyboard row to one line. At very large
+                        // sizes a wrapped “Agregar” can cover the editor.
+                        ViewThatFits(in: .horizontal) {
+                            Label(quickGroceryText("Add"), systemImage: "plus").fixedSize()
+                            Text(quickGroceryText("Add")).fixedSize()
+                            Image(systemName: "plus.circle.fill")
+                        }
+                        .font(.body.weight(.semibold))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .accessibilityLabel(quickGroceryText("Add grocery"))
                     .accessibilityIdentifier("quickGrocery.keyboardAdd")
+                    .accessibilityShowsLargeContentViewer()
                     .disabled(!actions.availability.canAdd)
                 }
                 .padding(.horizontal)
@@ -298,6 +369,96 @@ struct LedgerQuickGroceryEntry: View {
     private struct EntryOwner: Hashable { let persona: Data; let workspace: UUID }
 }
 
+/// On iOS 17, SwiftUI's vertical TextField can reapply an earlier value
+/// between fast keystrokes while the list is refreshing. Keep the native
+/// text view in charge of editing and send each change to the same draft.
+private struct GroceryEditor17: UIViewRepresentable {
+    // Read from the live draft inside the delegate. A SwiftUI binding's
+    // render-time value can predate the last keystroke or Return.
+    let value: () -> String
+    let change: (String) -> Void
+    let destination: QuickGroceryDraft?
+    let replacement: Int
+    @Binding var focus: Bool
+    let maximumLines: Int
+    let spokenName: String
+    let submit: () -> Bool
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var editor: GroceryEditor17
+        init(_ editor: GroceryEditor17) { self.editor = editor }
+
+        func textViewDidBeginEditing(_ view: UITextView) { editor.focus = true }
+        func textViewDidEndEditing(_ view: UITextView) { editor.focus = false }
+        func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText string: String) -> Bool {
+            guard string == "\n", view.markedTextRange == nil, range.length == 0,
+                  range.location == view.text.utf16.count else { return true }
+            if editor.submit() {
+                view.text = editor.value()
+                view.invalidateIntrinsicContentSize()
+            }
+            return false
+        }
+        func textViewDidChange(_ view: UITextView) {
+            editor.change(view.text)
+            view.invalidateIntrinsicContentSize()
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeUIView(context: Context) -> UITextView {
+        let view = UITextView()
+        view.delegate = context.coordinator
+        view.accessibilityIdentifier = "quickGrocery.name"
+        view.isAccessibilityElement = true
+        view.textContainerInset = .zero
+        view.textContainer.lineFragmentPadding = 0
+        view.backgroundColor = .clear
+        view.textColor = UIColor(Theme.ink)
+        view.autocorrectionType = .no
+        view.returnKeyType = .done
+        view.adjustsFontForContentSizeCategory = true
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return view
+    }
+    func updateUIView(_ view: UITextView, context: Context) {
+        let previous = context.coordinator.editor
+        let replaced = previous.destination !== destination || previous.replacement != replacement
+        if replaced && view.markedTextRange != nil {
+            // End composition on the old text before installing a new
+            // destination. Its final input must not be sent to the next list.
+            view.delegate = nil
+            view.unmarkText()
+            view.delegate = context.coordinator
+        }
+        context.coordinator.editor = self
+        view.accessibilityLabel = spokenName
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))
+        let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
+        if view.font != font { view.font = font }
+        if view.isEditable != isEnabled { view.isEditable = isEnabled }
+        // A refresh from an earlier draft write can arrive between native
+        // key events. The active text view owns typing until a deliberate
+        // replacement (a suggestion, another list or a restored entry).
+        if replaced || (!view.isFirstResponder && view.markedTextRange == nil) {
+            let current = value()
+            if view.text != current { view.text = current }
+        }
+        if !focus && view.isFirstResponder { view.resignFirstResponder() }
+        if focus && !view.isFirstResponder && view.window != nil && view.isEditable {
+            view.becomeFirstResponder()
+        }
+    }
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+        guard let width = proposal.width, width.isFinite, let font = uiView.font else { return nil }
+        let line = ceil(font.lineHeight)
+        let height = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        return CGSize(width: width, height: min(line * CGFloat(maximumLines), max(line, height)))
+    }
+}
+
 private struct QuickGroceryField: View {
     @ObservedObject var model: LedgerModel
     let workspaceID: UUID
@@ -330,7 +491,7 @@ private struct QuickGroceryField: View {
               next.store === model.firstListStore else { return nil }
         return next
     }
-    private var text: String { currentDraft?.text ?? "" }
+    private var text: String { currentDraft?.editorText ?? "" }
     private struct DraftQuery: Hashable {
         let shopID: UUID?
         let store: ObjectIdentifier?
@@ -351,7 +512,20 @@ private struct QuickGroceryField: View {
     @State private var receipt: GroceryImportUndo?
     @State private var continueTyping = false
     @State private var review: Review?
-    @FocusState private var editing: Bool
+    @FocusState private var fieldFocused: Bool
+    // A FocusState with no SwiftUI .focused field resets on iOS 17.
+    // The text view delegate supplies actual keyboard focus on that OS.
+    @State private var editorFocused: Bool = false
+    private var editing: Bool {
+        get {
+            if #available(iOS 18, *) { return fieldFocused }
+            return editorFocused
+        }
+        nonmutating set {
+            if #available(iOS 18, *) { fieldFocused = newValue }
+            else { editorFocused = newValue }
+        }
+    }
     private enum EntryKeyboard { case hidden, visible, dismissing }
     @State private var entryKeyboard = EntryKeyboard.hidden
 
@@ -397,26 +571,29 @@ private struct QuickGroceryField: View {
         return ceil(UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits).lineHeight)
     }
 
+    private func groceryReturn() -> Bool {
+        guard authorize(), let draft = currentDraft else { return false }
+        if draft.retainLineBreakWhileSaving(busy: busy, revision: model.revision) { return true }
+        submit(keepKeyboard: true)
+        return draft.nextEntry != nil
+    }
+
     private var groceryInput: Binding<String> {
         Binding(get: { text }, set: { updated in
-            // A wrapping field inserts the Return key as a newline. Commit that
-            // single edit while preserving pasted lists for the normal review.
-            if updated.utf8.count == text.utf8.count + 1, updated.contains("\n") {
-                let prefix = updated.commonPrefix(with: text).count
-                let suffix = updated.dropFirst(prefix)
-                if suffix.first == "\n", suffix.dropFirst() == text.dropFirst(prefix) {
-                    submit(keepKeyboard: true)
-                    return
-                }
+            // Only a trailing Return can add a grocery. A paste that
+            // separates two names in the middle stays available for review.
+            if updated.utf8.count == text.utf8.count + 1, updated == text + "\n" {
+                _ = groceryReturn()
+                return
             }
-            edit(updated)
+            edit(updated, fromKeyboard: true)
         })
     }
 
-    private func edit(_ updated: String, originalSpelling: String? = nil) {
-        guard authorize(), let draft = currentDraft, draft.text != updated else { return }
+    private func edit(_ updated: String, originalSpelling: String? = nil, fromKeyboard: Bool = false) {
+        guard authorize(), let draft = currentDraft, draft.editorText != updated else { return }
         receipt = nil
-        draft.update(updated, revision: model.revision, originalSpelling: originalSpelling)
+        draft.type(updated, revision: model.revision, originalSpelling: originalSpelling, replacing: !fromKeyboard)
     }
 
     private var showsBrandedLink: Bool {
@@ -434,7 +611,12 @@ private struct QuickGroceryField: View {
         let shop = prominent ? model.shop : nil
         VStack(alignment: .leading, spacing: 8) {
             if prominent {
-                listHeading
+                // On a small phone the generic two-line heading can hide the
+                // insertion point behind the keyboard. Keep custom list names.
+                if !entryLayoutActive || typeSize < .accessibility4 ||
+                    (model.shop != nil && listTitle != ledgerText("Shopping list")) {
+                    listHeading
+                }
                 if let shop, let openInStore, !entryLayoutActive {
                     ShopTripAction(shop: shop, progress: progress) { id in
                         guard authorize(), model.shop?.id == id else { return }
@@ -510,6 +692,14 @@ private struct QuickGroceryField: View {
                                    authorize: authorize, addingDisabled: busy, keepOnList: { submit() })
             }
             if prominent && entryLayoutActive && !typeSize.isAccessibilitySize { entryOptions }
+            if prominent, !entryLayoutActive, text.isEmpty || submitting, !model.isRecoveredCopy {
+                GroceryStarterButtons(recent: recent, listed: model.shop?.lines.filter { !$0.isTrashed }.map(\.name) ?? []) { name in
+                    guard authorize(), !busy, text.isEmpty, currentDraft != nil else { return }
+                    edit(name)
+                    submit()
+                }
+                .disabled(busy || currentDraft == nil || loadFailed || currentDraft?.failure != nil)
+            }
             if let shop, let dinner {
                 ShopGroceryPreview(model: model, shop: shop, dinner: dinner, activeRows: activeRows,
                     showsListLink: confirmedBatch == nil && !showsBrandedLink, authorize: authorize,
@@ -521,12 +711,16 @@ private struct QuickGroceryField: View {
                 // add receipt. While shopping, keep it below the preview's tap targets.
                 if !entryLayoutActive { addReceipt }
             }
+            if let shop, !entryLayoutActive {
+                ListCostLink(model: model, shop: shop)
+            }
             if !prominent && !compactList { dictateButton }
         }
         .task(id: DraftQuery(shopID: model.shop?.id, store: available ? model.firstListStore.map(ObjectIdentifier.init) : nil, attempt: loadAttempt)) {
             await restoreDraft()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            reconcileReturn()
             if currentDraft == nil { loadAttempt += 1 }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
@@ -561,9 +755,9 @@ private struct QuickGroceryField: View {
             }
         }
         .onChange(of: available) { _, ready in
-            if ready { finishCommittedEntry(announce: false) }
+            if ready { reconcileReturn() }
         }
-        .onChange(of: editing ? model.revision : nil, initial: true) { _, revision in
+        .onChange(of: available && (editing || prominent) ? model.revision : nil, initial: true) { _, revision in
             recent = revision == nil ? [] : QuickGrocery.recentNames(in: model.workspace)
         }
         .onChange(of: model.revision, initial: true) { _, _ in finishCommittedEntry() }
@@ -662,9 +856,45 @@ private struct QuickGroceryField: View {
         .accessibilityIdentifier("quickGrocery.dictate")
     }
 
+    @ViewBuilder private func groceryName(maximumLines: Int) -> some View {
+        let prompt = Text(quickGroceryText(compactEntry ? "Add a grocery" : "Grocery")).foregroundStyle(Theme.secondary)
+        let spokenName = currentDraft?.isRestored == true ? entryLabel : quickGroceryText("Grocery name")
+        if #available(iOS 18, *) {
+            TextField(quickGroceryText("Grocery name"), text: groceryInput, prompt: prompt, axis: .vertical)
+                .textFieldStyle(.plain).font(.body)
+                .autocorrectionDisabled()
+                .lineLimit(1...maximumLines)
+                .fixedSize(horizontal: false, vertical: !text.isEmpty)
+                .frame(height: emptyLineHeight)
+                .focused($fieldFocused)
+                .submitLabel(.done).onSubmit { submit(keepKeyboard: true) }
+                .accessibilityLabel(spokenName)
+                .accessibilityIdentifier("quickGrocery.name")
+        } else {
+            // UIKit reports Return separately. A pasted block which differs
+            // by one newline must stay text and never submit the old name.
+            let target = currentDraft
+            GroceryEditor17(value: { target?.editorText ?? "" }, change: { value in
+                                guard currentDraft === target else { return }
+                                edit(value, fromKeyboard: true)
+                            },
+                            destination: target, replacement: target?.editorReplacement ?? 0,
+                            focus: $editorFocused, maximumLines: maximumLines, spokenName: spokenName,
+                            submit: { currentDraft === target && groceryReturn() })
+                .overlay(alignment: .leading) {
+                    if text.isEmpty {
+                        prompt.font(.body).lineLimit(1).allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                }
+        }
+    }
+
     private var groceryEntry: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            if !compactList || currentDraft?.isRestored == true {
+        // The field supplies its own spoken name. Leave space for two
+        // editable lines above a small phone's keyboard at the largest sizes.
+        let needsSpace = entryLayoutActive && typeSize >= .accessibility4
+        return VStack(alignment: .leading, spacing: 3) {
+            if (!compactList && !needsSpace) || currentDraft?.isRestored == true {
                 Text(verbatim: entryLabel)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.ink)
@@ -675,22 +905,12 @@ private struct QuickGroceryField: View {
             let stackEntry = largeListEntry || typeSize >= .accessibility3 || (typeSize.isAccessibilitySize && model.shop == nil)
             let layout = stackEntry ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 8))
             layout {
-                TextField(quickGroceryText("Grocery name"), text: groceryInput,
-                          prompt: Text(quickGroceryText(compactEntry ? "Add a grocery" : "Grocery")).foregroundStyle(Theme.secondary), axis: .vertical)
-                    .textFieldStyle(.plain).font(.body)
-                    .autocorrectionDisabled()
-                    .lineLimit(1...3)
-                    .fixedSize(horizontal: false, vertical: !text.isEmpty)
-                    .frame(height: emptyLineHeight)
-                    .focused($editing)
+                groceryName(maximumLines: needsSpace ? 2 : 3)
                     .onChange(of: editing) { _, focused in
                         if focused && entryKeyboard == .dismissing { entryKeyboard = .visible }
                         if focused && !continueTyping { receipt = nil }
                     }
                     .disabled(currentDraft == nil)
-                    .submitLabel(.done).onSubmit { submit(keepKeyboard: true) }
-                    .accessibilityLabel(currentDraft?.isRestored == true ? entryLabel : quickGroceryText("Grocery name"))
-                    .accessibilityIdentifier("quickGrocery.name")
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                     .background {
@@ -854,8 +1074,15 @@ private struct QuickGroceryField: View {
         }
     }
 
+    private func reconcileReturn() {
+        guard authorize(), let store = model.firstListStore else { return }
+        finishCommittedEntry(announce: false)
+        currentDraft?.resumeInterruptedReturn(persona: owner, store: store, revision: model.revision)
+    }
+
     private func restoreDraft() async {
         guard available, authorize(), let store = model.firstListStore else { return }
+        reconcileReturn()
         let id = model.shop?.id
         if currentDraft?.hasLocalEdits == true { return }
         let previous = currentDraft
@@ -939,11 +1166,13 @@ private struct QuickGroceryField: View {
     }
 
     private func submit(keepKeyboard: Bool = false) {
-        guard authorize(), !busy, let draft = currentDraft,
+        guard authorize(), !busy, let draft = currentDraft, draft.nextEntry == nil,
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let selectedID = model.shop?.id
         let shop = model.shop ?? ShoppingLedger(title: ledgerText("Shopping list"))
         let original = text
+        let staged = try? QuickGrocery.stage(original, in: shop)
+        if keepKeyboard, staged != nil { draft.beginNextEntry() }
         submitting = true
         continueTyping = keepKeyboard
         if !keepKeyboard {
@@ -952,11 +1181,20 @@ private struct QuickGroceryField: View {
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         }
         Task {
-            defer { submitting = false }
+            var committed = false
+            defer {
+                if !committed {
+                    // Mark the original draft even when the app is inactive.
+                    // Only the same authorized editor may write it again.
+                    draft.markInterruptedReturn(queuedForRetry: submitted?.draft === draft && model.hasPendingSave)
+                    if currentDraft === draft { reconcileReturn() }
+                }
+                submitting = false
+            }
             guard await draft.prepareToSubmit(original, revision: model.revision),
                   authorize(), currentDraft === draft, model.shop?.id == selectedID else { return }
             let version = draft.version
-            guard let preview = try? QuickGrocery.stage(original, in: shop) else {
+            guard let preview = staged else {
                 editing = false
                 review = Review(shopID: selectedID, text: original,
                     preview: selectedID == nil ? nil : try? shop.stageImport(text: original, reviewPackageCounts: true), draft: draft, version: version)
@@ -968,6 +1206,7 @@ private struct QuickGroceryField: View {
                     guard authorize(), currentDraft === draft, model.shop == nil else { return }
                     if bulk != nil {
                         editing = false
+                        guard draft.canHandOffToBulkReview else { return }
                         review = Review(shopID: nil, text: original, preview: nil, draft: draft, version: version)
                         return
                     }
@@ -985,8 +1224,9 @@ private struct QuickGroceryField: View {
             }
             submitted = Submission(preview: preview, workspaceRevision: model.revision,
                                    wording: original, draft: draft, version: version, newListDraft: next)
-            if await model.addQuickGrocery(preview, selectedShopID: selectedID, workspaceID: workspaceID, quickDraft: version, persona: owner,
-                authorize: { authorize() && model.shop?.id == selectedID }) { finishCommittedEntry() }
+            committed = await model.addQuickGrocery(preview, selectedShopID: selectedID, workspaceID: workspaceID, quickDraft: version, persona: owner,
+                authorize: { authorize() && model.shop?.id == selectedID })
+            if committed { finishCommittedEntry() }
         }
     }
 

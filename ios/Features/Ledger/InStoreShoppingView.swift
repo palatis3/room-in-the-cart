@@ -466,7 +466,7 @@ struct InStoreShoppingView: View {
                             ShopActionLabel(tripText("Next store"), systemImage: "storefront")
                         }
                         .accessibilityIdentifier("tripNextStore")
-                        WalkInReceiptComparisonLink(ledger: model, shop: shop)
+                        WalkInReceiptComparisonLink(ledger: model, shop: shop, requests: receiptRequests)
                     } footer: {
                         Text(shopText("Done closes store mode. It doesn’t record a purchase."))
                             .font(.footnote).foregroundStyle(Theme.secondary).textCase(nil)
@@ -1172,6 +1172,7 @@ struct InStoreShoppingView: View {
                         originalSources(hit)
                         if let exclusions { Text(exclusions) }
                         TripRequestSummary(shop: shop, line: line)
+                        receiptRequestLabel(line)
                         if let photo {
                             Text(verbatim: CurrentStopSourceCaption.photoCue(for: photo, matched: hit?.photoCue == true).title).font(.caption).foregroundStyle(Theme.secondary)
                             PackagePhotoRowLabel(photo: photo)
@@ -1259,10 +1260,34 @@ struct InStoreShoppingView: View {
         pendingFocus = line.isChecked ? .picked(id) : .line(id)
     }
 
+    private var receiptRequests: Binding<ReceiptRequests> {
+        let scope = model.requestScope(shopID: shopID, access: photoAccess, household: photoHousehold)
+        return Binding(get: {
+            guard authorize() else { return ReceiptRequests() }
+            return model.receiptRequests(in: scope, access: photoAccess, household: photoHousehold)
+        }, set: { value in
+            guard authorize() else { return }
+            model.setReceiptRequests(value, in: scope, access: photoAccess, household: photoHousehold)
+        })
+    }
+
+    private func receiptRequestCaption(_ line: ShoppingLine) -> String? {
+        guard model.hasReceiptRequests else { return nil }
+        let names = receiptRequests.wrappedValue.names(for: line.id)
+        return names.isEmpty ? nil : receiptSplitFormat("Requested by %@", names.formatted(.list(type: .and)))
+    }
+
+    @ViewBuilder private func receiptRequestLabel(_ line: ShoppingLine) -> some View {
+        if let caption = receiptRequestCaption(line) {
+            Label(caption, systemImage: "person.2").font(.subheadline.weight(.medium))
+                .foregroundStyle(Theme.action).privacySensitive()
+        }
+    }
+
     private func rowSourceValue(_ line: ShoppingLine, department: String, amount: String? = nil,
                                 exclusions: String? = nil, photo: PackageRowPhoto?, hit: CurrentStopSearchHit?) -> String {
         let note: CurrentStopSourceCaption = hit?.noteCaption ?? .note
-        var words = [amount]
+        var words = [amount, receiptRequestCaption(line)]
         if !model.isRecoveredCopy { words.append(staples[line.name]?.spoken) }
         if hit?.spansFields == true {
             words.append(currentStopSourceText("Search words span saved fields."))
@@ -1360,6 +1385,7 @@ struct InStoreShoppingView: View {
                                     .font(.subheadline).foregroundStyle(Theme.secondary)
                             }
                             TripRequestSummary(shop: shop, line: line)
+                            receiptRequestLabel(line)
                             if let coupon = line.pinnedCoupon { InStoreCouponPickLabel(coupon: coupon, line: line) }
                         }
                     }

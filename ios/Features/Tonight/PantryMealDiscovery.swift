@@ -229,6 +229,11 @@ struct MealReadingActions: View {
                 }.buttonStyle(.borderless).accessibilityIdentifier(identifier)
             }
         }
+        if showsBookmark {
+            PublicDinnerShare(recipe: recipe)
+                .font(.subheadline.weight(.semibold))
+                .frame(minHeight: 44)
+        }
     }
 }
 
@@ -462,7 +467,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
     var body: some View {
         let current = idea
         ScrollViewReader { scroll in
-            JournalList(sectionSpacing: 14) {
+            let details = JournalList(sectionSpacing: 14) {
                 Group {
                     if catalogOnly || current != nil {
                         Section {
@@ -538,7 +543,10 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                     }
                 }.listRowBackground(Theme.surface)
             }.listStyle(.insetGrouped)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            // Give the pinned action its own layout and hit area. Insetting
+            // a List allowed the bottom food row to extend under this button.
+            VStack(spacing: 0) {
+                details.clipped()
                 if pinPlan && (catalogOnly || current != nil) {
                     planAction(current)
                         .padding(.horizontal).padding(.vertical, 8)

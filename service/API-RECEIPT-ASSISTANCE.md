@@ -38,6 +38,21 @@ The private pickup list's item review offers online wording help to an enrolled 
 
 The synthetic English and Spanish fixtures require exact source IDs and wording, zero extra items or fields, rejection of missing consent and refusal after authority loss. They exercise the contract without a provider call. A live accuracy, correction-burden, latency and cost comparison with deterministic capture remains an activation evaluation.
 
+## Optional pantry dinner ranking
+
+`GET /v1/households/{id}/language-assistance/pantry-ideas` keeps its version 1 availability envelope for all clients. This check sends no ingredients. The ranker has its own opt-in switch and budgets. Enabling other language assistance does not enable it.
+
+Each `POST` requires fresh adult consent. The service accepts only `version`, a UUIDv4 `requestID`, `issuedAt` in milliseconds, `consent` set to true, `locale` set to `en` or `es`, and `ingredients` containing two to eight distinct public codes. The 1 KiB limit and five-minute consent lifetime apply to both versions. Both draw from the same pantry budget and one-time request pool. A client cannot retry a spent request ID by changing versions.
+
+| POST version | Public dishes | Ingredient codes |
+| --- | --- | --- |
+| 1 | Original d01–d15 | Original vocabulary only |
+| 2 | Original d01–d15 plus d16–d29 | Adds `spinach` and `ready_peas`. Ordinary `peas` remains a separate form. |
+
+The provider receives the selected locale, sorted public ingredient codes and the complete public catalog for that version. The service sends no names, quantities, original wording, private recipes, preferences or identifiers. It accepts up to three distinct dish codes from that version, each matching at least two selected forms. The result echoes the submitted version and request ID. If no dish qualifies, the service returns an empty list without a provider call or daily charge. A match suggests an idea. The device still checks ingredient forms, amounts, restrictions and equipment.
+
+The mocked contract tests in `tests/pantry-ideas.test.mjs` exercise both versions without provider access. Keep the ranker disabled until the expanded public template and existing cost reservation have been reviewed.
+
 ## Reviewing language suggestions
 
 Each purpose shares the natural-list endpoint shape, adult enrollment checks and daily budgets. The app shows the selected text and requests consent for that submission. An unavailable service or a cancelled request leaves the ordinary editor available in English and Spanish.

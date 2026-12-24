@@ -9,6 +9,9 @@ public struct ShopListLayout: Codable, Equatable, Sendable {
     public var branch = ""
     public var departmentStore: ShopDepartmentSnapshot?
     public var rowDepartments: [String: String]?
+    // Private planning only. Editing a guess must not invalidate a dinner,
+    // pack selection, or an existing checkout quote.
+    var priceEstimates: [String: ListPriceEstimate]?
     fileprivate var aislePicks: [String: StoreAislePick]?
     public init() {}
 
@@ -358,6 +361,7 @@ public struct LedgerListLayout: Codable, Equatable, Sendable {
         var result = LedgerListLayout()
         if var layout = shopLayouts[key] {
             layout.aislePicks = nil
+            layout.priceEstimates = nil
             layout.aisleOverride = layout.aisleOverride.map(visibleOrder)
             if var saved = layout.departmentStore, saved.branch == branch,
                var store = departmentDirectory?.stores[saved.storeID.uuidString.lowercased()] {
@@ -421,6 +425,10 @@ public struct LedgerListLayout: Codable, Equatable, Sendable {
                   layout.branch.count <= 512, Set(layout.lineOrder).count == layout.lineOrder.count,
                   Set(layout.lineOrder).isSubset(of: Set(shop.lines.map(\.id))) else { throw LedgerError.invalid("shopOrder") }
             let lineIDs = Set(shop.lines.map { $0.id.uuidString.lowercased() })
+            for (key, estimate) in layout.priceEstimates ?? [:] {
+                guard lineIDs.contains(key) else { throw LedgerError.invalid("estimateLine") }
+                try estimate.validate(currency: shop.basis.currency)
+            }
             if let picks = layout.aislePicks {
                 guard picks.allSatisfy({ key, pick in
                     lineIDs.contains(key) && validLabel(pick.aisle) && pick.checkedAt.timeIntervalSinceReferenceDate.isFinite &&

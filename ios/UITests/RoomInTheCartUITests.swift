@@ -413,9 +413,14 @@ final class RoomInTheCartUITests: XCTestCase {
         let emptyHeight = field.frame.height
         let name = "aceite de oliva virgen extra"
         field.tap()
+        let add = app.buttons["quickGrocery.keyboardAdd"]
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: "quickGrocery.keyboardAdd"))
         field.typeText(name)
         XCTAssertEqual(field.value as? String, name)
         XCTAssertGreaterThan(field.frame.height, emptyHeight, "A long entry should wrap at this text size.")
+        XCTAssertTrue(add.isHittable)
+        XCTAssertLessThanOrEqual(field.frame.maxY, add.frame.minY + 1, "The keyboard actions must leave the typed grocery visible.")
+        screenshot("Largest-text-Spanish-grocery-entry")
         field.typeText("\n")
         let undo = app.buttons["quickGrocery.undo"]
         XCTAssertTrue(undo.waitForExistence(timeout: 10))
@@ -557,6 +562,9 @@ final class RoomInTheCartUITests: XCTestCase {
         let commit = element("ledgerCommitImport")
         XCTAssertTrue(commit.waitForExistence(timeout: 10))
         tap(app.buttons["Cancel"])
+        // The underlying field can already be visible while the review sheet
+        // is still sliding off the screen. Wait for the form to leave first.
+        XCTAssertTrue(commit.waitForNonExistence(timeout: 10))
         XCTAssertEqual(field.value as? String, name)
         tap(element("quickGrocery.add"))
         let amount = element("ledgerImportAmount-1")

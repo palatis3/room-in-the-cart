@@ -10,6 +10,7 @@ struct QuickGroceryReceiptBatch: PreferenceKey {
 }
 
 private enum LedgerHomeSheet: Hashable, Identifiable {
+    case twoHomes(workspace: UUID, shop: UUID)
     case newShop, entry, facts, history(UUID), layout, printList, familyGuide, householdSettings
     case firstEmptyList(workspace: UUID), firstBatch(workspace: UUID)
     case inStore(UUID), shareItems(UUID), shoppingCSV(UUID), kits(UUID?), pastTrip(UUID), standing
@@ -52,7 +53,7 @@ struct GroceryImportUndo {
         count = active.count
         // A reminder or a list-only department doesn't change the priced
         // revision. Undo can still take the grocery and that work with it.
-        let departments = layout.layout(for: shop).rowDepartments
+        let listLayout = layout.layout(for: shop)
         let affected = Set(shop.contributions.lazy.filter { active.contains($0.id) }.map(\.lineID))
         let groceries = shop.lines.filter { affected.contains($0.id) }
         // Use current names from the affected rows only. The original paste
@@ -66,7 +67,7 @@ struct GroceryImportUndo {
             : names.formatted(.list(type: .and))
         needsReview = shop.revision - 1 != batch.preview.baseRevision || groceries.contains { line in
             line.id == shop.mainTripReasonID || line.emptyJug != nil ||
-                departments?[line.id.uuidString.lowercased()] != nil
+                listLayout.rowDepartments?[line.id.uuidString.lowercased()] != nil || listLayout.hasListEstimate(for: line.id)
         }
     }
 
@@ -207,6 +208,8 @@ struct LedgerHomeView: View {
                 }
             }) { destination in
                 switch destination {
+                case let .twoHomes(workspace, shop):
+                    TwoHomeShoppingSheet(model: model, workspaceID: workspace, shopID: shop)
                 case .shareItems(let id):
                     PrivateShoppingSheet(model: model) {
                         TripHandoffEntry(model: model, shopID: id)
@@ -330,6 +333,7 @@ struct LedgerHomeView: View {
                             factsSummary(shop)
                             if !model.isRecoveredCopy {
                                 CouponFollowUpLink(model: model)
+                                FlyerReviewLink(model: model, shop: shop, excluded: excluded)
                                 HomeItemCheckLink(item: nil)
                             }
                             Button { sheet = .history(shop.id) } label: {
@@ -550,7 +554,7 @@ struct LedgerHomeView: View {
 
     @ViewBuilder private func existingSheet(_ destination: LedgerHomeSheet) -> some View {
         switch destination {
-        case .inStore, .shareItems, .shoppingCSV, .kits, .pastTrip, .standing, .stopReview, .firstEmptyList, .firstBatch: EmptyView()
+        case .inStore, .shareItems, .twoHomes, .shoppingCSV, .kits, .pastTrip, .standing, .stopReview, .firstEmptyList, .firstBatch: EmptyView()
         case .newShop: LedgerNewShopView(model: model, namingShoppingList: true, onShopSelected: onShopSelected)
         case let .renameShop(id, title):
             LedgerNewShopView(model: model, shopID: id, title: title, namingShoppingList: true)
@@ -695,6 +699,12 @@ struct LedgerHomeView: View {
                 .accessibilityIdentifier("ledger.shoppingCSV")
             Button(tripText("Preview list copy")) { sheet = .shareItems(shop.id) }
                 .accessibilityIdentifier("tripShare.previewCopy")
+            if !model.isRecoveredCopy, let workspace = model.sourceWorkspaceID {
+                Button(twoHomeText("Shop for two homes")) {
+                    sheet = .twoHomes(workspace: workspace, shop: shop.id)
+                }.disabled(model.saving || model.hasPendingSave)
+                    .accessibilityIdentifier("ledger.twoHomes")
+            }
             if offersHouseholdSettings {
                 Button(quickGroceryText("Household settings")) { sheet = .householdSettings }
                     .accessibilityIdentifier("ledger.householdSettings")
@@ -880,6 +890,13 @@ struct LedgerHomeView: View {
     }
 
     private func factsSummary(_ shop: ShoppingLedger) -> some View {
+        Group {
+            ListCostLink(model: model, shop: shop)
+            pickupDetails(shop)
+        }
+    }
+
+    private func pickupDetails(_ shop: ShoppingLedger) -> some View {
         Button { sheet = .facts } label: {
             VStack(alignment: .leading, spacing: 5) {
                 Label(ledgerText("Pickup details"), systemImage: "slider.horizontal.3")

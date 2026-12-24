@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from check_ci_workflows import (ARM_CODEQL_PROBE, SWIFT_CODEQL_JOB, FIXTURE_CONSUMER_RUNNER, FIXTURE_RUNNER,
-                                A2_RUNNER, SWIFT_PACKAGES_JOB, RELEASE_BUILD_JOB, CORE_BUILD_JOB, A2_JOBS,
+                                A2_RUNNER, SWIFT_PACKAGES_JOB, SANITIZERS_JOB, RELEASE_BUILD_JOB, CORE_BUILD_JOB, A2_JOBS,
                                 POLICY, ROUTED_NATIVE_JOBS, native_job, parse_workflow)
 from check_ios_performance import compare_baseline
 
@@ -98,9 +98,13 @@ class Xcode27MigrationTests(unittest.TestCase):
                     self.assertIn('scripts/check_built_app.py .build/RoomInTheCart.xcarchive', verify['run'])
             for diagnostic in ('sw_vers', 'uname -m', '/Applications/Xcode*.app'):
                 self.assertLess(command.index(diagnostic), command.index('bash scripts/check_ci_xcode27.sh'))
-            if (workflow, name) == SWIFT_PACKAGES_JOB:
-                # SwiftPM compiles and exercises the macOS host without an iOS simulator.
+            if (workflow, name) in {SWIFT_PACKAGES_JOB, SANITIZERS_JOB}:
+                # Both SwiftPM jobs run on the macOS host, without an iOS simulator.
                 self.assertNotIn('runtime_identity', command)
+                if (workflow, name) == SANITIZERS_JOB:
+                    run = next(s for s in jobs[name]['steps'] if s.get('id') == 'package-tests')
+                    self.assertIn('swift test --package-path "$package" --sanitize="$SANITIZER"', run['run'])
+                    self.assertNotIn('xcodebuild test', run['run'])
                 continue
             if (workflow, name) == ('ios-deep.yml', 'storekit'):
                 # Billing checks its policy-selected OS after loading the shared products.

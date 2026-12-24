@@ -681,7 +681,23 @@ struct TonightEntry: View {
                 }.listRowBackground(Theme.surface)
             }
             if !catalogOnly, model.batch == nil, ideaQuery.isEmpty {
-                Section { quickDinnerLink }.listRowBackground(Theme.surface)
+                Section {
+                    quickDinnerLink
+                    if let original = scope {
+                        NavigationLink {
+                            OnePackView(model: model, origin: original, current: { key in
+                                scope == original && loadedScope == original && pickup.pantryIsActive &&
+                                    ledger.ready && !model.busy && !pickup.saving && !readInterrupted &&
+                                    discoveryIsCurrent(committing: key)
+                            }, refresh: refresh, detail: { discoveryDetail($0) })
+                        } label: {
+                            Label(onePackText("One pack, most dinners"), systemImage: "basket")
+                                .font(.headline).foregroundStyle(Theme.action)
+                                .frame(minHeight: 44, alignment: .leading)
+                        }
+                        .accessibilityIdentifier("tonight.onePack")
+                    }
+                }.listRowBackground(Theme.surface)
             }
             if !collection.isEmpty || !ideaQuery.isEmpty {
                 Section {

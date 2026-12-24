@@ -385,6 +385,23 @@ struct RecordsImportSourceVersion: Identifiable, Equatable {
             return presentation
         } catch { fail(error); return nil }
     }
+    /// Bind both the preview and the eventual share to these exact, still-readable copies.
+    func cookbookAccess(for copies: [RecoveredRecord]) async throws -> Authorization {
+        guard !busy, !copies.isEmpty, copies.allSatisfy({ $0.record.kind == .recipe && recoveredRecords.contains($0) })
+        else { throw ArchiveError.staleReview }
+        let authorize = try authorization()
+        let current = try await registry.refreshList()
+        try requireAuthorization(authorize)
+        for copy in copies {
+            guard current.contains(copy) else { throw ArchiveError.staleReview }
+            try await validateRecord(copy.record)
+            try requireAuthorization(authorize)
+        }
+        return { [weak self] in
+            guard let self, authorize() else { return false }
+            return copies.allSatisfy { self.recoveredRecords.contains($0) }
+        }
+    }
     func beginSavedRecipeEdit(_ saved: RecoveredRecord) async {
         guard !busy, saved.record.kind == .recipe, let bytes = saved.record.nativePayload else { return }
         busy = true
@@ -494,6 +511,16 @@ struct RecordsImportSourceVersion: Identifiable, Equatable {
         defer { busy = false }
         let json = try JSONSerialization.data(withJSONObject: ["@type": "Recipe", "name": recipe.title, "url": address.trimmingCharacters(in: .whitespacesAndNewlines)])
         try await stageRecipeDocument(json, authorize: presentation.authorize)
+    }
+
+    /// Local caption and OCR drafts use the same duplicate, erasure and version review as recipe files.
+    func stageMealPrepPost(_ batch: MealPrepBatch) async throws {
+        guard !busy, review == nil, importPresentation == nil else { throw ArchiveError.unavailable }
+        let authorize = try authorization()
+        busy = true
+        defer { busy = false }
+        error = nil
+        try await stageRecipeDocument(batch.libraryDocument(), authorize: authorize)
     }
 
     private func stageRecipeDocument(_ data: Data, paprika: Bool = false, authorize: @escaping Authorization) async throws {

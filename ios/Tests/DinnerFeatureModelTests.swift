@@ -370,7 +370,7 @@ import CoreDomain
         let patterns = DinnerPatternCatalog.patterns
         let (store, model) = fixture(catalog: patterns)
         let before = store.workspace
-        XCTAssertEqual(Set(patterns.map(\.id)).count, 15)
+        XCTAssertEqual(Set(patterns.map(\.id)).count, 29)
         for (index, pattern) in patterns.enumerated() {
             try pattern.validate()
             XCTAssertGreaterThan(pattern.ingredients.count, 1)

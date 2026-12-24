@@ -42,7 +42,7 @@ public struct SavedDinnerReview: Identifiable, Sendable {
                 pantryReview: (match: PantryMealMatcher.Review, originID: UUID)? = nil, reservedFoods: Set<UUID> = [],
                 omittedIngredientIDs: Set<UUID>? = nil, rememberChoices: Bool = false, newList: ShoppingLedger? = nil,
                 catalog: [MealTemplate]? = nil, shortfall: DinnerShoppingShortfall? = nil,
-                shopping: RecipeShoppingPlan? = nil) throws {
+                shopping: RecipeShoppingPlan? = nil, plannedStock: DinnerGroceryReceipt.PlannedStock? = nil) throws {
         guard case let .local(localID) = access.scope, let owner = access.receiptOwner, DinnerGroceryReceipt.validOwner(owner) else { throw DinnerPlanningError.forbidden }
         originalSelection = workspace.selectedShopID
         self.newList = newList
@@ -97,7 +97,13 @@ public struct SavedDinnerReview: Identifiable, Sendable {
         let omitted = omittedIngredientIDs ?? Set(recipe.ingredients.filter(\.suggestedShoppingExtra).map(\.id))
         guard omitted.isSubset(of: Set(recipe.ingredients.map(\.id))) else { throw DinnerPlanningError.invalid("optionalIngredients") }
         let chosen: [MealIngredient]
-        if let shopping {
+        if plannedStock != nil {
+            guard case let .plan(_, servings) = action, access.hasPaidTools, servings == recipe.servings,
+                  omittedIngredientIDs == nil, !rememberChoices, pantryReview == nil else {
+                throw DinnerPlanningError.forbidden
+            }
+            chosen = []
+        } else if let shopping {
             chosen = shopping.missing
         } else if case let .groceries(ids) = action {
             chosen = try recipe.ingredients.filter { ids.contains($0.id) }.map { item in
@@ -127,7 +133,8 @@ public struct SavedDinnerReview: Identifiable, Sendable {
             var meal = PlannedDinner(acceptedDinnerID: source.acceptedID, template: recipe, lineIDs: pantryProducts?.lineIDs(for: recipe), day: chosenDay)
             meal.fromBundledCatalog = catalog == nil ? nil : true
             meal.pantryProducts = pantryProducts
-            if !omitted.isEmpty { meal.omittedIngredientIDs = omitted.sorted { $0.uuidString < $1.uuidString } }
+            if plannedStock != nil { meal.cookingOnly = true }
+            else if !omitted.isEmpty { meal.omittedIngredientIDs = omitted.sorted { $0.uuidString < $1.uuidString } }
             if !matched.isEmpty {
                 let matchesForPlan = matched
                 meal.reviewedGroceryLines = Dictionary(uniqueKeysWithValues: recipe.ingredients.indices.compactMap { index in
@@ -159,11 +166,28 @@ public struct SavedDinnerReview: Identifiable, Sendable {
                 changes[index].contributionID = UUID()
             }
         }
+        // Each cook reports its own contribution IDs. Recipe ingredient IDs
+        // may be shared by many occurrences and cannot prove a particular use.
+        let firstChange = proposal?.changes.first
+        let committed = try plannedStock.map { stock -> DinnerGroceryReceipt.PlannedStock in
+            guard case .choose(let meal) = firstChange, meal.cookingOnly == true else {
+                throw DinnerPlanningError.forbidden
+            }
+            let uses = try stock.uses.map { use -> StockAllocationEdge in
+                guard let index = recipe.ingredients.firstIndex(where: { $0.id == use.needID }) else {
+                    throw DinnerPlanningError.stalePreview
+                }
+                return StockAllocationEdge(lotID: use.lotID, needID: meal.contributionIDs[index],
+                    foodID: use.foodID, unit: use.unit, amount: use.amount)
+            }
+            return .init(originID: stock.originID, uses: uses)
+        }
         receipt = DinnerGroceryReceipt(id: id, recipeID: recipe.id, recipeRevision: recipe.revision, actor: actor, owner: owner,
             workspaceID: localID, plannedDay: plannedDay, occurrenceID: proposal?.changes.compactMap { change in
                 if case .choose(let meal) = change { return meal.occurrenceID }; return nil
             }.first, rememberedOmissions: rememberChoices && plansDinner ? omitted.sorted { $0.uuidString < $1.uuidString } : nil,
-            changes: changes, fromCatalog: source == .bundled ? true : nil, reviewedShortfall: checksPreferences && chosen.allSatisfy({ $0.quantity != nil }) ? true : nil)
+            changes: changes, fromCatalog: source == .bundled ? true : nil, reviewedShortfall: checksPreferences && chosen.allSatisfy({ $0.quantity != nil }) ? true : nil,
+            plannedStock: committed)
     }
 
     private static func isNew(_ recipe: MealTemplate, in workspace: LedgerWorkspace) -> Bool {
@@ -180,6 +204,7 @@ public struct SavedDinnerReview: Identifiable, Sendable {
 
     public func validateDestination(in workspace: LedgerWorkspace, access: DinnerAccessContext, phase: BasketPhase, at now: Date,
                                     catalog: [MealTemplate]? = nil, pantryBasis: LedgerCanonicalPackStockEvidence.Basis? = nil) throws {
+        if receipt.plannedStock != nil && !access.hasPaidTools { throw DinnerPlanningError.paidAccessRequired }
         guard access.scope == scope, access.actorID == actor, access.receiptOwner == receipt.owner else { throw DinnerPlanningError.forbidden }
         try access.validate(shopID: shopID, at: now, applying: true)
         guard phase == .draft else { throw DinnerPlanningError.lockedBasket }
@@ -238,6 +263,16 @@ extension MealIngredient {
 }
 
 public struct DinnerGroceryReceipt: Codable, Equatable, Sendable, Identifiable {
+    /// Expected use from the free pantry at scheduling time. Never treat a
+    /// plan as a physical deduction or an inventory reservation.
+    public struct PlannedStock: Codable, Equatable, Sendable {
+        public let originID: UUID
+        public let uses: [StockAllocationEdge]
+        public init(originID: UUID, uses: [StockAllocationEdge]) {
+            self.originID = originID
+            self.uses = uses
+        }
+    }
     public struct Change: Codable, Equatable, Sendable, Identifiable {
         public let id: UUID
         public let name: String
@@ -261,6 +296,7 @@ public struct DinnerGroceryReceipt: Codable, Equatable, Sendable, Identifiable {
     public let changes: [Change]
     public fileprivate(set) var fromCatalog: Bool? = nil
     public fileprivate(set) var reviewedShortfall: Bool? = nil
+    public fileprivate(set) var plannedStock: PlannedStock? = nil
 
     public func belongs(to actor: String, owner: String?, workspaceID: UUID) -> Bool {
         guard let owner, self.owner == owner else { return false }
@@ -272,6 +308,11 @@ public struct DinnerGroceryReceipt: Codable, Equatable, Sendable, Identifiable {
     }
 
     func validate(revision: LedgerRevision) throws {
+        if let plannedStock {
+            guard occurrenceID != nil, plannedDay != nil, changes.isEmpty,
+                  plannedStock.uses.count <= 10_000, plannedStock.uses.allSatisfy({ $0.amount > .zero })
+            else { throw LedgerError.invalid("plannedDinnerStock") }
+        }
         if let owner, !Self.validOwner(owner) { throw LedgerError.invalid("dinnerReceiptOwner") }
         try plannedDay?.validate()
         let expected = occurrenceID == nil ? "savedDinnerGroceries" : "dinner:" + id.uuidString

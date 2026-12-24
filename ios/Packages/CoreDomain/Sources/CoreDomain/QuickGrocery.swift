@@ -162,12 +162,13 @@ public enum GroceryDepartment: CaseIterable, Sendable {
 
     private static let products: [String: Self] = {
         let names: [(Self, String)] = [
-            (.produce, "apples|apple|manzana|manzanas|bananas|banana|plátanos|plátano|tomatoes|tomato|tomates|tomate|onions|onion|cebollas|cebolla|carrots|zanahorias|lettuce|lechuga|potatoes|papas|avocado|aguacate"),
+            (.produce, "apples|apple|manzana|manzanas|bananas|banana|plátanos|plátano|tomatoes|tomato|tomates|tomate|onions|onion|cebollas|cebolla|carrots|zanahorias|lettuce|lechuga|potatoes|papas|avocado|aguacate|spinach|espinaca|espinacas"),
             (.dairy, "milk|whole milk|leche|leche entera|butter|mantequilla|yogurt|yogur|cheese|queso|eggs|egg|huevos|huevo"),
             (.bakery, "bread|pan|bagels|rolls|baguette|pan integral|whole wheat bread"),
             (.meat, "ground beef|carne molida|chicken breast|pechuga de pollo|salmon|salmón"),
             (.frozen, "ice cream|helado|frozen peas|chícharos congelados|frozen pizza|pizza congelada"),
             (.pantry, "rice|arroz|pasta|rigatoni|spaghetti|espagueti|flour|harina|sugar|azúcar|olive oil|aceite de oliva"),
+            (.pantry, "tortilla|tortillas|dry rice|arroz crudo|cooked rice|arroz cocido|dry beans|frijoles secos|cooked beans|frijoles cocidos"),
             (.household, "foil|aluminum foil|papel aluminio|papel de aluminio|paper towels|toallas de papel|toilet paper|papel higiénico|dish soap|jabón para platos|jabón para trastes")
         ]
         return Dictionary(names.flatMap { category, labels in

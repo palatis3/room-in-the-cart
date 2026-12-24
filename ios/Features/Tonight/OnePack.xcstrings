@@ -1,0 +1,618 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%lld choices": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld choices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld opciones"
+          }
+        }
+      }
+    },
+    "%lld nights": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld nights"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld noches"
+          }
+        }
+      }
+    },
+    "1 choice": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 choice"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 opción"
+          }
+        }
+      }
+    },
+    "1 night": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 night"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 noche"
+          }
+        }
+      }
+    },
+    "A similar item is on this list. Adding a pack creates a separate line.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A similar item is on this list. Adding a pack creates a separate line."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya hay un producto similar en la lista. El paquete se agregará por separado."
+          }
+        }
+      }
+    },
+    "Above your limit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Above your limit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebasa tu límite"
+          }
+        }
+      }
+    },
+    "Add one pack to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add one pack to %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar un paquete a %@"
+          }
+        }
+      }
+    },
+    "Check pack size and price": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check pack size and price"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar contenido y precio del paquete"
+          }
+        }
+      }
+    },
+    "Check pantry matches": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check pantry matches"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar qué tienes en la despensa"
+          }
+        }
+      }
+    },
+    "Check that the form and units on the pack match each selected recipe.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check that the form and units on the pack match each selected recipe."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa que la presentación y las unidades del paquete coincidan con cada receta seleccionada."
+          }
+        }
+      }
+    },
+    "Compare one pack at a time. Each dinner uses its full recipe amounts. Reserved food stays set aside.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare one pack at a time. Each dinner uses its full recipe amounts. Reserved food stays set aside."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compara un paquete a la vez. Cada cena usa las cantidades de la receta completa. Lo que apartaste se respeta."
+          }
+        }
+      }
+    },
+    "Compare this pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare this pack"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparar este paquete"
+          }
+        }
+      }
+    },
+    "Confirm the food, usable amounts and equipment in each recipe, then come back here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm the food, usable amounts and equipment in each recipe, then come back here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirma los ingredientes, las cantidades disponibles y los utensilios de cada receta. Después vuelve aquí."
+          }
+        }
+      }
+    },
+    "Dinners scheduled in %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dinners scheduled in %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se programaron las cenas en %@."
+          }
+        }
+      }
+    },
+    "Enter zero or more with up to two decimal places.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter zero or more with up to two decimal places."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe cero o una cantidad positiva con hasta dos decimales."
+          }
+        }
+      }
+    },
+    "Entered for this comparison": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entered for this comparison"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precio capturado para esta comparación"
+          }
+        }
+      }
+    },
+    "Maximum extra spend · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximum extra spend · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gasto extra máximo · %@"
+          }
+        }
+      }
+    },
+    "No confirmed one-item gaps yet. Open a dish to check what you have and mark what’s missing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No confirmed one-item gaps yet. Open a dish to check what you have and mark what’s missing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todavía no hay recetas a las que les falte un solo ingrediente. Abre una para confirmar qué tienes y marcar lo que te falta."
+          }
+        }
+      }
+    },
+    "One pack added to %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One pack added to %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se agregó un paquete a %@."
+          }
+        }
+      }
+    },
+    "One pack doesn’t cover a reviewed dinner. Check size, units and restrictions.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One pack doesn’t cover a reviewed dinner. Check size, units and restrictions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un paquete no alcanza para una cena de las que revisaste. Verifica el contenido, las unidades y las restricciones."
+          }
+        }
+      }
+    },
+    "One pack, most dinners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One pack, most dinners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más cenas con un paquete"
+          }
+        }
+      }
+    },
+    "Other choices instead": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other choices instead"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otras opciones para sustituirlas"
+          }
+        }
+      }
+    },
+    "Price or usable size unknown. Excluded from your budget comparison.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price or usable size unknown. Excluded from your budget comparison."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falta el precio o la cantidad que puedes usar. No se incluye en la comparación de precios."
+          }
+        }
+      }
+    },
+    "Product on the shelf": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Product on the shelf"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Producto en el súper"
+          }
+        }
+      }
+    },
+    "Review for %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review for %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar para %@"
+          }
+        }
+      }
+    },
+    "Save to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save to %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar en %@"
+          }
+        }
+      }
+    },
+    "Schedule these dinners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schedule these dinners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Programar estas cenas"
+          }
+        }
+      }
+    },
+    "Select an open shopping list to add this pack.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select an open shopping list to add this pack."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una lista de compras abierta para agregar este paquete."
+          }
+        }
+      }
+    },
+    "Still needed · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still needed · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te falta · %@"
+          }
+        }
+      }
+    },
+    "There isn’t enough %@ for all of these dinners.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There isn’t enough %@ for all of these dinners."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No alcanza la cantidad de %@ para todas estas cenas."
+          }
+        }
+      }
+    },
+    "Scheduling protects this pack on your list. Future pack comparisons set aside the pantry amounts for these dinners. Check freshness before cooking.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduling protects this pack on your list. Future pack comparisons set aside the pantry amounts for these dinners. Check freshness before cooking."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al programar las cenas, el paquete queda protegido en tu lista. Las próximas comparaciones apartarán las cantidades de la despensa para estas cenas. Revisa la frescura de los alimentos antes de cocinar."
+          }
+        }
+      }
+    },
+    "This product works for": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This product works for"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este producto sirve para"
+          }
+        }
+      }
+    },
+    "This set fits. A larger combination may also work.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This set fits. A larger combination may also work."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te alcanza para estas cenas. Podría haber otra combinación que rinda más."
+          }
+        }
+      }
+    },
+    "Today’s pack prices only. Check availability, fees and tax at checkout.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today’s pack prices only. Check availability, fees and tax at checkout."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se usan precios de hoy. Revisa la disponibilidad, los cargos y los impuestos al pagar."
+          }
+        }
+      }
+    },
+    "Use the price for buying just one pack today. Leave it blank if you’re unsure.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the price for buying just one pack today. Leave it blank if you’re unsure."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa el precio de un solo paquete hoy. Si no sabes cuánto cuesta, deja el campo en blanco."
+          }
+        }
+      }
+    },
+    "What can one more pack buy?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What can one more pack buy?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Para cuántas cenas te alcanza un paquete más?"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

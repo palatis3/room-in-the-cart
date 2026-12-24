@@ -1,5 +1,9 @@
 {
   "provenance": {
+    "packedMealsAddition": {
+      "added": 9,
+      "basis": "Packing regressions cover deletion and retention, switching dinner sources and measured shortfalls in batch, single and basket dinners."
+    },
     "sourceCommit": "f0e2ac37383e76ac3812407384bf2eda968de3c4",
     "workflowRun": "https://github.com/palatis3/room-in-the-cart/actions/runs/41944207830",
     "attempt": 1,
@@ -210,6 +214,15 @@
       "CoreDomainTests.MealRecoveryTests/testTopUpAndRepeatConsentNeverInventFoodOrAcknowledgedCoverage",
       "CoreDomainTests.MealRecoveryTests/testUnknownDeadlineCanBeExplicitlyConfirmedAndHistoricalNeedIDsCannotReturn",
       "CoreDomainTests.MealRecoveryTests/testWholeTargetProtectedGroupsDueAndExclusionsCannotBeDroppedOrBorrowIdentities",
+      "CoreDomainTests.PackedMealTests/testBreakfastChangeSkipAndEntitlementBoundaries",
+      "CoreDomainTests.PackedMealTests/testCommuterPacksOneColdLunchForTomorrowAndLeavesTwoForDinner",
+      "CoreDomainTests.PackedMealTests/testDeleteOldAndDowngradedPlansOnlyForTheirOwnerAndPruneOnSave",
+      "CoreDomainTests.PackedMealTests/testDinnerSwitchReplacesGeneratedContentButKeepsHandwrittenChanges",
+      "CoreDomainTests.PackedMealTests/testMeasuredBatchShortfallBlocksSecondBagWhilePreservingFirstAssignment",
+      "CoreDomainTests.PackedMealTests/testMeasuredBasketLunchHonorsExistingHoldAndProtectsOtherPortions",
+      "CoreDomainTests.PackedMealTests/testMeasuredRegularDinnerBoundsPackingAndMorningConfirmation",
+      "CoreDomainTests.PackedMealTests/testOtherHoldsStayProtectedAndChangedDinnersRequireReview",
+      "CoreDomainTests.PackedMealTests/testPromisedBatchLunchIsAssignedOnceWithoutBuyingOrProtectingMore",
       "CoreDomainTests.PickupTests/testAllocationConservationAcrossManyPartialReceipts",
       "CoreDomainTests.PickupTests/testCorruptPickupArchiveCannotBypassPhysicalSupplyCeiling",
       "CoreDomainTests.PickupTests/testCorruptSettlementArchiveCannotDoubleCountIncludedCredit",

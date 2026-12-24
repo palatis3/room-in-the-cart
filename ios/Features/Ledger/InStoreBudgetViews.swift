@@ -1,6 +1,45 @@
 import CoreDomain
 import SwiftUI
 
+/// The flyer is a private comparison. Opening it does not pin a coupon or change a pick.
+struct FlyerReviewLink: View {
+    @ObservedObject var model: LedgerModel
+    let shop: ShoppingLedger
+    let excluded: Set<UUID>
+    @State private var session: Session?
+
+    private struct Session: Identifiable {
+        let id = UUID()
+        let shop: ShoppingLedger
+        let excluded: Set<UUID>
+    }
+
+    var body: some View {
+        Group {
+            if !model.isRecoveredCopy, shop.lines.contains(where: {
+                FlyerItem.active($0, in: shop, excluding: excluded)
+            }) {
+                Button {
+                    session = Session(shop: shop, excluded: excluded)
+                } label: {
+                    ShopActionLabel(flyerText("Check a flyer against this list"), systemImage: "newspaper")
+                }
+                .accessibilityIdentifier("flyer.open")
+                .sheet(item: $session) { snapshot in
+                    PrivateShoppingSheet(model: model) {
+                        if model.shop?.id == snapshot.shop.id, model.shop?.revisionID == snapshot.shop.revisionID,
+                           excluded == snapshot.excluded {
+                            FlyerReview(shop: snapshot.shop, excluded: snapshot.excluded)
+                        } else {
+                            Text(receiptJourneyText("The stop or access changed. Return to the list to start again."))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 struct InStoreBudgetSummary: View {
     let shop: ShoppingLedger
     let subtotal: PickedCartSubtotal

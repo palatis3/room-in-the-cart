@@ -1,0 +1,17 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "On iPhone, search for this title in Room in the Cart → Dinners → Original recipes.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "On iPhone, search for this title in Room in the Cart → Dinners → Original recipes."}}, "es": {"stringUnit": {"state": "translated", "value": "En el iPhone, busca este título en Room in the Cart → Cenas → Recetas originales."}}}},
+    "Original recipes": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Original recipes"}}, "es": {"stringUnit": {"state": "translated", "value": "Recetas originales"}}}},
+    "Search in English or Spanish. Check ingredients before cooking.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Search in English or Spanish. Check ingredients before cooking."}}, "es": {"stringUnit": {"state": "translated", "value": "Busca en español o inglés. Revisa los ingredientes antes de cocinar."}}}},
+    "Find a recipe by title or ingredient.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Find a recipe by title or ingredient."}}, "es": {"stringUnit": {"state": "translated", "value": "Busca una receta por título o ingrediente."}}}},
+    "Save to Bookmarked ideas": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Save to Bookmarked ideas"}}, "es": {"stringUnit": {"state": "translated", "value": "Guardar en Ideas guardadas"}}}},
+    "Open your private workspace to save this recipe.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Open your private workspace to save this recipe."}}, "es": {"stringUnit": {"state": "translated", "value": "Abre tu espacio privado para guardar esta receta."}}}},
+    "Share recipe link": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Share recipe link"}}, "es": {"stringUnit": {"state": "translated", "value": "Compartir enlace de la receta"}}}},
+    "Share recipe": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Share recipe"}}, "es": {"stringUnit": {"state": "translated", "value": "Compartir receta"}}}},
+    "Only the original recipe is shared.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Only the original recipe is shared."}}, "es": {"stringUnit": {"state": "translated", "value": "Solo se comparte la receta original."}}}},
+    "Ingredients": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Ingredients"}}, "es": {"stringUnit": {"state": "translated", "value": "Ingredientes"}}}},
+    "Shared recipe": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Shared recipe"}}, "es": {"stringUnit": {"state": "translated", "value": "Receta compartida"}}}}
+  },
+  "version": "1.0"
+}

@@ -563,6 +563,73 @@ import XCTest
         XCTAssertEqual(home.value as? String, "1")
     }
 
+    func testPackedLunchKeepsTomorrowsBagAndChecksAfterRelaunch() {
+        launch(reset: true)
+        tap(app.tabBars.buttons["Dinners"])
+        tap(element("dinnerStartPickup"))
+        fill("Thursday groceries", into: "ledgerShopName")
+        tap(element("ledgerCreateShop"))
+        XCTAssertTrue(app.buttons["ledgerCreateShop"].waitForNonExistence(timeout: 10))
+        func openBag() {
+            // The save dismisses a sheet and replaces the Dinners root. A
+            // drag during that transition can scroll past the first section.
+            let route = app.buttons["dinner.packedMeals"]
+            XCTAssertTrue(route.waitForExistence(timeout: 12))
+            tapVisibleFormRow(route, marker: "PACKING_AGENDA")
+            XCTAssertTrue(app.navigationBars["Breakfast & packed lunch"].waitForExistence(timeout: 10))
+            let lunch = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "packing.lunch.me.")).firstMatch
+            tapVisibleFormRow(lunch, marker: "PACKING_LUNCH")
+        }
+        openBag()
+        fill("Pita and hummus", into: "packing.title", requireDone: true)
+        fill("Pack one pita and hummus in my cold bag.", into: "packing.directions", requireDone: true)
+        tap(app.buttons["packing.save"])
+        let pack = app.buttons["packing.pack"]
+        reveal(pack)
+        XCTAssertFalse(pack.isEnabled)
+        for step in ["portion", "storage", "gear"] {
+            let button = app.buttons["packing." + step]
+            tap(button)
+            XCTAssertTrue(button.wait(for: \.isSelected, toEqual: true, timeout: 8),
+                          "Expected the saved check on \(step). Got \(button.debugDescription)")
+        }
+        XCTAssertTrue(pack.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        tap(pack)
+        let morning = app.staticTexts["Come back here in the morning to confirm your bag."]
+        reveal(morning)
+        capture("Tomorrow's lunch is packed, with morning confirmation still pending")
+        app.terminate()
+        launch(reset: false)
+        tap(app.tabBars.buttons["Dinners"])
+        openBag()
+        reveal(morning)
+        XCTAssertFalse(app.buttons["packing.confirm"].exists)
+        XCTAssertFalse(pack.exists)
+    }
+
+    func testTwoFoodsOfferDinnerBeforeSetupWithoutAnAmountOrAThirdFood() {
+        launch(reset: true)
+        tap(app.pantryTab)
+        tap(app.buttons["three.start"])
+        for (index, name) in ["Tomatoes", "Eggs"].enumerated() {
+            let field = app.textFields["three.food.\(index)"]
+            let center = CGVector(dx: 0.5, dy: 0.5)
+            reveal(field, requiredHit: center)
+            field.coordinate(withNormalizedOffset: center).tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            field.typeText(name)
+            tap(app.buttons["Done"].firstMatch)
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        }
+        tap(app.buttons["three.find"])
+        let first = app.staticTexts.matching(identifier: "three.preview.title").firstMatch
+        reveal(first)
+        XCTAssertTrue(first.label.contains("Tomato and egg scramble"))
+        XCTAssertFalse(app.buttons["three.review"].exists)
+        XCTAssertFalse(app.buttons["three.add"].exists)
+        capture("Two names show a dinner before counting or shopping")
+    }
+
     func testSpanishThreeFoodsKeepsUnknownAmountsOffTheListAtLargestText() {
         launch(reset: true, spanish: true, region: "MX", contentSize: .accessibilityExtraExtraExtraLarge)
         tap(app.pantryTab)
@@ -588,6 +655,11 @@ import XCTest
         capture("Find dinners below the largest text fields")
         find.coordinate(withNormalizedOffset: center).tap()
         XCTAssertTrue(find.waitForNonExistence(timeout: 5))
+        let dish = app.staticTexts.matching(identifier: "three.preview.title").firstMatch
+        reveal(dish)
+        XCTAssertTrue(dish.label.localizedCaseInsensitiveContains("espinacas"))
+        XCTAssertFalse(app.buttons["three.review"].exists)
+        capture("Discover a dish before measuring ingredients")
         reveal(app.buttons["three.checkAmount"].firstMatch)
         for name in ["Huevos", "Tortillas", "Espinacas"] {
             reveal(app.buttons.matching(identifier: "three.checkAmount").matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch)

@@ -1,0 +1,454 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Preview or manage a helper link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview or manage a helper link"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar o gestionar un enlace de ayuda"
+          }
+        }
+      }
+    },
+    "Only these groceries will be shared": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only these groceries will be shared"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se compartirán estos productos"
+          }
+        }
+      }
+    },
+    "Room will receive these names and amounts. Anyone with the link, including someone it’s forwarded to, can see them and send one reply. The link expires in one hour.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room will receive these names and amounts. Anyone with the link, including someone it’s forwarded to, can see them and send one reply. The link expires in one hour."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room recibirá estos nombres y cantidades. Cualquiera que tenga el enlace, incluso si alguien se lo reenvía, podrá verlos y responder una vez. El enlace vence en una hora."
+          }
+        }
+      }
+    },
+    "Come back here on this iPhone to check or withdraw it. Withdrawing can’t erase copies someone already made. No changes reach your list until you approve them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Come back here on this iPhone to check or withdraw it. Withdrawing can’t erase copies someone already made. No changes reach your list until you approve them."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve aquí en este iPhone para revisar o cancelar el enlace. La cancelación no borra las copias que alguien ya haya hecho. Tu lista solo cambiará con tu aprobación."
+          }
+        }
+      }
+    },
+    "Create one-hour link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create one-hour link"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear enlace por una hora"
+          }
+        }
+      }
+    },
+    "Go back and select 1–12 common groceries. Custom names, restrictions, partial picks and unresolved amounts stay private.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go back and select 1–12 common groceries. Custom names, restrictions, partial picks and unresolved amounts stay private."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve y elige de 1 a 12 productos básicos. Los nombres personalizados, las restricciones, los productos recogidos en parte y las cantidades sin resolver se mantienen en privado."
+          }
+        }
+      }
+    },
+    "Helper link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Helper link"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlace de ayuda"
+          }
+        }
+      }
+    },
+    "Unlock this iPhone and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock this iPhone and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desbloquea este iPhone e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Withdraw link and discard reply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Withdraw link and discard reply"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar enlace y descartar respuesta"
+          }
+        }
+      }
+    },
+    "Time is up. Check the link to confirm it has closed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time is up. Check the link to confirm it has closed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se acabó el tiempo. Comprueba que el enlace se haya cerrado."
+          }
+        }
+      }
+    },
+    "Expires at": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expires at"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vence a las"
+          }
+        }
+      }
+    },
+    "Confirm what the helper picked up. Only the Found items you select will be checked off. All other items stay open.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm what the helper picked up. Only the Found items you select will be checked off. All other items stay open."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirma lo que se recogió. Solo se marcarán los productos con respuesta «Todo» que elijas. El resto seguirá pendiente."
+          }
+        }
+      }
+    },
+    "Found": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo"
+          }
+        }
+      }
+    },
+    "Short": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Short"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faltó"
+          }
+        }
+      }
+    },
+    "Skipped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omití"
+          }
+        }
+      }
+    },
+    "Check selected items and close": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check selected items and close"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar la selección y cerrar"
+          }
+        }
+      }
+    },
+    "Share helper link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share helper link"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir enlace de ayuda"
+          }
+        }
+      }
+    },
+    "The share link is shown only when created. Withdraw this one before sending a new link.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The share link is shown only when created. Withdraw this one before sending a new link."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El enlace solo se muestra al crearlo. Cancélalo antes de enviar otro."
+          }
+        }
+      }
+    },
+    "The list changed. Withdraw this link and review the groceries again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The list changed. Withdraw this link and review the groceries again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La lista cambió. Cancela este enlace y vuelve a revisar los productos."
+          }
+        }
+      }
+    },
+    "Check for a reply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check for a reply"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consultar respuesta"
+          }
+        }
+      }
+    },
+    "No link to share. Check your connection or try later.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No link to share. Check your connection or try later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay enlace para compartir. Revisa tu conexión o inténtalo más tarde."
+          }
+        }
+      }
+    },
+    "No reply yet.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No reply yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay respuesta."
+          }
+        }
+      }
+    },
+    "Link withdrawn. Your list is unchanged.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link withdrawn. Your list is unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlace cancelado. Tu lista sigue igual."
+          }
+        }
+      }
+    },
+    "Selected groceries checked off.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected groceries checked off."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se marcaron los productos elegidos."
+          }
+        }
+      }
+    },
+    "This link has expired or closed. Your list is unchanged.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This link has expired or closed. Your list is unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El enlace venció o se cerró. Tu lista sigue igual."
+          }
+        }
+      }
+    },
+    "Couldn’t confirm the link status. Check your connection and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t confirm the link status. Check your connection and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo confirmar el estado del enlace. Revisa tu conexión e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Couldn’t finish saving. Review the list and retry before the link expires.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t finish saving. Review the list and retry before the link expires."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo terminar de guardar. Revisa la lista y vuelve a intentarlo antes de que venza el enlace."
+          }
+        }
+      }
+    },
+    "Items saved. Withdraw the link to discard the reply.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Items saved. Withdraw the link to discard the reply."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se guardaron los productos. Cancela el enlace para descartar la respuesta."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

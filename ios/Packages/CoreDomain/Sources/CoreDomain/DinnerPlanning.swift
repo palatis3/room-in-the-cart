@@ -107,6 +107,9 @@ public struct PlannedDinner: Codable, Equatable, Sendable {
     public private(set) var confirmedAtHomeIngredientIDs: [UUID]? = nil
     /// The accepted template remains intact; only this occurrence drops reviewed extras.
     public internal(set) var omittedIngredientIDs: [UUID]? = nil
+    /// All ingredients stay on the cooking page. A separately protected pack
+    /// covers the purchase, so this occurrence adds no further shopping lines.
+    public internal(set) var cookingOnly: Bool? = nil
     var includedIngredientIndices: [Int] {
         let omitted = Set(omittedIngredientIDs ?? [])
         return template.ingredients.indices.filter { !omitted.contains(template.ingredients[$0].id) }
@@ -125,6 +128,12 @@ public struct PlannedDinner: Codable, Equatable, Sendable {
             throw DinnerPlanningError.invalid("catalogSource")
         }
         try template.validate(); try day?.validate()
+        if let cookingOnly {
+            guard cookingOnly, day != nil, omittedIngredientIDs == nil, reviewedGroceryLines == nil,
+                  pantryProducts == nil, confirmedAtHomeIngredientIDs == nil, plannedServings == nil,
+                  !template.ingredients.isEmpty, template.ingredients.allSatisfy({ ($0.quantity?.amount ?? .zero) > .zero })
+            else { throw DinnerPlanningError.invalid("cookingOnly") }
+        }
         if let ids = confirmedAtHomeIngredientIDs {
             let eligible = template.ingredients.filter { $0.checkedWithoutAmount == true && $0.quantity == nil }.map(\.id)
             guard !ids.isEmpty, Set(ids).count == ids.count, Set(ids).isSubset(of: Set(eligible)),
@@ -469,7 +478,7 @@ public struct DinnerPlanningState: Codable, Equatable, Sendable {
                           [.manual, .reusableDinner].contains(proposal.tool) else { throw DinnerPlanningError.invalid("plannedServings") }
                 }
                 if dinner.lunchHold != nil, !proposal.tool.isMealBasket { throw DinnerPlanningError.invalid("basketPlan") }
-                if dinner.omittedIngredientIDs != nil || (dinner.reviewedGroceryLines != nil && !proposal.tool.isMealBasket) {
+                if dinner.cookingOnly == true || dinner.omittedIngredientIDs != nil || (dinner.reviewedGroceryLines != nil && !proposal.tool.isMealBasket) {
                     guard proposal.changes.count == 1, proposal.namespace.hasPrefix("local:"), proposal.repeatWeek == nil,
                           proposal.swapOriginalID == nil, [.manual, .reusableDinner].contains(proposal.tool)
                     else { throw DinnerPlanningError.invalid("recipeGroceryChoices") }
@@ -836,6 +845,7 @@ public enum DinnerPlanningEngine {
             }
         }
         for meal in chosen {
+            if meal.cookingOnly == true && !access.hasPaidTools { throw DinnerPlanningError.paidAccessRequired }
             if let lines = meal.reviewedGroceryLines, !proposal.tool.isMealBasket {
                 let compatible = SavedDinnerReview.matches(meal.includedIngredientIndices.map { meal.template.ingredients[$0] },
                     in: ledger, exclusions: meal.template.exclusions)

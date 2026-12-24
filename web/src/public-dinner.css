@@ -1,0 +1,73 @@
+.public-dinner header, .public-dinner main {
+  max-width: 40rem;
+  padding-inline: clamp(1rem, 5vw, 2rem);
+}
+.public-dinner header { padding-block: .75rem; gap: .5rem; }
+.public-dinner .brand-name { font-size: 1.1rem; gap: .45rem; }
+.public-dinner header button { width: auto; padding: .5rem; margin: 0; border: none; background: none; text-decoration: underline; }
+.public-dinner h1, .public-dinner h2 { font-family: ui-serif, Georgia, serif; margin: 0; }
+.public-dinner h1 { max-width: 23ch; font-size: clamp(2.1rem, 8vw, 3rem); }
+.public-dinner h2 { font-size: 1.45rem; }
+.dinner-facts, .dinner-facts label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+.dinner-facts { margin-top: 1rem; justify-content: space-between; font-weight: 600; color: var(--accent); }
+.dinner-facts label { margin: 0; min-height: 44px; }
+.dinner-servings { display: inline-flex; position: relative; }
+.dinner-facts select {
+  appearance: none;
+  width: auto;
+  min-width: 4.6rem;
+  padding: .5rem 2.25rem .5rem .95rem;
+  min-height: 44px;
+  background: var(--selection);
+  color: var(--on-selection);
+  border: 1px solid var(--control-edge);
+  border-radius: .85rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.dinner-servings::after {
+  content: "";
+  position: absolute;
+  right: 1rem;
+  bottom: calc(50% - .11rem);
+  width: .45rem;
+  height: .45rem;
+  border: solid var(--on-selection);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .dinner-facts select { appearance: auto; }
+  .dinner-servings::after { content: none; }
+}
+.public-dinner .card { margin-block: 1rem 1.75rem; }
+.public-dinner p { margin: .5rem 0 .75rem; color: var(--secondary); }
+.public-dinner .checkbox { margin: 0; padding: .85rem 0; border-top: 1px solid var(--divider); }
+.public-dinner .checkbox input { margin: 0; }
+.public-dinner .checkbox span { overflow-wrap: anywhere; }
+.public-dinner .checkbox input:checked + span { color: var(--secondary); text-decoration: line-through; }
+.public-dinner strong {
+  flex: none;
+  max-width: 48%;
+  margin-left: auto;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  color: var(--accent);
+}
+.public-dinner .primary { width: 100%; min-height: 3rem; margin: .55rem 0 0; }
+.public-dinner [role=status]:empty { margin: 0; }
+.public-dinner [role=status]:not(:empty) { margin-bottom: 0; font-weight: 600; color: var(--accent); }
+.public-dinner textarea { margin-top: .75rem; min-height: 8rem; }
+.public-dinner ol { padding-left: 1.5rem; }
+.public-dinner li { margin: 0 0 1rem; padding-left: .4rem; line-height: 1.55; }
+.public-dinner li::marker { color: var(--accent); font-weight: 700; }
+.public-dinner a, .public-dinner summary { display: block; padding-block: .75rem; min-height: 44px; }
+.public-dinner summary { display: list-item; cursor: pointer; font-weight: 650; }
+.public-dinner details { border-top: 1px solid var(--divider); margin-top: 1.5rem; }

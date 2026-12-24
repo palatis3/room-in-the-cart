@@ -16,6 +16,7 @@ enum DinnerPatternCatalog {
         case beef = "Raw ground beef", eggs = "Eggs", cheese = "Shredded cheese"
         case salsa = "Prepared salsa", bread = "Sliced bread", tomato = "Tomatoes"
         case tuna = "Drained canned tuna", potatoes = "Potatoes"
+        case spinach = "Spinach", readyPeas = "Ready-to-eat peas"
 
         var token: String {
             switch self {
@@ -35,6 +36,8 @@ enum DinnerPatternCatalog {
             case .tomato: "tomato"
             case .tuna: "tuna"
             case .potatoes: "potatoes"
+            case .spinach: "spinach"
+            case .readyPeas: "ready_peas"
             }
         }
 
@@ -89,6 +92,8 @@ enum DinnerPatternCatalog {
             case .bread: [rawValue, "Pan rebanado"]
             case .tomato: [rawValue, "Tomato", "Jitomate", "Jitomates", "Tomate", "Tomates"]
             case .tuna: [rawValue, "Atún enlatado escurrido"]
+            case .spinach: [rawValue, "Espinaca", "Espinacas"]
+            case .readyPeas: [rawValue, "Chícharos listos para comer", "Guisantes listos para comer"]
             case .potatoes: [rawValue, "Potato", "Papas", "Papa", "Patatas", "Patata"]
             }
         }
@@ -216,11 +221,99 @@ enum DinnerPatternCatalog {
                 notes: "Cook fresh or frozen vegetables according to the package instructions. Drain canned vegetables before measuring.",
                 method: ["Cook fresh or frozen vegetables according to the package instructions. Drain canned vegetables before measuring.",
                          "Combine the cooked beans, tomato sauce and corn in a saucepan. Simmer for 10 minutes, stirring often."],
+                minutes: 15, usesStovetop: true),
+            Pattern(number: 16, title: "Spinach and egg wraps",
+                lines: [Line(.eggs, four, .count), Line(.tortillas, four, .count), Line(.spinach, .one, .cup)],
+                notes: "Wilt the washed spinach in a nonstick skillet.",
+                method: ["Wilt the washed spinach in a nonstick skillet.",
+                         "Beat the eggs. Stir them into the skillet and cook until firm, with no liquid egg remaining.",
+                         "Divide the filling among the warm tortillas and roll them up."],
+                minutes: 15, usesStovetop: true),
+            Pattern(number: 17, title: "Tuna and spinach wraps",
+                lines: [Line(.tuna, four, .ounce), Line(.spinach, .one, .cup), Line(.tortillas, four, .count)],
+                notes: "Wash and dry the spinach. Spread it over four ready-to-eat tortillas.",
+                method: ["Wash and dry the spinach. Spread it over four ready-to-eat tortillas.",
+                         "Flake the drained tuna over the spinach and roll up the tortillas."],
+                minutes: 10, usesStovetop: false),
+            Pattern(number: 18, title: "Tomato and bean salsa bowls",
+                lines: [Line(.tomato, two, .count), Line(.cookedBeans, two, .cup), Line(.salsa, half, .cup)],
+                notes: "Use cooked beans that are ready to eat. Drain and divide between two bowls.",
+                method: ["Use cooked beans that are ready to eat. Drain and divide between two bowls.",
+                         "Wash and dice the tomatoes. Spoon them over the beans and finish with salsa."],
+                minutes: 10, usesStovetop: false),
+            Pattern(number: 19, title: "Tuna, tomato and cabbage salad",
+                lines: [Line(.tuna, four, .ounce), Line(.tomato, two, .count), Line(.cabbage, two, .cup)],
+                notes: "Wash the vegetables. Dice the tomatoes and toss with the shredded cabbage.",
+                method: ["Wash the vegetables. Dice the tomatoes and toss with the shredded cabbage.",
+                         "Flake the drained tuna, fold into the salad and divide between two bowls."],
+                minutes: 10, usesStovetop: false),
+            Pattern(number: 20, title: "Bean salad with peas and cheese",
+                lines: [Line(.cookedBeans, .one, .cup), Line(.readyPeas, .one, .cup), Line(.cheese, half, .cup)],
+                notes: "Use cooked beans that are ready to eat. Drain and divide between two bowls.",
+                method: ["Use cooked beans that are ready to eat. Drain and divide between two bowls.",
+                         "Mix in drained ready-to-eat peas. Top with shredded cheese."],
+                minutes: 10, usesStovetop: false),
+            Pattern(number: 21, title: "Spinach and potato tacos",
+                lines: [Line(.spinach, .one, .cup), Line(.potatoes, eight, .ounce), Line(.tortillas, four, .count)],
+                notes: "Wash and dice the potatoes. Boil in water until tender, drain and transfer to a nonstick skillet over medium heat.",
+                method: ["Wash and dice the potatoes. Boil in water until tender, drain and transfer to a nonstick skillet over medium heat.",
+                         "Add washed spinach and stir until wilted. Divide among four warm tortillas."],
+                minutes: 25, usesStovetop: true),
+            Pattern(number: 22, title: "Eggs with tomatoes and salsa",
+                lines: [Line(.eggs, four, .count), Line(.tomato, two, .count), Line(.salsa, half, .cup)],
+                notes: "Wash and dice the tomatoes. Simmer them with the salsa in a nonstick skillet until thick.",
+                method: ["Wash and dice the tomatoes. Simmer them with the salsa in a nonstick skillet until thick.",
+                         "Beat the eggs. Stir them into the skillet and cook until firm, with no liquid egg remaining."],
+                minutes: 15, usesStovetop: true),
+            Pattern(number: 23, title: "Cheesy corn and potato skillet",
+                lines: [Line(.cheese, half, .cup), Line(.corn, .one, .cup), Line(.potatoes, eight, .ounce)],
+                notes: "Cook fresh or frozen vegetables according to the package instructions. Drain canned vegetables before measuring.",
+                method: ["Cook fresh or frozen vegetables according to the package instructions. Drain canned vegetables before measuring.",
+                         "Wash and dice the potatoes. Boil in water until tender, drain and transfer to a nonstick skillet over medium heat.",
+                         "Mix the corn with the potatoes. Heat through, top with cheese and cover until it melts."],
+                minutes: 25, usesStovetop: true),
+            Pattern(number: 24, title: "Rice with tuna and spinach",
+                lines: [Line(.cookedRice, two, .cup), Line(.tuna, four, .ounce), Line(.spinach, .one, .cup)],
+                notes: "Wilt the washed spinach in a nonstick skillet.",
+                method: ["Wilt the washed spinach in a nonstick skillet.",
+                         "Stir freshly cooked rice and flaked, drained tuna into the spinach. Heat through and serve in two bowls."],
+                minutes: 15, usesStovetop: true),
+            Pattern(number: 25, title: "Cheese quesadillas",
+                lines: [Line(.cheese, .one, .cup), Line(.tortillas, four, .count)],
+                notes: "Divide the cheese among four tortillas and fold each one in half.",
+                method: ["Divide the cheese among four tortillas and fold each one in half.",
+                         "Toast both sides in a skillet until the cheese melts."],
+                minutes: 10, usesStovetop: true),
+            Pattern(number: 26, title: "Tomato and egg scramble",
+                lines: [Line(.tomato, two, .count), Line(.eggs, four, .count)],
+                notes: "Wash and chop the tomatoes. Cook in a nonstick skillet until soft.",
+                method: ["Wash and chop the tomatoes. Cook in a nonstick skillet until soft.",
+                         "Beat the eggs. Stir them into the skillet and cook until firm, with no liquid egg remaining."],
+                minutes: 15, usesStovetop: true),
+            Pattern(number: 27, title: "Bean and salsa bowls",
+                lines: [Line(.cookedBeans, two, .cup), Line(.salsa, half, .cup)],
+                notes: "Use cooked beans that are ready to eat. Drain and divide between two bowls.",
+                method: ["Use cooked beans that are ready to eat. Drain and divide between two bowls.",
+                         "Swirl half the salsa into each bowl of beans."],
+                minutes: 5, usesStovetop: false),
+            Pattern(number: 28, title: "Tuna sandwiches",
+                lines: [Line(.tuna, four, .ounce), Line(.bread, four, .count)],
+                notes: "Flake the drained canned tuna and spread it over two slices of bread.",
+                method: ["Flake the drained canned tuna and spread it over two slices of bread.",
+                         "Top with the remaining slices and cut each sandwich in half."],
+                minutes: 5, usesStovetop: false),
+            // A heated option for ordinary peas. The cold salad still
+            // explicitly requires confirmed ready-to-eat peas.
+            Pattern(number: 29, title: "Cheesy bean and pea skillet",
+                lines: [Line(.cookedBeans, .one, .cup), Line(.peas, .one, .cup), Line(.cheese, half, .cup)],
+                notes: "Cook the peas according to the package directions, then drain.",
+                method: ["Cook the peas according to the package directions, then drain.",
+                         "Stir the peas and cooked beans together in a skillet. Heat through, then top with shredded cheese and let it melt."],
                 minutes: 15, usesStovetop: true)
         ]
     }()
 
-    // Public protocol v1. Pattern numbers are permanent identifiers, independent of sort order.
+    // Ranking protocol v2. Pattern numbers are permanent identifiers, independent of sort order.
     private static func code(_ number: UInt8) -> String { number < 10 ? "d0" + String(number) : "d" + String(number) }
     static let publicDishes: [String: [String]] = Dictionary(uniqueKeysWithValues: revisionOne.map { pattern in
         (code(pattern.number), pattern.lines.map { $0.form.token })
@@ -243,6 +336,11 @@ enum DinnerPatternCatalog {
         return keys.first
     }
     static func publicCode(for recipe: MealTemplate) -> String? {
+        // Rank only unmodified originals with an approved public identifier.
+        guard let value = shareCode(for: recipe), publicDishes[value] != nil else { return nil }
+        return value
+    }
+    static func shareCode(for recipe: MealTemplate) -> String? {
         guard patterns.contains(recipe), let record = revisionOne.first(where: { id($0.number) == recipe.id }) else { return nil }
         return code(record.number)
     }

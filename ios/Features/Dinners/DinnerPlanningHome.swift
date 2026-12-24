@@ -229,6 +229,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Theme.surface)
                         .listRowSeparator(.hidden)
+                    PackedMealsLink(model: model)
                     if model.preview != nil {
                         Section {
                             DinnerDecisionButton(model: model, title: dinnerText("Return to dinner preview"),
@@ -273,6 +274,9 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                             DinnerDecisionButton(model: model, title: dinnerText("Price a dinner plan or compare pairings"), identifier: "dinnerPairings", systemImage: "chart.bar",
                                 detail: dinnerText("Compare whole packs with the portions you’ll use.")) {
                                 DinnerScenarioEditor(model: model, shop: shop)
+                            }
+                            if let library = privateRecipeLibrary, let household {
+                                BakeryBatchLink(ledger: library, household: household)
                             }
                             NavigationLink { DinnerQuotesView(model: model) } label: {
                                 WorkingRouteLabel(dinnerText("Compare two store trips"), systemImage: "cart")
@@ -498,6 +502,9 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
         }
         Section {
             startPickupButton
+            if let library = privateRecipeLibrary, let household {
+                BakeryBatchLink(ledger: library, household: household)
+            }
             if privateRecipeLibrary != nil, model.workspace.shops.isEmpty { costExample }
             if let household { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.planTogether") }
             if let liveLedger, liveLedger.ready, model.store === liveLedger {
