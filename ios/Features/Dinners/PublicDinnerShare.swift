@@ -43,12 +43,8 @@ struct PublicDinnerLink: Identifiable {
     }
 
     var page: URL? {
-        // Enable only after the companion site's deployed catalog has been checked.
-        #if PUBLIC_DINNER_PAGES_LIVE
-        return URL(string: "https://api.roominthecart.com/dinner/" + id)
-        #else
-        return nil
-        #endif
+        // The catalog code is the only value that may leave the device.
+        URL(string: "https://api.roominthecart.com/dinner/" + id)
     }
 
     var recipeText: String {

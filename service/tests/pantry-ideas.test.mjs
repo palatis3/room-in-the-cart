@@ -17,7 +17,7 @@ const reply = result => Response.json({status:'completed',output:[{type:'message
   content:[{type:'output_text',text:JSON.stringify(result)}]}]});
 
 // Invoke the HTTP request listener directly. No socket, database, account or provider is used.
-function fixture({enabled=true,general=false,respond=()=>reply({dishes:['d04']})}={}) {
+function fixture({enabled=true,general=false,limits={},respond=()=>reply({dishes:['d04']})}={}) {
   const state = {id:randomUUID(),subject:'test-adult',member:'member',device:'device',kind:'adult',organizer:true,
     restricted:false,now:Date.now(),buckets:new Map(),calls:[],queries:0,checks:0};
   const repository = {options:{},async authorized(householdId,auth,work) {
@@ -38,7 +38,7 @@ function fixture({enabled=true,general=false,respond=()=>reply({dishes:['d04']})
     return value;
   }};
   const verifier={verify:async()=>({issuer:'synthetic',subject:state.subject,sessionId:'test-session',expiresAt:new Date(state.now+60_000)})};
-  const pantryIdeas=configuredPantryIdeas({...env,PANTRY_IDEAS_ENABLED:String(enabled)},async(url,options)=>{
+  const pantryIdeas=configuredPantryIdeas({...env,...limits,PANTRY_IDEAS_ENABLED:String(enabled)},async(url,options)=>{
     state.calls.push({url,options});
     return respond(state,options);
   });
@@ -57,6 +57,61 @@ function fixture({enabled=true,general=false,respond=()=>reply({dishes:['d04']})
   };
   return {state,call};
 }
+
+const limits={PANTRY_IDEAS_ACCOUNT_DAILY_REQUESTS:'3',PANTRY_IDEAS_DAILY_USD_MICROS:'50000',
+  PANTRY_IDEAS_MAX_REQUEST_USD_MICROS:'16000'};
+const mealInput=()=>({requestID:randomUUID(),version:3,consent:true,issuedAt:Date.now(),locale:'es',
+  foods:['Calabacita','Tortillas','Queso','Chícharos','Arroz','Elote','Pan','Huevo','Tomate','Aguacate']});
+const sample={dishes:['d25'],ideas:[{style:'tacos',foods:[0,1,9]}]};
+test('whole pantry asks separately, beyond eight names, without a workspace or quantities',async()=>{
+  const {state,call}=fixture({limits,respond:()=>reply(sample)});
+  const data=mealInput();
+  assert.equal((await call(undefined,'pantry-meals')).body.available,true);
+  assert.equal((await call(data)).status,422);
+  assert.equal((await call(input(),'pantry-meals')).status,422);
+  const answer=await call(data,'pantry-meals');
+  assert.deepEqual(answer,{status:200,body:{version:3,requestID:data.requestID,...sample}});
+  const body=JSON.parse(state.calls[0].options.body), sent=JSON.parse(body.input);
+  assert.deepEqual(Object.keys(sent).sort(),['foods','locale','recipes']);
+  assert.deepEqual(sent.foods,data.foods);
+  assert.equal(sent.locale,'es');
+  assert.equal(Object.keys(sent.recipes).length,29);
+  assert.equal(body.store,false);
+  assert.deepEqual(body.tools,[]);
+  assert.equal(body.max_output_tokens,512);
+  assert.equal(body.text.format.strict,true);
+  assert.equal(JSON.stringify(body).includes(data.requestID),false);
+  assert.equal((await call(data,'pantry-meals')).status,429);
+  assert.equal((await call(mealInput(),'pantry-meals')).status,200);
+  assert.equal((await call(mealInput(),'pantry-meals')).status,200);
+  assert.equal((await call(mealInput(),'pantry-meals')).status,429);
+  state.subject='another';
+  assert.equal((await call(mealInput(),'pantry-meals')).status,429);
+  assert.equal(state.calls.length,3);
+});
+test('unsupported names, metadata, underfunded or unauthorized requests never leave the service',async()=>{
+  const off=fixture();
+  assert.equal((await off.call(undefined,'pantry-meals')).body.available,false);
+  assert.equal((await off.call(mealInput(),'pantry-meals')).status,503);
+  const {state,call}=fixture({limits});
+  for(const change of [{consent:false},{foods:['Rice','rice']},{notes:'x'},{amount:2},{storage:'Fridge'},
+    {foods:['water','a@example.org']},{foods:['rice','123456789']},{foods:['bread','line\nbreak']},
+    {foods:['milk']},{foods:['water','chicken.example']},{foods:Array.from({length:201},(_,i)=>'item '+i)}])
+    assert.equal((await call({...mealInput(),...change},'pantry-meals')).status,422);
+  state.kind='child';
+  assert.notEqual((await call(mealInput(),'pantry-meals')).status,200);
+  assert.equal(state.calls.length,0);
+});
+test('invented foods, prose, duplicated meals and an adult change invalidate a whole-pantry reply',async()=>{
+  for(const ideas of [[{style:'soup',foods:[0,10]}],[{style:'raw advice',foods:[1,2]}],
+    [{style:'pasta',foods:[0,0]}],[{style:'bowl',foods:[2,3],message:'x'}],
+    [{style:'soup',foods:[4,5]},{style:'stew',foods:[5,4]}]]) {
+    const {call}=fixture({limits,respond:()=>reply({ideas,dishes:[]})});
+    assert.equal((await call(mealInput(),'pantry-meals')).status,503);
+  }
+  const {call}=fixture({limits,respond:state=>{state.member='replacement';return reply(sample);}});
+  assert.notEqual((await call(mealInput(),'pantry-meals')).status,200);
+});
 
 test('Pantry is independently gated, and incomplete or underfunded configuration stays off',async()=>{
   for(const key of Object.keys(env)) assert.equal(configuredPantryIdeas({...env,[key]:undefined}),undefined);

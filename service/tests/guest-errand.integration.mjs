@@ -47,7 +47,18 @@ test('anonymous guest errands are isolated, expiring, revocable and one-shot', a
   await post('create',{...create,items:Array(13).fill(items[0])},422);
   await post('create',create,403,{Origin:'https://other.invalid'});
   await post('create',create,404,{Cookie:'ritc_session=not-needed'});
+  const branded = 'https://api.example.org';
+  options.errandOrigin = branded;
+  await post('create',create,403,{Origin:options.webOrigin});
+  await post('create',create,403,{Origin:branded+'.other.invalid'});
+  await post('create',create,404,{Origin:branded,Cookie:'unexpected=1'});
+  for (const path of ['/health','/v1/auth/session','/v1/errands']) {
+    const response = await fetch(options.webOrigin+path,{headers:{Origin:branded}});
+    assert.equal(response.status,403);
+  }
+  assert.equal((await fetch(options.webOrigin+'/health',{headers:{Origin:options.webOrigin}})).status,200);
   const {guest,expires} = await post('create',create);
+  assert.deepEqual((await post('open',{guest},200,{Origin:branded})).items,items);
   assert.ok(expires > Date.now()/1000 && expires <= Date.now()/1000+3600);
   assert.notEqual(guest,owner);
   assert.deepEqual(await post('open',{guest}),{items,expires});
@@ -82,4 +93,20 @@ test('anonymous guest errands are isolated, expiring, revocable and one-shot', a
   await post('create',{...create,owner:token()});
   await post('create',{...create,owner:token()});
   await post('create',{...create,owner:token()},429);
+  // Exercise the actual scheduled entry point, not just the deadline on reads.
+  // Roll back other maintenance work in the disposable database.
+  const audit = await admin.connect();
+  try {
+    await audit.query('BEGIN');
+    const bucket = 'expired-test:' + token();
+    await audit.query('INSERT INTO ritc.guest_errand_limit VALUES ($1,1,now()-interval \'1 hour\')',[bucket]);
+    const liveCount = async () => (await audit.query(
+      'SELECT count(*)::int AS n FROM ritc.guest_errand WHERE items IS NOT NULL AND expires_at>now()')).rows[0].n;
+    const before = await liveCount();
+    assert.ok(before > 0);
+    await audit.query('SELECT * FROM ritc.maintenance_prepare_auth(100)');
+    assert.equal((await audit.query('SELECT 1 FROM ritc.guest_errand WHERE owner_hash=$1',[tokenHash(last)])).rowCount,0);
+    assert.equal((await audit.query('SELECT 1 FROM ritc.guest_errand_limit WHERE bucket=$1',[bucket])).rowCount,0);
+    assert.equal(await liveCount(),before);
+  } finally { await audit.query('ROLLBACK'); audit.release(); }
 });

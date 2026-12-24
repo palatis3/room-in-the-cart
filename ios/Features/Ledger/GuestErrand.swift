@@ -182,7 +182,8 @@ struct GuestErrandClient {
         guard Bundle.main.object(forInfoDictionaryKey: "GuestErrandsPrivacyApproved") as? Bool == true,
               let address = Bundle.main.object(forInfoDictionaryKey: "HouseholdServiceURL") as? String,
               let url = URL(string: address), url.scheme == "https", let host = url.host,
-              address == "https://" + host else { return nil }
+              address == "https://" + host,
+              ["api.roominthecart.com", "room-in-the-cart-staging.vercel.app"].contains(host) else { return nil }
         return Self(origin: url)
     }
 

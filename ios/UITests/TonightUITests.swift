@@ -228,6 +228,32 @@ import XCTest
         }
     }
 
+    func testWholeKitchenReviewsAllNamesAndMakesNewIdeasWithoutNetwork() {
+        app.launchArguments = ["--ui-testing", "--reset-test-workspace", "--preview-whole-pantry",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        tap(app.pantryTab)
+        app.completePantrySetupOnShelf()
+        addMeasuredPantryFood("Cooked rice", amount: "2", unitLabel: "cups")
+        addMeasuredPantryFood("Cooked beans", amount: "1", unitLabel: "cups")
+        tap(app.buttons["pantry.discoverMeals"])
+        let open = app.buttons["pantryIdeas.choose"]
+        tap(open)
+        let first = app.switches["wholePantry.food.0"]
+        let send = app.buttons["wholePantry.send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        XCTAssertTrue(send.isEnabled)
+        XCTAssertFalse(app.otherElements["wholePantry.idea.0"].exists)
+        tap(first, at: CGVector(dx: 0.92, dy: 0.5))
+        XCTAssertFalse(send.isEnabled)
+        tap(app.buttons["Cancel"])
+        tap(open)
+        tap(send)
+        XCTAssertTrue(app.descendants(matching: .any)["wholePantry.idea.0"].waitForExistence(timeout: 5))
+        tap(app.buttons["wholePantry.back"])
+        XCTAssertTrue(open.waitForExistence(timeout: 5))
+    }
+
     func testOptionalDinnerRankingIsExplicitAndPreservesLocalChoicesWithoutNetwork() {
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "--preview-pantry-ideas",
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]

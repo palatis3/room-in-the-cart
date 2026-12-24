@@ -39,7 +39,7 @@ The companion deployment rewrites `/dinner/:path*` to the static app. Dinner URL
 
 After changing authored dishes or translations, run `bash scripts/export_public_dinners.sh` from the repository root. The exporter compiles the bundled Swift catalog with the local CoreDomain package in an isolated build directory and writes `web/src/public-dishes.ts`. Run it again with `--check` to verify parity. Review any step that specifies a fixed number of portions, bowls, tortillas or slices and add the corresponding bilingual scaling rule. Run `npm test` and `npm run test:browser` in `web/`.
 
-The iPhone share button sends readable recipe text by default. Keep `PUBLIC_DINNER_PAGES_LIVE` undefined until the companion site has been published to `https://api.roominthecart.com` and the HTTPS dinner paths and installed-app handoff have been verified. Then enable it in the app’s Swift compilation conditions to share the public URL. Before each subsequent native catalog change ships, verify the updated hosted catalog covers every code.
+The iPhone share button sends the public URL for an exact, bundled original. Personal edits and household data stay off this route. Keep the text fallback for clients without a URL. Before shipping a new catalog, verify every code and the installed-app handoff at `https://api.roominthecart.com/dinner/<code>` in both languages.
 
 ## Offline and privacy behavior
 

@@ -9,6 +9,8 @@
 		<key>UIColorName</key>
 		<string>canvas</string>
 	</dict>
+	<key>GuestErrandsPrivacyApproved</key>
+	<true/>
 	<key>PantryIdeasOnline</key>
 	<string>$(RITC_PANTRY_IDEAS_ONLINE)</string>
 	<key>HouseholdServiceURL</key>

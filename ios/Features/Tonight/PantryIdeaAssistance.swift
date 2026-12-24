@@ -33,6 +33,7 @@ import SwiftUI
         let gate: Gate
         let input: TonightMealModel.Input
         let options: PantryIdeaRequest.Selection
+        let whole: WholePantryMeals?
     }
     private var gate: Gate? {
         guard scene == .active, UIApplication.shared.applicationState == .active,
@@ -41,7 +42,8 @@ import SwiftUI
               let adult = CapturePrivateIdentity.current(access: access, household: household)
         else { return nil }
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--preview-pantry-ideas") {
+        if ProcessInfo.processInfo.arguments.contains("--preview-pantry-ideas") ||
+            ProcessInfo.processInfo.arguments.contains("--preview-whole-pantry") {
             return Gate(adult: adult, generation: household.generation, scope: nil, preview: true)
         }
         #endif
@@ -53,10 +55,24 @@ import SwiftUI
             preview: false)
     }
     private var selection: PantryIdeaRequest.Selection? {
-        PantryIdeaRequest.selection(model, locale: locale.language.languageCode?.identifier == "es" ? "es" : "en")
+        let language = locale.language.languageCode?.identifier == "es" ? "es" : "en"
+        if let existing = PantryIdeaRequest.selection(model, locale: language) { return existing }
+        // New combinations can be useful even when the bundled catalog has no match.
+        return .init(locale: language, options: [])
+    }
+    private func whole(_ options: PantryIdeaRequest.Selection) -> WholePantryMeals? {
+        WholePantryMeals.snapshot(model, locale: options.locale, recipes: options.options)
+    }
+    private var legacyPreview: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("--preview-pantry-ideas")
+        #else
+        return false
+        #endif
     }
     private func valid(_ visit: Visit) -> Bool {
-        session.presented?.id == visit.id && gate == visit.gate && model.input == visit.input && selection == visit.options
+        session.presented?.id == visit.id && gate == visit.gate && model.input == visit.input && selection == visit.options &&
+            (visit.whole == nil || whole(visit.options) == visit.whole)
     }
 
     var body: some View {
@@ -68,7 +84,7 @@ import SwiftUI
             guard let identity else { return }
             if identity.preview { availableFor = identity; return }
             guard let service = household.service, let scope = identity.scope,
-                  (try? await service.languageAssistanceAvailable(purpose: PantryIdeaRequest.purpose, scope: scope)) == true,
+                  (try? await service.languageAssistanceAvailable(purpose: WholePantryMeals.purpose, scope: scope)) == true,
                   identity == gate, !Task.isCancelled else { return }
             availableFor = identity
         }
@@ -79,6 +95,27 @@ import SwiftUI
             if session.presented?.input != new { session.presented = nil }
         }
         .sheet(item: $session.presented) { visit in
+            if let snapshot = visit.whole {
+                WholePantryReview(snapshot: snapshot, preview: visit.gate.preview, authorized: { valid(visit) },
+                    send: { payload in
+                        guard valid(visit) else { throw PantryIdeaRequest.Failure.expired }
+                        #if DEBUG
+                        if visit.gate.preview {
+                            return .init(version: 3, requestID: payload.requestID,
+                                dishes: snapshot.matches(payload.foods).prefix(3).map(\.code),
+                                ideas: [.init(style: .bowl, foods: [0, 1])])
+                        }
+                        #endif
+                        guard !visit.gate.preview, let service = household.service, let scope = visit.gate.scope
+                        else { throw PantryIdeaRequest.Failure.invalid }
+                        return try await service.languageSuggestion(purpose: WholePantryMeals.purpose,
+                            body: JSONEncoder().encode(payload), scope: scope)
+                    }, open: { choice in
+                        guard valid(visit), visit.options.options.contains(choice) else { return }
+                        session.presented = nil
+                        open(choice.id)
+                    })
+            } else {
             PantryIdeaReview(options: visit.options, preview: visit.gate.preview, authorized: { valid(visit) },
                 send: { payload in
                     guard valid(visit) else { throw PantryIdeaRequest.Failure.expired }
@@ -97,14 +134,18 @@ import SwiftUI
                     session.presented = nil
                     open(choice.id)
                 })
+            }
         }
-        if let identity, identity == availableFor, let options = selection, let input = model.input {
+        if let identity, identity == availableFor, let options = selection, let input = model.input,
+           legacyPreview ? !options.options.isEmpty : whole(options) != nil {
             Section {
                 Button {
                     guard gate == identity, selection == options, model.input == input else { return }
-                    session.presented = Visit(gate: identity, input: input, options: options)
+                    let allFoods = legacyPreview ? nil : whole(options)
+                    guard legacyPreview || allFoods != nil else { return }
+                    session.presented = Visit(gate: identity, input: input, options: options, whole: allFoods)
                 } label: {
-                    WorkingRouteLabel(pantryText(identity.preview ? "Preview meal ranking on this iPhone" : "Choose ingredients for OpenAI"),
+                    WorkingRouteLabel(pantryText(identity.preview ? "Preview meal ranking on this iPhone" : "Get ideas from my whole kitchen"),
                         detail: pantryText(identity.preview ? "Local example. Nothing is sent." : "Optional. Review exactly what you’ll share first."),
                         systemImage: "list.number")
                 }.accessibilityIdentifier("pantryIdeas.choose")
