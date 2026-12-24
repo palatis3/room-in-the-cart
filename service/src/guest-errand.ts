@@ -27,8 +27,10 @@ const create = owner.extend({ reviewed: z.literal(true), items: z.array(item).mi
 
 export function errandConfiguration(env: NodeJS.ProcessEnv): string | undefined {
   if (env.GUEST_ERRANDS_ENABLED !== 'true') return;
+  const origin = env.GUEST_ERRANDS_ORIGIN ?? env.WEB_ORIGIN;
   if (env.GUEST_ERRANDS_PRIVACY_APPROVAL !== 'approved-v1' ||
       !env.WEB_ORIGIN?.startsWith('https://') || new URL(env.WEB_ORIGIN).origin !== env.WEB_ORIGIN ||
+      !origin?.startsWith('https://') || new URL(origin).origin !== origin ||
       !env.GUEST_ERRANDS_LIMIT_KEY || !key.safeParse(env.GUEST_ERRANDS_LIMIT_KEY).success) {
     throw new Error('Guest errands require privacy approval, a secure web origin and a dedicated rate limit key');
   }

@@ -16,7 +16,7 @@ import {readMealFeedback,updateMealFeedback,reviewMyFeedbackWithdrawal,withdrawM
 import {cookReview} from './shared-cook-completion.js';
 import { changeHouseholdStaples, householdStaples } from './household-staples.js';
 import { recordHouseholdPantryCommand, changePantryGrant, householdPantry, pantryGrants } from './household-pantry.js';
-import {pantryIdeasRoute} from './pantry-ideas.js';
+import {pantryIdeasRoute, wholePantryRoute, wholePantryMinimumMicros} from './pantry-ideas.js';
 import {languagePurposes} from './language-purposes.js';
 import { ReceiptAssistance, receiptAssistanceInput, requireReceiptAdult, reserveCaptureAssistance, reserveAssistanceReference } from './receipt-assistance.js';
 import { VoiceAssistance, voiceAssistanceInput } from './voice-assistance.js';
@@ -67,6 +67,7 @@ import {guestErrand} from './guest-errand.js';
 import {serveErrandPage} from './guest-errand-page.js';
 export interface HTTPOptions {
   errandLimitKey?: string | undefined;
+  errandOrigin?: string | undefined;
   renewalNotices?:RenewalConfig; closedReview?:ClosedReview; repository:HouseholdRepository; pantryIdeas?:ReceiptAssistance; receiptAssistance?:ReceiptAssistance; voiceAssistance?:VoiceAssistance; verifier?:IdentityVerifier; webOrigin?:string; maxRequestsPerMinute?:number; billing?:BillingService; browserAuth?:BrowserAuthService; privacy?:PrivacyService; guardian?:GuardianEnrollmentService; clientAddress?:(request:IncomingMessage)=>string|undefined }
 async function rawBody(req:IncomingMessage,maxBytes=65_536):Promise<Buffer> {
   if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']??''))throw new ServiceError(415,'json_required','Send a JSON command.');
@@ -126,7 +127,12 @@ export function createHTTPServer(options:HTTPOptions) {
       const method=req.method??'GET',url=new URL(req.url??'/','https://service.invalid');
       options.closedReview?.checkRequest(method,url.pathname,Boolean(req.headers.authorization));
       if(url.pathname.startsWith('/v1/privacy/')||/^\/v1\/households\/[^/]+\/guardian\/child-account-deletions(?:\/(?:review|manual-reviews))?$/.test(url.pathname)||method==='POST'&&/^\/v1\/households\/[^/]+\/exit$/.test(url.pathname))privacyCall=privacyHTTPCall(req,res,correlationId);
-      if(req.headers.origin&&req.headers.origin!==options.webOrigin)throw new ServiceError(403,'origin_denied','Use the configured application origin.');
+      // A public shopping link may live on the iPhone API hostname. It never
+      // authorizes a cookie, a household action or a second browser sign-in origin.
+      const errandPath = url.pathname === '/v1/errand' || url.pathname.startsWith('/v1/errand/');
+      const allowedOrigin = errandPath && options.errandLimitKey
+        ? options.errandOrigin ?? options.webOrigin : options.webOrigin;
+      if(req.headers.origin&&req.headers.origin!==allowedOrigin)throw new ServiceError(403,'origin_denied','Use the configured application origin.');
       if(url.pathname==='/health'&&method==='GET'){send(200,{service:'room-in-the-cart',status:'running'});return;}
       const ip=options.clientAddress?options.clientAddress(req):req.socket.remoteAddress;
       if(!ip||ip.length>128)throw new ServiceError(503,'client_context_unavailable','Try again when the service can verify this connection.');
@@ -135,8 +141,12 @@ export function createHTTPServer(options:HTTPOptions) {
       if(limits.size>=10_000&&!old){res.setHeader('Retry-After','60');throw new ServiceError(429,'rate_limited','Retry later.');}
       const bucket=old&&old.until>now?old:{count:0,until:now+60_000};bucket.count++;limits.set(ip,bucket);
       if(bucket.count>(options.maxRequestsPerMinute??120)){res.setHeader('Retry-After','60');throw new ServiceError(429,'rate_limited','Keep the operation key and retry later.');}
-      if (url.pathname === '/v1/errand' || url.pathname.startsWith('/v1/errand/')) {
-        if (!options.errandLimitKey || !options.webOrigin || url.search) throw unavailable();
+      if (errandPath) {
+        // Vercel adds the captured :path* when forwarding /v1/:path* to
+        // /api. A link must never use a query for a credential or command.
+        const exactRewrite = url.searchParams.size === 1 &&
+          url.searchParams.get('path') === url.pathname.slice('/v1/'.length);
+        if (!options.errandLimitKey || !options.webOrigin || (url.search && !exactRewrite)) throw unavailable();
         if (method === 'GET' && url.pathname === '/v1/errand') return serveErrandPage(res);
         if (method !== 'POST' || req.headers.authorization || req.headers.cookie) throw unavailable();
         const action = url.pathname.slice('/v1/errand/'.length);
@@ -356,15 +366,18 @@ export function createHTTPServer(options:HTTPOptions) {
         send(201,await repository.enroll(householdId,auth.identity));return;
       }
       // Pantry is opt-in independently of every generic text and capture purpose.
-      const pantry = path === '/language-assistance/' + pantryIdeasRoute.kind;
-      const language=pantry ? pantryIdeasRoute : languagePurposes.find(route=>path==='/language-assistance/'+route.kind);
+      const wholePantry = path === '/language-assistance/' + wholePantryRoute.kind;
+      const pantry = wholePantry || path === '/language-assistance/' + pantryIdeasRoute.kind;
+      const language=wholePantry ? wholePantryRoute :
+        pantry ? pantryIdeasRoute : languagePurposes.find(route=>path==='/language-assistance/'+route.kind);
       if(language && (method==='GET'||method==='POST')) {
         const transport=pantry ? options.pantryIdeas : options.receiptAssistance;
         const authorize=()=>repository.authorized(householdId,auth,ctx=>requireReceiptAdult(repository,ctx));
         await authorize();
-        if(method==='GET') {send(200,{version:1,available:!!transport?.budget.maxLanguageMicros});return;}
-        if(!transport?.budget.maxLanguageMicros) throw new ServiceError(503,'language_assistance_unavailable','Continue editing on this device.');
-        const request=language.parse(await body(req,pantry ? 1024 : 16_384));
+        const available=(transport?.budget.maxLanguageMicros ?? 0)>=(wholePantry ? wholePantryMinimumMicros : 1);
+        if(method==='GET') {send(200,{version:1,available});return;}
+        if(!transport || !available) throw new ServiceError(503,'language_assistance_unavailable','Continue editing on this device.');
+        const request=language.parse(await body(req,pantry && !wholePantry ? 1024 : 16_384));
         const cancellation=new AbortController();
         const stop=()=>cancellation.abort();
         res.once('close',stop);

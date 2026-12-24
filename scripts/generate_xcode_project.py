@@ -73,6 +73,10 @@ def config_list(key, base, is_project=False):
                 settings["INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription[sdk=iphonesimulator*]"] = "Add a synthetic receipt to this test simulator for the Photos picker check."
             configuration = load_configuration(ROOT, name)
             settings.update(build_settings(configuration, name))
+            # The app still checks adult identity and service availability before offering a review.
+            trusted = settings.get("RITC_SERVICE_URL") in (
+                "https://api.roominthecart.com", "https://room-in-the-cart-staging.vercel.app")
+            settings["RITC_PANTRY_IDEAS_ONLINE"] = "YES" if trusted and settings.get("RITC_EMAIL_OTP_ENABLED") == "YES" else "NO"
             settings["RITC_PRIVACY_PROFILE"] = privacy_manifest_profile(compiled_metadata(configuration, name))
             if configuration.get("regionalAgeCheckEnabled") is True:
                 settings["CODE_SIGN_ENTITLEMENTS"] = "Configuration/AppRegionalAge.entitlements"

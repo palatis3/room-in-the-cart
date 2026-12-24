@@ -110,7 +110,7 @@ export class ReceiptAssistance {
     return this.request(content,cancellation,instructions,name,outputSchema,384);
   }
 
-  async structuredText(content:string, cancellation:AbortSignal, instructions:string, name:string, outputSchema:object, outputTokens: 256 | 1536 = 1536) {
+  async structuredText(content:string, cancellation:AbortSignal, instructions:string, name:string, outputSchema:object, outputTokens: 256 | 512 | 1536 = 1536) {
     if (!this.budget.maxLanguageMicros || Buffer.byteLength(content)>16_384) throw failure();
     return this.request(content,cancellation,instructions,name,outputSchema,outputTokens);
   }

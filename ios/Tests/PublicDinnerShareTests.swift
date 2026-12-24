@@ -57,13 +57,9 @@ import XCTest
             XCTAssertEqual(PublicDinnerLink(url: url, scheme: "roominthecart")?.recipe, recipe)
             XCTAssertNil(PublicDinnerLink(url: url, scheme: "roominthecart-debug"))
             XCTAssertNil(PublicDinnerLink(url: url, scheme: nil))
-            #if PUBLIC_DINNER_PAGES_LIVE
             XCTAssertEqual(link.page?.absoluteString, "https://api.roominthecart.com/dinner/" + link.id)
-            #else
-            XCTAssertNil(link.page)
             XCTAssertTrue(link.recipeText.contains(publicDinnerText("Original recipes")))
             XCTAssertFalse(link.recipeText.contains("://"))
-            #endif
             XCTAssertTrue(link.recipeText.contains(recipe.title))
             for item in recipe.ingredients {
                 XCTAssertTrue(link.recipeText.contains(item.name))

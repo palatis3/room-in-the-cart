@@ -3,6 +3,34 @@ import XCTest
 @testable import RoomInTheCart
 
 final class PantryIdeaRequestTests: XCTestCase {
+    func testWholeKitchenWorksBeyondEightFoodsAndWithoutAnyBundledRecipe() throws {
+        let meals = WholePantryMeals(locale: "es", names: ["Calabaza","Cebolla","Avena","Crema","Ajo","Pera",
+            "Manzana","Hongos","Pimiento","Papa","Pepino"], omitted: false, recipes: [], ready: [])
+        let selected = Set(meals.names.dropFirst())
+        XCTAssertThrowsError(try meals.payload(selected, consent: false, now: now))
+        XCTAssertThrowsError(try meals.payload(selected.union(["Personal note"]), consent: true, now: now))
+        let query = try meals.payload(selected, consent: true, now: now)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(query)) as? [String: Any])
+        XCTAssertEqual(Set(json.keys), ["version","requestID","issuedAt","consent","locale","foods"])
+        XCTAssertEqual(json["foods"] as? [String], Array(meals.names.dropFirst()))
+        let result = WholePantryMeals.Reply(version: 3, requestID: query.requestID, dishes: [],
+            ideas: [.init(style: .skillet, foods: [0, 6, 8])])
+        let suggestions = try meals.resolve(result, for: query, now: now)
+        XCTAssertEqual(suggestions.ideas.first?.foods.map { suggestions.names[$0] }, ["Cebolla","Hongos","Papa"])
+        XCTAssertFalse(suggestions.names.contains("Calabaza"))
+        XCTAssertThrowsError(try meals.resolve(result, for: query, now: now.addingTimeInterval(301)))
+        for indexes in [[-1,0],[0,10],[1,1],[1]] {
+            XCTAssertThrowsError(try meals.resolve(.init(version: 3, requestID: query.requestID, dishes: [],
+                ideas: [.init(style: .soup, foods: indexes)]), for: query, now: now))
+        }
+        for invalid in ["name@example.org","private.example","1234567","milk\nnotes","milk\u{202e}"] {
+            XCTAssertFalse(WholePantryMeals.validName(invalid))
+        }
+        for valid in ["Piña","Chícharos","Puré de papa","2% milk","Half-and-half"] {
+            XCTAssertTrue(WholePantryMeals.validName(valid))
+        }
+    }
+
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
     private let foods: Set<String> = ["ground_beef", "peas", "corn"]
     private var choices: PantryIdeaRequest.Selection {
