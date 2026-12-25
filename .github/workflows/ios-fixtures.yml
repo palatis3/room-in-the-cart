@@ -213,7 +213,7 @@ jobs:
         if: always() && runner.environment == 'github-hosted'
         timeout-minutes: 2
         run: python3 scripts/select_ci_iphone.py --cleanup-owned .build/test-simulator-ownership.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         with:
           name: iphone-fixture-products-${{ env.FIXTURE_PROFILE }}-${{ github.run_attempt }}
@@ -223,7 +223,7 @@ jobs:
           if-no-files-found: error
       - name: Retain fixture discovery diagnostics on failure
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iphone-fixture-discovery-${{ env.FIXTURE_PROFILE }}-${{ github.run_attempt }}
           include-hidden-files: true
@@ -236,7 +236,7 @@ jobs:
       - name: Retain fixture build evidence
         if: always() && steps.build.outcome != 'skipped'
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iphone-fixture-build-log-${{ env.FIXTURE_PROFILE }}-${{ github.run_attempt }}
           path: |
@@ -248,7 +248,7 @@ jobs:
       - name: Upload GitHub runtime evidence
         continue-on-error: true
         if: always() && steps.imported-runtime.outcome != 'skipped'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: github-runtime-fixture-producer-${{ env.FIXTURE_PROFILE }}-${{ github.run_attempt }}
           path: |
@@ -425,7 +425,7 @@ jobs:
       - name: Upload GitHub runtime evidence
         continue-on-error: true
         if: always() && steps.imported-runtime.outcome != 'skipped' && matrix.shard != 'RecordsMediaUITests' && matrix.shard != 'SharedRecordsUITests'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: github-runtime-fixture-${{ matrix.shard }}-${{ github.run_attempt }}
           path: |
@@ -438,7 +438,7 @@ jobs:
         id: fixture_results_upload
         continue-on-error: true
         if: always() && matrix.shard != 'RecordsMediaUITests' && matrix.shard != 'SharedRecordsUITests'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iphone-fixture-results-${{ matrix.shard }}-${{ github.run_attempt }}
           include-hidden-files: true
@@ -455,7 +455,7 @@ jobs:
       # Retry only the transfer while this runner still holds the XCTest result.
       - name: Retry fixture result upload
         if: ${{ !cancelled() && matrix.shard != 'RecordsMediaUITests' && matrix.shard != 'SharedRecordsUITests' && steps.fixture_results_upload.outcome == 'failure' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iphone-fixture-results-${{ matrix.shard }}-${{ github.run_attempt }}-retry
           include-hidden-files: true
@@ -464,7 +464,7 @@ jobs:
           if-no-files-found: error
       - name: Retain privacy-safe Records verification
         if: always() && (matrix.shard == 'RecordsMediaUITests' || matrix.shard == 'SharedRecordsUITests')
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iphone-fixture-results-${{ matrix.shard }}-${{ github.run_attempt }}
           include-hidden-files: true
@@ -519,7 +519,7 @@ jobs:
         id: paired_upload
         if: always() && matrix.paired_shard && steps.paired_device.outcome != 'skipped'
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iphone-fixture-results-${{ matrix.paired_shard }}-${{ github.run_attempt }}
           include-hidden-files: true
@@ -533,7 +533,7 @@ jobs:
           if-no-files-found: error
       - name: Retry the paired fixture result upload
         if: ${{ !cancelled() && steps.paired_upload.outcome == 'failure' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iphone-fixture-results-${{ matrix.paired_shard }}-${{ github.run_attempt }}-retry
           include-hidden-files: true
@@ -591,7 +591,7 @@ jobs:
         run: python3 scripts/collect_github_runtime_diagnostics.py
       - name: Retain runtime evidence
         if: always() && steps.checkout.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: github-runtime-probe-${{ github.run_id }}-${{ github.run_attempt }}
           path: .build/github-ios-runtime/
