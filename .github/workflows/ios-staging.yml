@@ -29,8 +29,10 @@ jobs:
     name: ${{ github.event_name == 'pull_request' && github.event.action == 'edited' && !github.event.changes.base && 'Staging PR metadata' || 'Installed iPhone app against staging' }}
     if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base) && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: xcode-27
-    # A slow cold runner needed nearly 45 minutes before its first XCTest.
-    timeout-minutes: 55
+    # A cold build and a simultaneous simulator boot exhausted the old
+    # 55-minute job budget before diagnostics could be collected. Bound
+    # each phase separately and leave time to upload failure evidence.
+    timeout-minutes: 100
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
       CI_IPHONE_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-0
@@ -55,25 +57,31 @@ jobs:
           PYTHON
       - name: Select an iPhone for the staging scheme
         run: xcrun simctl list devices available -j | python3 scripts/select_ci_iphone.py
-      - name: Test the installed app, anonymous service access and Safari round trip
+      - name: Build Staging before starting the simulator
+        timeout-minutes: 55
         shell: bash
         run: |
           result=.build/staging-results
           mkdir -p "$result"
-          args=(-project ios/RoomInTheCart.xcodeproj -scheme RoomInTheCart-Staging -configuration Staging
-            -destination "platform=iOS Simulator,id=$SIMULATOR_ID,arch=arm64"
-            -parallel-testing-enabled NO -jobs 2 -derivedDataPath .build/StagingDerivedData ARCHS=arm64
-            CODE_SIGN_IDENTITY=-)
-          python3 scripts/boot_ios_simulator.py "$SIMULATOR_ID" > "$result/boot.log" 2>&1 &
-          boot_pid=$!
-          build_status=0
-          xcodebuild "${args[@]}" build-for-testing 2>&1 | tee "$result/build.log" || build_status=$?
-          boot_status=0
-          wait "$boot_pid" || boot_status=$?
-          cat "$result/boot.log"
-          if (( build_status != 0 )); then exit "$build_status"; fi
-          if (( boot_status != 0 )); then exit "$boot_status"; fi
-          xcodebuild "${args[@]}" -resultBundlePath "$result/staging.xcresult" \
+          xcodebuild -project ios/RoomInTheCart.xcodeproj -scheme RoomInTheCart-Staging -configuration Staging \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID,arch=arm64" \
+            -parallel-testing-enabled NO -jobs 2 -derivedDataPath .build/StagingDerivedData ARCHS=arm64 \
+            CODE_SIGN_IDENTITY=- build-for-testing 2>&1 | tee "$result/build.log"
+      - name: Boot the selected Staging iPhone
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          python3 scripts/boot_ios_simulator.py "$SIMULATOR_ID" 2>&1 | tee .build/staging-results/boot.log
+      - name: Test the installed app, anonymous service access and Safari round trip
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          result=.build/staging-results
+          shopt -s nullglob
+          runs=(.build/StagingDerivedData/Build/Products/*.xctestrun)
+          if (( ${#runs[@]} != 1 )); then echo "Expected one Staging test bundle"; exit 1; fi
+          xcodebuild -xctestrun "${runs[0]}" -destination "platform=iOS Simulator,id=$SIMULATOR_ID,arch=arm64" \
+            -parallel-testing-enabled NO -resultBundlePath "$result/staging.xcresult" \
             test-without-building 2>&1 | tee "$result/test.log"
       - name: Require all four staging checks and inspect runtime warnings
         if: ${{ !cancelled() }}

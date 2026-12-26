@@ -52,9 +52,9 @@ import StoreKitTest
         traceCancellation("setup.sync.begin")
         try await AppStore.sync()
         traceCancellation("setup.sync.end")
-        if #available(iOS 27, *) {
-            try await waitForReset()
-        }
+        // The compatibility runtime can also surface the previous fixture
+        // account after clearTransactions() returns. Verify both histories.
+        try await waitForReset()
         XCTAssertEqual(session.locale.identifier.replacingOccurrences(of: "-", with: "_"), requestedLocale,
                        "Use the explicit supported product-metadata locale from the plan; never silently change it.")
     }
