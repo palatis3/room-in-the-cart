@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import Combine
 import CoreDomain
 import LocalStore
 @testable import RoomInTheCart
@@ -632,14 +633,20 @@ import LocalStore
         let f = try await fixture()
         let shelf = try XCTUnwrap(f.pickup.makePantryModel())
         func amount() -> Rational? { shelf.snapshot?.lots.first { $0.id == f.lots[0] }?.count.quantity?.amount }
-        func waitForShelf(_ expected: Rational) async throws {
+        func waitForShelf(_ expected: Rational, file: StaticString = #filePath, line: UInt = #line) async throws {
             let deadline = ContinuousClock.now + .seconds(5)
             while (!shelf.canEdit || amount() != expected) && ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(20))
             }
-            XCTAssertEqual(amount(), expected)
-            XCTAssertTrue(shelf.canEdit)
+            let actual = try XCTUnwrap(amount(), "No shelf quantity in phase \(shelf.phase)", file: file, line: line)
+            XCTAssertEqual(actual, expected, file: file, line: line)
+            XCTAssertTrue(shelf.canEdit, file: file, line: line)
         }
+        // A cold SwiftUI mount can take longer than a shelf read. Observe the
+        // first real load without preloading the shelf or forcing a refresh.
+        let readStarted = expectation(description: "Mounted Pantry started its first read")
+        let observer = shelf.$busy.first(where: { $0 }).sink { _ in readStarted.fulfill() }
+        defer { observer.cancel() }
         let controller = UIHostingController(rootView: NavigationStack {
             LivePantryHomeView(pickup: f.pickup, model: shelf, household: HouseholdModel(),
                                holdsLoadedReview: { false }, initialSheet: .constant(nil))
@@ -653,6 +660,7 @@ import LocalStore
 
         // The mounted production shelf does its normal appearance read. It stays
         // mounted through the cook and undo, so a fresh appearance cannot mask a stale shelf.
+        await fulfillment(of: [readStarted], timeout: 30)
         try await waitForShelf(Rational(4))
         _ = try await cookWithLunchAndDinner(f)
         try await waitForShelf(Rational(3))
