@@ -248,7 +248,8 @@ class SelectCoreWorkTests(unittest.TestCase):
         producer = jobs['ios-build']
         model = next(s for s in producer['steps'] if s.get('id') == 'models')
         self.assertIs(model['continue-on-error'], True)
-        self.assertEqual(model['timeout-minutes'], 40)
+        self.assertEqual(model['timeout-minutes'], 55)
+        self.assertGreaterEqual(producer['timeout-minutes'] - model['timeout-minutes'], 35)
         self.assertEqual(model['run'], 'bash scripts/run_ios_test_shard.sh')
         self.assertEqual(model['env'], {'TEST_SHARD': 'models',
                          'EXPECTED_TEST_COUNT': '${{ steps.plan.outputs.model_count }}'})

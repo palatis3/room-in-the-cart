@@ -1814,10 +1814,14 @@ class RuntimeWorkflowTests(unittest.TestCase):
                 if (path.name, name) == ("ci.yml", "ios-tests"):
                     self.assertEqual(native["timeout-minutes"],
                                      "${{ inputs.ios_scope != 'dinner' && matrix.expected_count > 1 && 50 || 40 }}")
+                elif core_build:
+                    self.assertEqual(native["timeout-minutes"], 55)
                 elif not fixture_build:
                     self.assertEqual(native["timeout-minutes"], 40)
                 if (path.name, name) == ("ios-fixtures.yml", "contributor-tests"):
                     self.assertEqual(job["timeout-minutes"], "${{ matrix.paired_shard && 150 || 75 }}")
+                elif core_build:
+                    self.assertEqual(job["timeout-minutes"], 90)
                 else:
                     self.assertEqual(job["timeout-minutes"], 35 if fixture_build else 75)
                 if producer:

@@ -326,7 +326,7 @@ jobs:
           python3 scripts/check_swift_package_results.py --results .build/package-results
       - name: Verify the web recipes match both native languages
         run: bash scripts/export_public_dinners.sh --check
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: swift-package-results-${{ github.run_attempt }}
@@ -418,7 +418,7 @@ jobs:
           python3 scripts/check_built_app.py .build/RoomInTheCart.xcarchive "${args[@]}"
       - name: Retain Release compilation log
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iphone-release-build-log-${{ github.run_attempt }}
           path: .build/ReleaseBuild.log
@@ -575,7 +575,7 @@ jobs:
           category: /language:swift
       - name: Retain Swift analysis compilation logs
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iphone-swift-codeql-build-logs-${{ github.run_attempt }}
           path: |
@@ -594,9 +594,9 @@ jobs:
       queue: max
       cancel-in-progress: false
     runs-on: ${{ vars.RITC_GITHUB_MAC_ONLY != 'true' && github.repository == 'palatis3/room-in-the-cart' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && 'bitrise-runner-A2' || 'xcode-27' }}
-    # Includes the existing 40-minute model execution step on the prepared
-    # producer. This composite cap replaces separate build/model jobs.
-    timeout-minutes: 75
+    # A cold hosted simulator took 31 minutes to start the first model test.
+    # Reserve time for verification and uploads after native execution.
+    timeout-minutes: 90
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
       CI_IPHONE_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-0
@@ -742,7 +742,7 @@ jobs:
           bash scripts/run_ios_test_shard.sh
       - name: Retain draft smoke results
         if: always() && steps.draft-smoke.outcome != 'skipped'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iphone-draft-smoke-${{ github.run_attempt }}
           include-hidden-files: true
@@ -768,7 +768,7 @@ jobs:
           python3 scripts/select_ios_core_work.py --github-output "$GITHUB_OUTPUT"
       - name: Retain test discovery attempts
         if: always() && steps.plan.outcome != 'skipped'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iphone-test-discovery-${{ github.run_attempt }}
           path: |
@@ -785,7 +785,7 @@ jobs:
       - name: Run model tests on the prepared producer and verify every result
         id: models
         if: needs.source-checks.outputs.core_scope == 'full'
-        timeout-minutes: 40
+        timeout-minutes: 55
         # Preserve UI execution after a model failure. The required CI gate
         # checks this raw outcome separately; a failed model run cannot pass.
         continue-on-error: true
@@ -805,7 +805,7 @@ jobs:
         if: always() && runner.environment == 'github-hosted'
         timeout-minutes: 2
         run: python3 scripts/select_ci_iphone.py --cleanup-owned .build/test-simulator-ownership.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         if: needs.source-checks.outputs.core_scope == 'full'
         with:
@@ -816,7 +816,7 @@ jobs:
           if-no-files-found: error
       - name: Retain model results from the prepared producer
         if: always() && steps.models.outcome != 'skipped'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iphone-results-models-${{ github.run_attempt }}
           include-hidden-files: true
@@ -830,7 +830,7 @@ jobs:
       - name: Retain iPhone simulator build evidence
         if: always() && steps.build.outcome != 'skipped'
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iphone-test-build-log-${{ github.run_attempt }}
           path: |
@@ -842,7 +842,7 @@ jobs:
       - name: Upload GitHub runtime evidence
         continue-on-error: true
         if: always() && steps.imported-runtime.outcome != 'skipped'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: github-runtime-core-producer-${{ github.run_attempt }}
           path: |
@@ -984,7 +984,7 @@ jobs:
         run: python3 scripts/select_ci_iphone.py --cleanup-owned .build/test-simulator-ownership.json
       - name: Retain result bundles, screenshots, logs and timing
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iphone-results-${{ matrix.shard }}-${{ github.run_attempt }}
           include-hidden-files: true
@@ -999,7 +999,7 @@ jobs:
       - name: Upload GitHub runtime evidence
         continue-on-error: true
         if: always() && steps.imported-runtime.outcome != 'skipped'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: github-runtime-core-${{ matrix.shard }}-${{ github.run_attempt }}
           path: |
@@ -1114,7 +1114,7 @@ jobs:
         run: python3 scripts/core_pr_qualification.py record-full
       - name: Upload full PR qualification
         if: github.event_name == 'pull_request' && needs.source-checks.outputs.core_scope == 'full'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-full-qualification-${{ github.run_id }}-${{ github.run_attempt }}
           path: .build/ci-full-qualification.json

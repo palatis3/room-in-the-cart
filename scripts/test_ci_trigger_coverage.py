@@ -99,6 +99,27 @@ class CITriggerCoverageTests(unittest.TestCase):
                 self.assertIn(metadata, job["name"])
                 self.assertEqual(job["runs-on"], "xcode-27")
 
+    def test_staging_build_boot_and_tests_have_separate_budgets_and_preserve_evidence(self):
+        job = workflow("ios-staging.yml")["jobs"]["staging-iphone"]
+        steps = job["steps"]
+        phases = []
+        for operation in ("build-for-testing", "boot_ios_simulator.py", "test-without-building"):
+            matches = [i for i, step in enumerate(steps) if operation in step.get("run", "")]
+            self.assertEqual(len(matches), 1, operation)
+            phases.append(matches[0])
+        self.assertLess(phases[0], phases[1])
+        self.assertLess(phases[1], phases[2])
+        budgets = [int(steps[i]["timeout-minutes"]) for i in phases]
+        self.assertTrue(all(t > 0 for t in budgets))
+        self.assertGreater(int(job["timeout-minutes"]), sum(budgets))
+        self.assertTrue(all("$SIMULATOR_ID" in steps[i]["run"] for i in phases))
+        after = steps[phases[-1] + 1:]
+        self.assertTrue(any("check_ios_test_results.py" in step.get("run", "")
+                            and "--expected-count 4" in step["run"] for step in after))
+        self.assertTrue(any(step.get("uses", "").startswith("actions/upload-artifact@")
+                            and "always()" in step.get("if", "")
+                            and step["with"]["path"] == ".build/staging-results/" for step in after))
+
     def test_docs_only_and_mixed_changes_remain_distinct(self):
         docs = ["README.md", "docs/CURRENT-HANDOFF.md", "docs/evidence/native/new-result.json"]
         for workflow in ("ios-fixtures.yml",):
