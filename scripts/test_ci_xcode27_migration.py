@@ -68,7 +68,7 @@ class Xcode27MigrationTests(unittest.TestCase):
             self.assertIn('Build version 27A9275', command)
             if (workflow, name) in {RELEASE_BUILD_JOB, CORE_BUILD_JOB}:
                 producer = jobs[name]
-                self.assertEqual(producer['timeout-minutes'], 75 if name == 'ios-build' else 45)
+                self.assertEqual(producer['timeout-minutes'], 90 if name == 'ios-build' else 45)
                 steps = producer['steps']
                 cache = next(s for s in steps if s.get('id') == 'compilation-cache')
                 self.assertEqual(cache['run'], 'bash scripts/activate_bitrise_xcode_cache.sh')
