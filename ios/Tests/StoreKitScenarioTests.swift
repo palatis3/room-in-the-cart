@@ -52,9 +52,9 @@ import StoreKitTest
         traceCancellation("setup.sync.begin")
         try await AppStore.sync()
         traceCancellation("setup.sync.end")
-        if #available(iOS 27, *) {
-            try await waitForReset()
-        }
+        // The compatibility runtime can also surface the previous fixture
+        // account after clearTransactions() returns. Verify both histories.
+        try await waitForReset()
         XCTAssertEqual(session.locale.identifier.replacingOccurrences(of: "-", with: "_"), requestedLocale,
                        "Use the explicit supported product-metadata locale from the plan; never silently change it.")
     }
@@ -64,9 +64,20 @@ import StoreKitTest
     // the next purchase. Check both stores over a quiet interval before use.
     private func waitForReset() async throws {
         var emptySince: ContinuousClock.Instant?
+        var refreshedLateHistory = false
         try await eventually("The local StoreKit customer has a stable empty history") {
             let empty = await self.hasEmptyHistory()
-            guard empty else { emptySince = nil; return false }
+            guard empty else {
+                emptySince = nil
+                // The test session has already cleared the customer. If the
+                // app still sees a late receipt, refresh its view once before
+                // starting this scenario. Never clear an in-flight purchase.
+                if !refreshedLateHistory && self.session.allTransactions().isEmpty {
+                    refreshedLateHistory = true
+                    try await AppStore.sync()
+                }
+                return false
+            }
             if let emptySince { return emptySince.duration(to: .now) >= .seconds(2) }
             emptySince = .now
             return false
@@ -849,8 +860,18 @@ import StoreKitTest
             return current.contains { self.id($0) == originalID }
                 && !unfinished.contains { self.id($0) == originalID }
         }
-        try await eventually("The renewal is current with the original purchase identity and the prior term is no longer current",
-                             timeout: .seconds(45)) {
+        // Let the StoreKit test clock issue the second term. Reading the
+        // app's entitlements hundreds of times during the first term cannot
+        // prove issuance. No forced renewal, restore or sync in this check.
+        try await eventually("StoreKitTest issued an automatic second term for the original purchase",
+                             timeout: .seconds(55), poll: .milliseconds(500)) {
+            self.session.allTransactions().contains {
+                $0.productIdentifier == self.productID &&
+                    String($0.originalTransactionIdentifier) == String(original.originalID) &&
+                    String($0.identifier) != originalID
+            }
+        }
+        try await eventually("The renewal is current with the original purchase identity and the prior term is no longer current") {
             let current = await storefront.currentTransactions()
             // A visible renewal alone does not establish that StoreKit has retired
             // the prior entitlement. Check both facts in this same completed read.
@@ -1045,11 +1066,12 @@ import StoreKitTest
     private func id(_ outcome: MembershipPurchaseOutcome) -> String? {
         if case .verified(let transaction) = outcome { return transaction.transactionID }; return nil
     }
-    private func eventually(_ description: String, timeout: Duration = .seconds(10), condition: () async throws -> Bool) async throws {
+    private func eventually(_ description: String, timeout: Duration = .seconds(10),
+                            poll: Duration = .milliseconds(100), condition: () async throws -> Bool) async throws {
         let deadline = ContinuousClock.now.advanced(by: timeout)
         repeat {
             if try await condition() { return }
-            try await Task.sleep(for: .milliseconds(100))
+            try await Task.sleep(for: poll)
         } while ContinuousClock.now < deadline
         XCTFail(description)
         throw ScenarioFailure.timeout

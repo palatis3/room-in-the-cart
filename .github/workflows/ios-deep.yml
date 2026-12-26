@@ -80,7 +80,7 @@ jobs:
           done
           python3 scripts/check_swift_package_results.py --results .build/sanitizer-results
           echo "$SANITIZER=passed" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: swift-${{ matrix.sanitizer }}-${{ github.run_attempt }}
@@ -179,7 +179,7 @@ jobs:
           tar -czf "$RUNNER_TEMP/storekit-test-products.tar.gz" \
             -C .build/StoreKitDerivedData/Build Products \
             -C "$GITHUB_WORKSPACE/.build" storekit-product-inventory.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         with:
           name: storekit-test-products-${{ github.run_attempt }}
@@ -189,7 +189,7 @@ jobs:
           if-no-files-found: error
       - name: Preserve StoreKit build evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: storekit-build-${{ github.run_attempt }}
           include-hidden-files: true
@@ -492,7 +492,7 @@ jobs:
           (p / 'final-asset-inventory.json').write_text(json.dumps(inventory, indent=2) + '\n')
           PYCODE
           /usr/bin/log show --style compact --last 1h --predicate 'process == "simdiskimaged" OR process CONTAINS "CoreSimulatorService"' > .build/storekit-runtime-import/runtime-events.log 2>&1 || true
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: storekit-${{ env.STOREKIT_LOCALE }}-${{ github.run_attempt }}
@@ -549,7 +549,7 @@ jobs:
         run: *storekit-import-stability
       - name: Preserve the Spanish StoreKit evidence
         if: ${{ always() && matrix.locale == 'en-es' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: storekit-es-${{ github.run_attempt }}
           include-hidden-files: true

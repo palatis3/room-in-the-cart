@@ -149,7 +149,7 @@ jobs:
             --output .build/capture-preflight/capabilities.json
       - name: Retain capture capability stages
         if: always() && inputs.capture_scroll_signposts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iphone-scroll-capture-capabilities-${{ github.run_attempt }}
           path: .build/capture-preflight/
@@ -198,7 +198,7 @@ jobs:
             python3 scripts/capture_app_scroll_observation.py package
           fi
           tar -czf "$RUNNER_TEMP/iphone-performance-products.tar.gz" -C .build/DerivedData/Build Products
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         if: ${{ !inputs.capture_preflight_only }}
         with:
@@ -209,7 +209,7 @@ jobs:
           if-no-files-found: error
       - name: Retain Release build log
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iphone-performance-build-log-${{ github.run_attempt }}
           path: |
@@ -446,7 +446,7 @@ jobs:
           python3 scripts/select_ci_iphone.py --cleanup-owned .build/performance/test-simulator-ownership.json
       - name: Retain Release performance evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iphone-performance-${{ matrix.case }}-${{ github.run_attempt }}
           path: ${{ inputs.observe_app_scroll_signposts && (steps.observation_archive.outputs.artifact_path || '.build/app-observation-portable/report/') || '.build/performance/' }}
@@ -477,7 +477,7 @@ jobs:
         run: python3 scripts/run_simulator_signpost_control.py cleanup --output .build/simulator-helper --archive .build/simulator-helper-archive --cleanup .build/simulator-helper-cleanup
       - name: Upload bounded standalone helper evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: simulator-helper-${{ github.run_id }}-${{ github.run_attempt }}
           include-hidden-files: true
