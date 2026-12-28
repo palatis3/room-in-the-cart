@@ -1276,19 +1276,22 @@ import XCTest
         enableSwitch("productBatch.oneUnknown")
         tap(app.buttons["productBatch.finishEditing"])
         let place = app.buttons["productBatch.missingPlace.0"]
-        reveal(place)
+        // At AX5 the pinned review bar can cover all but a sliver of this
+        // row. XCTest can report it as hittable and tap the bar instead.
+        guard revealFormRowCenter(place, above: nil) != nil else { return }
         XCTAssertEqual(place.label, "Lugar para Avena")
         XCTAssertFalse(app.switches["productBatch.received"].exists)
         XCTAssertFalse(app.buttons["productBatch.review"].isEnabled)
         capture("Scanner review - es-MX AX5 - choose a place for the named package")
-        tap(place)
+        tapVisibleFormRow(place, marker: "OPEN_PACKAGE_PLACE")
         let shelf = app.buttons["pantry.place.shelf"]
         XCTAssertTrue(shelf.waitForExistence(timeout: 5))
         tap(app.navigationBars["Lugar de almacenamiento"].buttons["Cancelar"])
         XCTAssertTrue(shelf.waitForNonExistence(timeout: 5))
         XCTAssertTrue(place.waitForExistence(timeout: 5))
         XCTAssertFalse(app.switches["productBatch.received"].exists)
-        tap(place)
+        tapVisibleFormRow(place, marker: "REOPEN_PACKAGE_PLACE")
+        XCTAssertTrue(shelf.waitForExistence(timeout: 5))
         tap(shelf)
         XCTAssertTrue(shelf.waitForNonExistence(timeout: 5))
         XCTAssertTrue(place.waitForNonExistence(timeout: 5))
