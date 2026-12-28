@@ -1357,7 +1357,12 @@ import XCTest
         let keep = app.alerts.firstMatch.buttons[spanish ? "Seguir editando" : "Keep editing"]
         XCTAssertTrue(keep.waitForExistence(timeout: 5))
         keep.tap()
-        tap(app.buttons["tonight.recipe.review"])
+        XCTAssertTrue(keep.waitForNonExistence(timeout: 5))
+        // The final row loads as we scroll. A drag along the trailing
+        // edge can grab the scroll indicator and move the form back up.
+        let reviewRecipe = app.buttons["tonight.recipe.review"]
+        revealFollowingAction(reviewRecipe)
+        reviewRecipe.tap()
         let kept = app.staticTexts["dinner.recipe.keptNotes"]
         reveal(kept)
         XCTAssertEqual(kept.label, note)

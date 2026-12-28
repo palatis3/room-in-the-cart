@@ -102,10 +102,60 @@ test('unsupported names, metadata, underfunded or unauthorized requests never le
   assert.notEqual((await call(mealInput(),'pantry-meals')).status,200);
   assert.equal(state.calls.length,0);
 });
-test('invented foods, prose, duplicated meals and an adult change invalidate a whole-pantry reply',async()=>{
+test('one repeated ingredient set does not hide the other whole-pantry ideas and matches',async()=>{
+  const provider={dishes:['d04','d05','d06'],ideas:[
+    {style:'skillet',foods:[0,1,2,3,4,5]},
+    {style:'stir_fry',foods:[3,4,5]},
+    {style:'bake',foods:[0,1,2,3,4,5]}
+  ]};
+  for (const [locale,foods] of [
+    ['en',['Ground beef','Peas','Corn','Zucchini','Mushrooms','Onion']],
+    ['es',['Carne molida de res','Chícharos','Elote','Calabacita','Champiñones','Cebolla']]
+  ]) {
+    const {state,call}=fixture({limits,respond:()=>reply(provider)});
+    const data={...mealInput(),locale,foods};
+    const answer=await call(data,'pantry-meals');
+    assert.deepEqual(answer,{status:200,body:{version:3,requestID:data.requestID,
+      dishes:provider.dishes,ideas:provider.ideas.slice(0,2)}});
+    assert.equal((await call(data,'pantry-meals')).status,429);
+    assert.equal(state.calls.length,1);
+  }
+});
+
+test('different index orders cannot bypass duplicate detection or hide invalid ideas',async()=>{
+  const first={style:'skillet',foods:[0,1,2]},same={style:'bake',foods:[2,1,0]};
+  const {call}=fixture({limits,respond:()=>reply({dishes:['d04'],ideas:[first,same]})});
+  const data=mealInput();
+  assert.deepEqual(await call(data,'pantry-meals'),{status:200,body:{
+    version:3,requestID:data.requestID,dishes:['d04'],ideas:[first]}});
+  for(const invalid of [[first,{...same,extra:'prose'}],[first,same,{style:'soup',foods:[0,10]}],
+      [first,same,{style:'bake',foods:[4,4]}],[first,{...same,style:'invalid'}]]) {
+    const item=fixture({limits,respond:()=>reply({dishes:['d04'],ideas:invalid})});
+    assert.equal((await item.call(mealInput(),'pantry-meals')).status,503);
+  }
+});
+
+test('whole-pantry suggestions preserve the order of distinct, overlapping ingredient lists',async()=>{
+  const output={dishes:[],ideas:[{style:'tacos',foods:[2,1,0]},{style:'skillet',foods:[1,0]},{style:'wrap',foods:[1,0,3]}]};
+  const {call}=fixture({limits,respond:()=>reply(output)});
+  const data=mealInput();
+  assert.deepEqual(await call(data,'pantry-meals'),{status:200,body:{version:3,requestID:data.requestID,...output}});
+});
+
+test('a repeated combination without a catalog match still yields one usable idea',async()=>{
+  const first={style:'soup',foods:[4,5]};
+  for (const ideas of [[first,{style:'stew',foods:[5,4]}],[first,first,first]]) {
+    const {call}=fixture({limits,respond:()=>reply({ideas,dishes:[]})});
+    const data=mealInput();
+    const answer=await call(data,'pantry-meals');
+    assert.deepEqual(answer,{status:200,body:{version:3,requestID:data.requestID,dishes:[],ideas:[first]}});
+  }
+});
+
+test('invented foods, prose, invalid counts and an adult change invalidate a whole-pantry reply',async()=>{
   for(const ideas of [[{style:'soup',foods:[0,10]}],[{style:'raw advice',foods:[1,2]}],
     [{style:'pasta',foods:[0,0]}],[{style:'bowl',foods:[2,3],message:'x'}],
-    [{style:'soup',foods:[4,5]},{style:'stew',foods:[5,4]}]]) {
+    Array(4).fill({style:'soup',foods:[4,5]})]) {
     const {call}=fixture({limits,respond:()=>reply({ideas,dishes:[]})});
     assert.equal((await call(mealInput(),'pantry-meals')).status,503);
   }
