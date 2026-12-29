@@ -16,8 +16,8 @@ struct RecurringShopLink: View {
             NavigationLink {
                 RecurringShopView(model: model)
             } label: {
-                HistoryRouteLabel(recurringText("Recurring shop"),
-                    detail: recurringText("Household · Find staples you buy together and check what’s due."),
+                HistoryRouteLabel(recurringText("Check repeat groceries"),
+                    detail: recurringText("Household · See what’s due, skip this trip or choose when to check again."),
                     symbol: "arrow.triangle.2.circlepath", tint: DinnerTint.sage)
             }
             .accessibilityIdentifier("recurringShop.open")
@@ -82,7 +82,8 @@ private struct RecurringShopView: View {
 
     private var scope: Scope? {
         guard let adult, let seat = membership.seat(in: household), let ledgerID = ledger.sourceWorkspaceID,
-              ledger.ready, !ledger.hasPendingLedgerDeletion, let origin = pickup.sourceWorkspaceID,
+              ledger.ready, !ledger.hasPendingLedgerDeletion, !ledger.hasPendingPantryProjection,
+              let origin = pickup.sourceWorkspaceID,
               pickup.ready, model.snapshot?.state.workspaceID == origin else { return nil }
         return Scope(seat: seat, adult: adult, accessGeneration: access.generation,
                      modelGeneration: model.generation, pickupGeneration: pickup.privatePantryGeneration, ledgerID: ledgerID)
@@ -146,6 +147,9 @@ private struct RecurringShopView: View {
         .navigationBarBackButtonHidden(saving)
         .scrollDismissesKeyboard(.interactively)
         .privacySensitive()
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            refresh = UUID()
+        }
         .task(id: membership.deadline(in: household)) { await membership.observeExpiry(in: household) }
         .task(id: Load(scope: scope, refresh: refresh)) { await load(scope) }
         .navigationDestination(isPresented: $openList) {
@@ -196,12 +200,11 @@ private struct RecurringShopView: View {
             let open = lists
             let needs = pickup.journeys.filter { $0.closedAt == nil }.flatMap(\.stockNeeds)
             let plan = RecurringShop(history: history, stock: stock.lots.map { .init(lot: $0.current, free: $0.free) },
-                                     lists: open, needs: needs, reservations: context.snapshot.reservations, workspace: ledger.workspace)
+                                     lists: open, needs: needs, reservations: context.snapshot.reservations, workspace: ledger.workspace,
+                                     shopper: .init(owner: owner.adult.mealFeedbackOwner, pantry: basis.originID))
             let result = Review(owner: owner, plan: plan, basis: basis, ledgerRevision: ledger.revision, lists: open, today: history.today)
             guard current(result) else { throw LedgerError.stalePreview }
-            selections = Dictionary(uniqueKeysWithValues: plan.rows.map {
-                ($0.id, RecurringShop.Selection(choice: $0.suggested ? .add : .undecided))
-            })
+            // Even confirmed zero is a reason to ask. Only an explicit choice can add a row.
             targetID = choices.first { $0.id == ledger.workspace.selectedShopID }?.id ?? (choices.count == 1 ? choices.first?.id : nil)
             nextTrip = history.today
             review = result
@@ -241,6 +244,11 @@ private struct RecurringShopView: View {
             }
             if let target = choices.first(where: { $0.id == targetID }) {
                 let groups = plan.groups(through: nextTrip, destination: target)
+                if let date = plan.nextAsk(in: target) {
+                    Label(recurringText("Next deferred check · %@", date.formatted(date: .long, time: .omitted)),
+                          systemImage: "calendar")
+                        .accessibilityIdentifier("recurringShop.nextAsk")
+                }
                 if groups.isEmpty {
                     Text(recurringText("Nothing else looks due by this trip. Try a later date or pick items from a receipt."))
                     if let next = plan.nextDate(after: nextTrip, destination: target) {
@@ -250,10 +258,14 @@ private struct RecurringShopView: View {
                     }
                     manual
                 } else {
+                    let due = groups.flatMap(\.rows)
+                    Label(recurringText("To check for this trip · %@", due.count.formatted()), systemImage: "list.bullet")
+                        .font(.headline).accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("recurringShop.due")
                     ForEach(groups) { group in
                         Section {
                             ForEach(group.rows) { row in
-                                RecurringShopItem(row: row, selection: Binding(get: {
+                                RecurringShopItem(row: row, today: review.today, selection: Binding(get: {
                                     selections[row.id] ?? .init(choice: .undecided)
                                 }, set: { selections[row.id] = $0 }))
                             }
@@ -263,15 +275,16 @@ private struct RecurringShopView: View {
                             }
                         }
                     }
-                    actions(groups.flatMap(\.rows), target)
+                    actions(due, target, review)
                 }
             }
         }
     }
 
-    @ViewBuilder private func actions(_ rows: [RecurringShop.Row], _ target: ShoppingLedger) -> some View {
+    @ViewBuilder private func actions(_ rows: [RecurringShop.Row], _ target: ShoppingLedger, _ review: Review) -> some View {
         let additions = rows.filter { selections[$0.id]?.choice == .add }
         let skips = rows.filter { selections[$0.id]?.choice == .skip }
+        let asks = rows.filter { selections[$0.id]?.choice == .askLater }
         let creating = target.id == first.id
         let invalid = additions.contains { row in
             guard let selected = selections[row.id], !selected.amount.isEmpty else { return false }
@@ -291,26 +304,44 @@ private struct RecurringShopView: View {
             if changed {
                 Text(recurringText("Check the quantities and list, then review again.")).foregroundStyle(Theme.warning)
             }
-            Button(recurringText("Review changes · %@", (additions.count + skips.count).formatted())) {
+            if creating && additions.isEmpty && !skips.isEmpty {
+                Text(recurringText("Skipping needs a list. Add an item to start one or choose a date to check again."))
+                    .foregroundStyle(Theme.warning)
+            }
+            Button(recurringText("Review changes · %@", (additions.count + skips.count + asks.count).formatted())) {
                 do {
                     preview = try .init(rows: rows, selections: selections, shop: target, creating: creating,
-                                        kitName: keepKit && !additions.isEmpty ? kitName : nil)
+                                        kitName: keepKit && !additions.isEmpty ? kitName : nil,
+                                        shopper: review.plan.shopper, today: review.today)
                     changed = false
                     focused = true
                 } catch { changed = true }
             }
             .buttonStyle(PrimaryAction(journal: true))
-            .disabled(invalid || ledger.saving || (additions.isEmpty && (creating || skips.isEmpty)) ||
+            .disabled(invalid || ledger.saving || (additions.isEmpty && skips.isEmpty && asks.isEmpty) ||
+                      (creating && additions.isEmpty && !skips.isEmpty) ||
                       (keepKit && !additions.isEmpty && (additions.count > 100 || kitName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)))
             .accessibilityIdentifier("recurringShop.review")
         } footer: {
-            Text(recurringText("Skip records a choice for this trip. Undecided items stay out of your list and history."))
+            Text(recurringText("Skip applies to this list. A date pauses checks across your lists. Undecided items stay unchanged."))
+        }
+    }
+
+    private func deferredDates(_ change: RecurringShop.Change) -> some View {
+        ForEach(change.asks) { ask in
+            if let date = ask.day.date {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: ask.name).font(.headline)
+                    Text(recurringText("Ask again on %@", date.formatted(date: .long, time: .omitted)))
+                }.accessibilityElement(children: .combine)
+            }
         }
     }
 
     private func finalReview(_ change: RecurringShop.Change, _ review: Review) -> some View {
         Section {
-            HistoryPanel(recurringText("For %@", listTitle(change)), detail: nextTrip.formatted(date: .long, time: .omitted),
+            HistoryPanel(change.draft == nil ? recurringText("Check again later") : recurringText("For %@", listTitle(change)),
+                         detail: change.draft == nil ? recurringText("Your shopping list stays unchanged.") : nextTrip.formatted(date: .long, time: .omitted),
                          pose: .book, tint: DinnerTint.honey)
                 .accessibilityElement(children: .combine).accessibilityFocused($focused)
             ForEach(change.additions) { item in
@@ -319,6 +350,7 @@ private struct RecurringShopView: View {
             if !change.skipped.isEmpty {
                 LabeledContent(recurringText("Skip this trip"), value: change.skipped.formatted(.list(type: .and)))
             }
+            deferredDates(change)
             if let kit = change.kit { LabeledContent(shoppingText("Shopping kits"), value: kit.name) }
             Text(recurringText("Receipt prices, meal plans and pantry counts stay as they are."))
                 .font(.subheadline).foregroundStyle(Theme.secondary)
@@ -340,16 +372,18 @@ private struct RecurringShopView: View {
 
     private func confirmation(_ change: RecurringShop.Change) -> some View {
         Section {
-            HistoryPanel(recurringText("Saved to %@", listTitle(change)),
-                         detail: recurringText("Added · %@\nSkipped · %@", change.additions.count.formatted(), change.skipped.count.formatted()),
+            HistoryPanel(change.draft == nil ? recurringText("Check dates saved") : recurringText("Saved to %@", listTitle(change)),
+                         detail: change.draft == nil ? recurringText("Your shopping list stays unchanged.") :
+                            recurringText("Added · %@\nSkipped · %@", change.additions.count.formatted(), change.skipped.count.formatted()),
                          pose: .checked, tint: DinnerTint.sage, acknowledgement: change.additions.count)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("recurringShop.saved")
                 .accessibilityFocused($focused)
+            deferredDates(change)
             if let kit = change.kit {
                 Text(recurringText("Find %@ in Shopping kits for your next trip.", kit.name))
             }
-            if let owner = review?.owner, pickup.canEditPrivateShoppingList(change.destination.id) {
+            if change.draft != nil, let owner = review?.owner, pickup.canEditPrivateShoppingList(change.destination.id) {
                 Button {
                     Task {
                         let id = change.destination.id
@@ -370,14 +404,14 @@ private struct RecurringShopView: View {
     }
 
     private func save(_ change: RecurringShop.Change, _ review: Review) async {
-        guard !saving, current(review), preview?.draft.id == change.draft.id else { return }
+        guard !saving, current(review), preview?.id == change.id else { return }
         saving = true
         defer { saving = false }
         let authorized: @MainActor () -> Bool = {
             current(review) && (change.creating ? ledger.workspace.shops.isEmpty :
                 pickup.canEditPrivateShoppingList(change.destination.id))
         }
-        let success = await ledger.change(key: "recurring-shop-\(change.draft.id)", reviewedPantryBasis: review.basis,
+        let success = await ledger.change(key: "recurring-shop-\(change.id)", reviewedPantryBasis: review.basis,
                                           authorize: authorized) { workspace in
             try change.apply(to: &workspace)
         }
@@ -392,8 +426,8 @@ private struct RecurringShopView: View {
 
 private struct RecurringShopItem: View {
     let row: RecurringShop.Row
+    let today: Date
     @Binding var selection: RecurringShop.Selection
-    @Environment(\.dynamicTypeSize) private var type
 
     private var details: String {
         let staple = row.staple
@@ -431,10 +465,13 @@ private struct RecurringShopItem: View {
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
             }.fixedSize(horizontal: false, vertical: true).accessibilityElement(children: .combine)
-            if type.isAccessibilitySize {
-                picker.pickerStyle(.menu)
-            } else {
-                picker.pickerStyle(.segmented)
+            picker
+            if selection.choice == .askLater, let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: today) {
+                DatePicker(recurringText("Ask again"), selection: Binding(
+                    get: { selection.askOn ?? tomorrow }, set: { selection.askOn = $0 }
+                ), in: tomorrow..., displayedComponents: .date)
+                .accessibilityLabel(recurringText("Check %@ again", row.staple.name))
+                .accessibilityIdentifier("recurringShop.askOn")
             }
             if selection.choice == .add {
                 DisclosureGroup(recurringText("Quantity for this trip")) {
@@ -454,11 +491,23 @@ private struct RecurringShopItem: View {
     }
 
     private var picker: some View {
-        Picker(recurringText("Choice for %@", row.staple.name), selection: $selection.choice) {
+        Picker(recurringText("Choice for %@", row.staple.name), selection: Binding(
+            get: { selection.choice },
+            set: { choice in
+                selection.choice = choice
+                if choice == .askLater && selection.askOn == nil {
+                    selection.askOn = Calendar.current.date(byAdding: .day, value: 7, to: today)
+                }
+            }
+        )) {
             Text(recurringText("Undecided")).tag(RecurringShop.Choice.undecided)
             Text(recurringText("Add")).tag(RecurringShop.Choice.add)
-            Text(recurringText("Skip")).tag(RecurringShop.Choice.skip)
+            Text(recurringText("Skip this trip")).tag(RecurringShop.Choice.skip)
+            Text(recurringText("Ask again later")).tag(RecurringShop.Choice.askLater)
         }
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .accessibilityLabel(recurringText("Choice for %@", row.staple.name))
         .frame(minHeight: 44)
         .accessibilityIdentifier("recurringShop.choice")
     }

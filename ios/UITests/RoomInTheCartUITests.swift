@@ -1402,7 +1402,7 @@ final class RoomInTheCartUITests: XCTestCase {
         // UIKit can expose a single dialog action as two nested buttons.
         let share = app.scrollViews.buttons.matching(identifier: "tripShare.previewCopy").firstMatch
         XCTAssertTrue(share.wait(for: \.isHittable, toEqual: true, timeout: 8))
-        XCTAssertEqual(share.label, "Preview list copy")
+        XCTAssertEqual(share.label, "Share selected items")
         share.tap()
         let row = app.switches.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 8))
@@ -1607,9 +1607,9 @@ final class RoomInTheCartUITests: XCTestCase {
         openRow("help.topic.household", from: "Ayuda", to: "Compartir en el hogar")
         // SwiftUI can apply the guide's identifier to both text nodes. Find
         // the instruction by the action the shopper will look for instead.
-        let share = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Vista previa de la lista")).firstMatch
+        let share = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Compartir productos")).firstMatch
         reveal(share)
-        XCTAssertTrue(share.label.hasPrefix("Agrega un producto primero. En Lista de compras, abre Opciones de la lista (…) y después Vista previa de la lista."))
+        XCTAssertTrue(share.label.hasPrefix("Agrega un producto primero. En Lista de compras, abre Opciones de la lista (…) y después Compartir productos."))
         XCTAssertTrue(share.label.contains("revisa el mensaje antes de elegir un destinatario"))
         XCTAssertTrue(share.label.contains("Podrá leerlo sin la app. Los cambios posteriores son privados."))
         screenshot("Spanish Help private list preview guidance")

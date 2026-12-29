@@ -172,6 +172,12 @@ public enum PantryMealMatcher {
 
     /// Use the library order for ties. Unknown effort sorts after reviewed effort.
     public static func ranked(_ reviews: [Review], feedback: [MealFeedbackSource: MealFeedbackSignal] = [:]) -> [Review] {
+        ranked(reviews, preferenceScores: feedback.mapValues(\.score))
+    }
+
+    /// Private preferences only break feasible ties. The caller supplies reviewed
+    /// recipe editions, never a preference for an ingredient or stock allocation.
+    public static func ranked(_ reviews: [Review], preferenceScores: [MealFeedbackSource: Double]) -> [Review] {
         // Compute ingredient counts once for both sorting and feedback ties.
         struct Score {
             let review: Review
@@ -215,7 +221,7 @@ public enum PantryMealMatcher {
             if leftEffort != rightEffort { return leftEffort < rightEffort }
             return lhs.index < rhs.index
         }
-        guard !feedback.isEmpty else { return ordered.map(\.review) }
+        guard !preferenceScores.isEmpty else { return ordered.map(\.review) }
 
         // Only recipes with the same supply, preference and effort evidence can change order.
         func canTie(_ a: Score, _ b: Score) -> Bool {
@@ -235,9 +241,9 @@ public enum PantryMealMatcher {
             }
             var group = ordered[start..<end].map { row in
                 (review: row.review, index: row.index,
-                 signal: feedback[.recipe(id: row.review.id, revision: row.review.recipe.revision)])
+                 signal: preferenceScores[.recipe(id: row.review.id, revision: row.review.recipe.revision)])
             }.sorted { a, b in
-                let left = a.signal?.score ?? 0, right = b.signal?.score ?? 0
+                let left = a.signal ?? 0, right = b.signal ?? 0
                 return left == right ? a.index < b.index : left > right
             }
             // Keep an untried meal in the first two of an otherwise equivalent group.

@@ -60,6 +60,77 @@ struct GuestErrandItem: Encodable, Equatable {
 
 enum GuestErrandAnswer: String, Codable { case found, short, skipped }
 
+/// A v1 short reply carries no quantity. Only the owner can supply a local
+/// amount. Use the same pack and unit rules as the shopping trip editor.
+enum GuestErrandPartial {
+    case measured(TripMeasure)
+    case containers(GroceryPackageCount)
+
+    struct Preview {
+        enum Pick { case amount(Rational), packages(GroceryPackageCount) }
+        let pick: Pick
+        let picked: String
+        let remaining: String
+    }
+
+    init?(_ item: GuestErrandItem, packages: [BasketPackage]) {
+        guard let amount = item.amount, let requested = try? Rational(amount.n, amount.d), requested > .zero else { return nil }
+        if let unit = UnitOfMeasure(rawValue: amount.unit) {
+            let measure = TripMeasure(need: Quantity(amount: requested, unit: unit, originalLiteral: ""), packages: packages)
+            guard packages.isEmpty || measure.perPack != nil else { return nil }
+            if let perPack = measure.perPack {
+                guard requested > perPack else { return nil }
+            } else if unit == .count {
+                guard requested.denominator == 1, requested > .one else { return nil }
+            }
+            self = .measured(measure)
+        } else if let kind = GroceryPackageCount.Kind(rawValue: amount.unit), amount.d == 1, amount.n > 1 {
+            self = .containers(GroceryPackageCount(count: amount.n, kind: kind))
+        } else { return nil }
+    }
+
+    var unit: String {
+        switch self {
+        case .measured(let measure): measure.unit
+        case .containers(let packages): packages.kind.label()
+        }
+    }
+
+    func preview(_ input: String) -> Preview? {
+        switch self {
+        case .measured(let measure):
+            guard let value = measure.physicalAmount(input), value < measure.need.amount,
+                  measure.need.unit != .count || value.denominator == 1,
+                  let remaining = try? measure.need.amount.subtracting(value) else { return nil }
+            return Preview(pick: .amount(value), picked: measure.display(value), remaining: measure.display(remaining))
+        case .containers(let need):
+            guard let count = Int64(input.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  count > 0, count < need.count else { return nil }
+            let pick = GroceryPackageCount(count: count, kind: need.kind)
+            let rest = GroceryPackageCount(count: need.count - count, kind: need.kind)
+            return Preview(pick: .packages(pick), picked: pick.shoppingLabel, remaining: rest.shoppingLabel)
+        }
+    }
+}
+
+/// Bound foreground reads. Manual checks remain available after an error or
+/// when the budget runs out. Never poll an answered ticket.
+struct GuestErrandRefresh {
+    static let interval = 30
+    private(set) var remaining = 10
+    private(set) var paused = false
+
+    var enabled: Bool { !paused && remaining > 0 }
+
+    mutating func reserve(visible: Bool, waiting: Bool, busy: Bool, expires: Date, now: Date) -> Bool {
+        guard enabled, visible, waiting, !busy, expires > now else { return false }
+        remaining -= 1
+        return true
+    }
+
+    mutating func pause() { paused = true }
+}
+
 enum GuestErrandAcceptance: Equatable {
     case unchanged, applied, appliedNeedsClose
 
@@ -87,13 +158,44 @@ struct GuestErrandTicket: Codable, Equatable {
     let ids: [UUID]
     let expires: Date
 
-    func apply(_ answers: [GuestErrandAnswer], selected: Set<UUID>, in shop: inout ShoppingLedger,
-               excluding: Set<UUID>, now: Date = Date()) throws {
-        guard now < expires, shop.revisionID == revision, !selected.isEmpty, answers.count == ids.count,
+    func review(_ reply: GuestErrandClient.Reply, now: Date = Date()) throws -> [GuestErrandAnswer]? {
+        guard now < expires else { throw GuestErrandError.ended }
+        guard reply.expires == expires.timeIntervalSince1970, reply.guest == nil, reply.closed == nil,
+              reply.answers == nil || reply.answers?.count == ids.count else { throw GuestErrandError.inaccessible }
+        return reply.answers
+    }
+
+    /// Closing with or without a list edit always echoes the exact v1 reply.
+    /// Owner confirmations are never part of the request.
+    func closeCommand(_ answers: [GuestErrandAnswer], now: Date = Date()) throws -> GuestErrandClient.Command {
+        guard now < expires else { throw GuestErrandError.ended }
+        guard (1...12).contains(ids.count), answers.count == ids.count else { throw GuestErrandError.inaccessible }
+        return .init(owner: owner, answers: answers)
+    }
+
+    func apply(_ answers: [GuestErrandAnswer], selected: Set<UUID>, partials: [UUID: String] = [:],
+               in shop: inout ShoppingLedger, excluding: Set<UUID>, now: Date = Date()) throws {
+        guard now < expires, shop.revisionID == revision, !selected.isEmpty || !partials.isEmpty,
+              answers.count == ids.count,
               selected.isSubset(of: Set(zip(ids, answers).filter { $0.1 == .found }.map { $0.0 })),
-              GuestErrandItem.preview(in: shop, ids: ids, excluding: excluding) != nil else { throw LedgerError.stalePreview }
+              Set(partials.keys).isSubset(of: Set(zip(ids, answers).filter { $0.1 == .short }.map { $0.0 })),
+              let items = GuestErrandItem.preview(in: shop, ids: ids, excluding: excluding) else { throw LedgerError.stalePreview }
         var next = shop
-        for id in ids where selected.contains(id) { try next.setChecked(lineID: id, checked: true, at: now) }
+        let packages = shop.itemPackages
+        for (id, item) in zip(ids, items) {
+            if selected.contains(id) {
+                try next.setChecked(lineID: id, checked: true, at: now)
+            } else if let input = partials[id] {
+                guard let review = GuestErrandPartial(item, packages: packages[id] ?? [])?.preview(input)
+                else { throw LedgerError.stalePreview }
+                switch review.pick {
+                case .amount(let value):
+                    try next.pickPart(lineID: id, amount: value, expectedRevision: next.revisionID, at: now)
+                case .packages(let value):
+                    try next.pickPackages(lineID: id, packages: value, expectedRevision: next.revisionID, at: now)
+                }
+            }
+        }
         shop = next
     }
 }

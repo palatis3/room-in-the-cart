@@ -25,7 +25,7 @@ func dinnerText(_ key: String) -> String { key }
 
         var rows: [String] = []
         var codes = Set<String>()
-        for recipe in DinnerPatternCatalog.patterns {
+        for recipe in DinnerPatternCatalog.patterns where DinnerPatternCatalog.publicCode(for: recipe) != nil {
             guard let code = DinnerPatternCatalog.shareCode(for: recipe), codes.insert(code).inserted,
                   let minutes = recipe.leadTimeMinutes, let steps = recipe.recipeSteps, !steps.isEmpty,
                   recipe.servings.denominator == 1 else { fatalError("Check dish \(recipe.title)") }

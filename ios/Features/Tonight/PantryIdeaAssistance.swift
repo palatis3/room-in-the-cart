@@ -12,6 +12,7 @@ import SwiftUI
     @EnvironmentObject private var household: HouseholdModel
     @Environment(\.guardianChildCoordinator) private var child
     @Environment(\.scenePhase) private var scene
+    @Environment(\.pantryDigestAccess) private var pantry
     @Environment(\.locale) private var locale
     @State private var availableFor: Gate?
     // Section rows are created lazily. The presented sheet must consult the
@@ -34,9 +35,17 @@ import SwiftUI
         let input: TonightMealModel.Input
         let options: PantryIdeaRequest.Selection
         let whole: WholePantryMeals?
+        let pantry: PantryDigestAccess
+    }
+    private var localAccess: PantryDigestAccess? {
+        guard let pantry, pantry.scope.origin == model.input?.basis.originID,
+              scene == .active, UIApplication.shared.applicationState == .active,
+              !household.guardianChildOnly, !model.busy, !model.failed, current(), pantry.authorized()
+        else { return nil }
+        return pantry
     }
     private var gate: Gate? {
-        guard scene == .active, UIApplication.shared.applicationState == .active,
+        guard localAccess != nil,
               UIApplication.shared.isProtectedDataAvailable, !household.guardianChildOnly,
               child?.presented != true, household.projection?.grantId == nil, current(),
               let adult = CapturePrivateIdentity.current(access: access, household: household)
@@ -71,7 +80,7 @@ import SwiftUI
         #endif
     }
     private func valid(_ visit: Visit) -> Bool {
-        session.presented?.id == visit.id && gate == visit.gate && model.input == visit.input && selection == visit.options &&
+        session.presented?.id == visit.id && visit.pantry.authorized() && gate == visit.gate && model.input == visit.input && selection == visit.options &&
             (visit.whole == nil || whole(visit.options) == visit.whole)
     }
 
@@ -96,7 +105,7 @@ import SwiftUI
         }
         .sheet(item: $session.presented) { visit in
             if let snapshot = visit.whole {
-                WholePantryReview(snapshot: snapshot, preview: visit.gate.preview, authorized: { valid(visit) },
+                WholePantryReview(snapshot: snapshot, preview: visit.gate.preview, access: visit.pantry, authorized: { valid(visit) },
                     send: { payload in
                         guard valid(visit) else { throw PantryIdeaRequest.Failure.expired }
                         #if DEBUG
@@ -136,14 +145,22 @@ import SwiftUI
                 })
             }
         }
+        // Saved drafts do not depend on the online build flag or on a new request.
+        if let local = localAccess, let input = model.input {
+            let generation = household.generation
+            SavedMealIdeasLink(model: model, access: local, current: {
+                generation == household.generation && local.authorized() &&
+                    localAccess?.scope == local.scope && model.input == input
+            })
+        }
         if let identity, identity == availableFor, let options = selection, let input = model.input,
            legacyPreview ? !options.options.isEmpty : whole(options) != nil {
             Section {
                 Button {
-                    guard gate == identity, selection == options, model.input == input else { return }
+                    guard gate == identity, let pantry = localAccess, selection == options, model.input == input else { return }
                     let allFoods = legacyPreview ? nil : whole(options)
                     guard legacyPreview || allFoods != nil else { return }
-                    session.presented = Visit(gate: identity, input: input, options: options, whole: allFoods)
+                    session.presented = Visit(gate: identity, input: input, options: options, whole: allFoods, pantry: pantry)
                 } label: {
                     WorkingRouteLabel(pantryText(identity.preview ? "Preview meal ranking on this iPhone" : "Get ideas from my whole kitchen"),
                         detail: pantryText(identity.preview ? "Local example. Nothing is sent." : "Optional. Review exactly what you’ll share first."),

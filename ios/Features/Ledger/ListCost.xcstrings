@@ -697,6 +697,74 @@
           }
         }
       }
+    },
+    "Partial subtotal · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partial subtotal · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtotal parcial · %@"
+          }
+        }
+      }
+    },
+    "Priced items in cart · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Priced items in cart · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Productos con precio en el carrito · %@"
+          }
+        }
+      }
+    },
+    "Estimates entered for items left · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimates entered for items left · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precios estimados de productos pendientes · %@"
+          }
+        }
+      }
+    },
+    "%@ to the limit before tax and unpriced costs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ to the limit before tax and unpriced costs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faltan %@ para llegar al límite sin contar impuestos ni costos pendientes"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

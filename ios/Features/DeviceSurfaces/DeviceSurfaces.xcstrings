@@ -1,6 +1,227 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Lock Screen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock Screen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pantalla bloqueada"
+          }
+        }
+      }
+    },
+    "Shop in store": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shop in store"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprar en la tienda"
+          }
+        }
+      }
+    },
+    "Open the current list in store mode after unlocking.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the current list in store mode after unlocking."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre la lista actual en modo de compra después de desbloquear el iPhone."
+          }
+        }
+      }
+    },
+    "Stop showing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop showing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dejar de mostrar"
+          }
+        }
+      }
+    },
+    "Show remaining count": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show remaining count"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar cuántos faltan"
+          }
+        }
+      }
+    },
+    "1 item left": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 item left"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falta 1 artículo"
+          }
+        }
+      }
+    },
+    "%lld items left": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld items left"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faltan %lld artículos"
+          }
+        }
+      }
+    },
+    "Check the list": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa la lista"
+          }
+        }
+      }
+    },
+    "Anyone who sees your Lock Screen can see how many items are left across the whole list for up to one hour. No names or amounts appear.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone who sees your Lock Screen can see how many items are left across the whole list for up to one hour. No names or amounts appear."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durante una hora como máximo, cualquiera que vea tu pantalla bloqueada podrá ver cuántos artículos faltan en toda la lista. No se muestran nombres ni cantidades."
+          }
+        }
+      }
+    },
+    "This workspace locks when you leave the app. Locking stops the count.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workspace locks when you leave the app. Locking stops the count."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este espacio se bloquea al salir de la app. Al bloquearse, deja de mostrar el conteo."
+          }
+        }
+      }
+    },
+    "Live Activities are unavailable. You can still shop here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Activities are unavailable. You can still shop here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las Actividades en vivo no están disponibles. Puedes seguir comprando aquí."
+          }
+        }
+      }
+    },
+    "Couldn’t show a current count. Check the list and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t show a current count. Check the list and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo mostrar el conteo actual. Revisa la lista e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Updates when you shop in the app. iOS may briefly keep an older count. Stopping the count leaves the trip open.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updates when you shop in the app. iOS may briefly keep an older count. Stopping the count leaves the trip open."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se actualiza mientras compras en la app. iOS puede mostrar el conteo anterior por un momento. Dejar de mostrarlo no cierra la compra."
+          }
+        }
+      }
+    },
     "Widgets and Shortcuts": {
       "extractionState": "manual",
       "localizations": {

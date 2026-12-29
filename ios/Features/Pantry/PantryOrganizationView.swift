@@ -8,6 +8,9 @@ struct PantryNamedPlacesView: View {
     let origin: UUID
     @State private var query = ""
     @State private var physical: InventoryLocation?
+    @State private var exact: PantryPlace?
+    @State private var choosingFilter = false
+    @State private var renaming: PantryPlaceGroup?
     @State private var selection = Set<UUID>()
     @State private var destination: PantryPlace?
     private let initialLotID: UUID?
@@ -16,7 +19,7 @@ struct PantryNamedPlacesView: View {
     @State private var message: String?
     @FocusState private var searching: Bool
 
-    init(model: PantryModel, origin: UUID, initialLot: InventoryLot? = nil) {
+    init(model: PantryModel, origin: UUID, initialLot: InventoryLot? = nil, initialPlace: PantryPlace? = nil) {
         self.model = model
         self.origin = origin
         self.initialLotID = initialLot?.source.originID == origin ? initialLot?.id : nil
@@ -24,7 +27,31 @@ struct PantryNamedPlacesView: View {
             _physical = State(initialValue: lot.location)
             _selection = State(initialValue: [lot.id])
             _destination = State(initialValue: PantryPlace(location: lot.location, namedPlace: lot.namedPlace))
+        } else if let initialPlace {
+            _physical = State(initialValue: initialPlace.location)
+            _exact = State(initialValue: initialPlace)
         }
+    }
+
+    private var filter: PantryShelfFilter {
+        if let exact { return .place(exact) }
+        if let physical { return .storage(physical) }
+        return .all
+    }
+
+    private var filterBinding: Binding<PantryShelfFilter> {
+        Binding(get: { filter }, set: { value in
+            guard value != filter else { return }
+            switch value {
+            case .all: physical = nil; exact = nil
+            case .storage(let type): physical = type; exact = nil
+            case .place(let place): physical = place.location; exact = place
+            }
+            selection.removeAll()
+            destination = nil
+            message = nil
+            query = ""
+        })
     }
 
     var body: some View {
@@ -33,9 +60,18 @@ struct PantryNamedPlacesView: View {
                 if let message { Text(message).font(.headline).foregroundStyle(Theme.ink) }
                 if let review {
                     Section(pantryText("Review place change")) {
+                        if review.rows.count > 1 {
+                            Text(pantryFormat("%lld batches selected", Int64(review.rows.count))).font(.headline)
+                        }
                         ForEach(review.rows) { row in
                             VStack(alignment: .leading, spacing: 10) {
                                 Text(verbatim: row.name).marketJournalTitle(.title3)
+                                if let lot = snapshot.lots.first(where: { $0.id == row.id && $0.revision == row.revision }) {
+                                    Text(verbatim: pantryBatchCount(lot.count, estimate: lot.countWording))
+                                    if review.rows.contains(where: { $0.name == row.name && $0.id != row.id }) {
+                                        Text(verbatim: lot.packageBatchLabel).font(.subheadline)
+                                    }
+                                }
                                 placeReadout(pantryText("Current place"), path: pantryPlacePath(review.storage, row.before),
                                              id: "pantry.organize.current." + row.id.uuidString)
                                 Divider()
@@ -99,18 +135,22 @@ struct PantryNamedPlacesView: View {
                                     .accessibilityLabel(pantryText("Clear search"))
                                 }
                             }
-                            Picker(pantryText("Storage location"), selection: Binding(get: { physical }, set: {
-                                physical = $0
-                                selection.removeAll(); destination = nil
-                            })) {
-                                Text(pantryText("All locations")).tag(nil as InventoryLocation?)
-                                ForEach(InventoryLocation.allCases, id: \.self) { Text(pantryStorageTypeName($0)).tag(Optional($0)) }
+                            Button { searching = false; choosingFilter = true } label: {
+                                PantryRouteLabel(pantryText("Filter by location"), detail: filter.title, systemImage: "line.3.horizontal.decrease.circle")
+                            }
+                            .accessibilityIdentifier("pantry.organize.filter")
+                            if let exact, query.isEmpty, selection.isEmpty,
+                               let group = PantryPlaceGroup(place: exact, lots: snapshot.lots, basis: snapshot.state) {
+                                placeActions(group)
                             }
                             let matches = matchingLots(snapshot.lots)
                             if matches.isEmpty {
                                 Text(pantryText("No matching foods")).foregroundStyle(Theme.secondary)
                             }
-                            ForEach(matches) { lot in batchChoice(lot) }
+                            let names = Dictionary(grouping: matches, by: { $0.name.lowercased() })
+                            ForEach(matches) { lot in
+                                batchChoice(lot, repeated: names[lot.name.lowercased(), default: []].count > 1)
+                            }
                         } header: {
                             Text(pantryText("Find food")).marketJournalTitle(.title3)
                         } footer: {
@@ -154,24 +194,69 @@ struct PantryNamedPlacesView: View {
         }
         .navigationTitle(pantryText("Named pantry places")).privacySensitive()
         .scrollDismissesKeyboard(.interactively)
+        .sheet(isPresented: $choosingFilter) {
+            if model.permitsOrganization(in: origin), let snapshot = model.snapshot {
+                PantryShelfSelection(selected: filterBinding, lots: snapshot.lots)
+            }
+        }
+        .sheet(item: $renaming) { group in
+            if model.permitsOrganization(in: origin), model.snapshot?.state == group.basis {
+                PantryPlaceRename(group: group) { label in
+                    renaming = nil
+                    stage(group, destination: label)
+                }
+            }
+        }
         .onChange(of: model.snapshot?.state.revision) { _, _ in
             guard let physical, let snapshot = model.snapshot, snapshot.state.workspaceID == origin else { return }
-            selection.formIntersection(snapshot.lots.filter { $0.location == physical }.map(\.id))
+            if renaming != nil {
+                renaming = nil
+                message = pantryText("Pantry changed. Review your selection again.")
+            }
+            if case .storage = filter.retainingPlace(in: snapshot.lots) { exact = nil }
+            selection.formIntersection(snapshot.lots.filter { $0.location == physical && filter.includes($0) }.map(\.id))
         }
         .onChange(of: model.generation) { _, _ in
             review = nil; undo = nil; selection.removeAll(); message = nil; query = ""; destination = nil
+            choosingFilter = false; renaming = nil; exact = nil; physical = nil
         }
+    }
+
+    @ViewBuilder private func placeActions(_ group: PantryPlaceGroup) -> some View {
+        if group.allowsAll {
+            Button {
+                searching = false
+                renaming = group
+            } label: {
+                JournalActionLabel(pantryTodayText("Rename place") + " · " + group.count, systemImage: "pencil")
+            }
+            .buttonStyle(.plain).disabled(!model.canEdit).accessibilityIdentifier("pantry.organize.rename")
+            Button(pantryTodayText("Remove label from all batches")) { stage(group, destination: nil) }
+                .disabled(!model.canEdit).accessibilityIdentifier("pantry.organize.remove")
+        } else {
+            Text(pantryTodayText("More than 64 batches use this place. Select up to 64 at a time to change their label."))
+                .foregroundStyle(Theme.secondary)
+        }
+    }
+
+    private func stage(_ group: PantryPlaceGroup, destination: InventoryNamedPlace?) {
+        guard model.canEdit, model.permitsOrganization(in: origin), let snapshot = model.snapshot,
+              exact == group.place, query.isEmpty, selection.isEmpty else { return }
+        do {
+            review = try group.proposal(destination, lots: snapshot.lots, current: snapshot.state)
+            message = nil
+        } catch { message = pantryText("Pantry changed. Review your selection again.") }
     }
 
     private func matchingLots(_ lots: [InventoryLot]) -> [InventoryLot] {
         lots.filter { lot in
-            guard physical == nil || lot.location == physical else { return false }
+            guard lot.source.originID == origin, filter.includes(lot) else { return false }
             return query.isEmpty || lot.name.localizedStandardContains(query) ||
                 pantryPlacePath(lot.location, lot.namedPlace).localizedStandardContains(query)
         }
     }
 
-    private func batchChoice(_ lot: InventoryLot) -> some View {
+    private func batchChoice(_ lot: InventoryLot, repeated: Bool) -> some View {
         let chosen = selection.contains(lot.id)
         return Button {
             searching = false
@@ -192,6 +277,7 @@ struct PantryNamedPlacesView: View {
                         .font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink).monospacedDigit()
                     Text(verbatim: pantryPlacePath(lot.location, lot.namedPlace))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
+                    if repeated { Text(verbatim: lot.packageBatchLabel).font(.subheadline) }
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
@@ -228,9 +314,12 @@ struct PantryNamedPlacesView: View {
     }
 
     private func save(_ change: PantryPutaway, undoing: Bool) async {
-        guard model.canEdit, let basis = model.snapshot?.state, basis.workspaceID == origin else { return }
+        guard model.canEdit, model.permitsOrganization(in: origin), let basis = model.snapshot?.state,
+              change.basis.workspaceID == origin, undoing || basis == change.basis else { return }
+        let token = model.generation
         do {
             try await model.saveOrganization(change.edits(undo: undoing), basis: undoing ? basis : change.basis)
+            guard model.generation == token, model.permitsOrganization(in: origin) else { return }
             undo = undoing ? nil : change
             review = nil
             destination = nil
@@ -242,7 +331,9 @@ struct PantryNamedPlacesView: View {
             }
             message = pantryText("Saved")
         } catch {
+            guard model.generation == token, model.permitsOrganization(in: origin) else { return }
             await model.load()
+            guard model.generation == token, model.permitsOrganization(in: origin) else { return }
             message = pantryText("Pantry changed. Review your selection again.")
         }
     }

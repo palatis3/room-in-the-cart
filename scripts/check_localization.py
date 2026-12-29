@@ -12,6 +12,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 TABLES = {'tr': 'Localizable', 'message': 'Localizable',
+          'kitchenPlanText': 'KitchenSuggestions', 'kitchenPlanFormat': 'KitchenSuggestions',
+          'ideaText': 'PrivateMealIdea', 'tasteText': 'DinnerTaste',
+          'insight': 'PantryPriceInsights', 'pantryTodayText': 'PantryToday',
+          'leftoverMealText': 'LeftoverMeal',
           'bakeryText': 'BakeryBatch', 'bakeryFormat': 'BakeryBatch',
           'proteinText': 'ProteinPerPortion', 'proteinFormat': 'ProteinPerPortion',
           'foodPhotoText': 'ThreeFoodsPhoto', 'foodPhotoFormat': 'ThreeFoodsPhoto',

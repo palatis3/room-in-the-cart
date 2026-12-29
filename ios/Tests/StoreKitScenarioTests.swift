@@ -44,7 +44,14 @@ import StoreKitTest
         session.resetToDefaultState()
         session.clearTransactions()
         session.disableDialogs = true
-        session.timeRate = .realTime
+        // Configure the accelerated clock before the pre-purchase sync and
+        // quiet interval. A previous billing-retry scenario must not affect it.
+        if name.contains("testRenewalKeepsOriginalPurchaseAndNoLocalUnlock") {
+            session.shouldEnterBillingRetryOnRenewal = false
+            session.timeRate = .oneRenewalEveryThirtySeconds
+        } else {
+            session.timeRate = .realTime
+        }
         session.storefront = "USA"
         let requestedLocale = ProcessInfo.processInfo.environment["RITC_STOREKIT_LOCALE"] ?? "en_US"
         session.locale = Locale(identifier: requestedLocale)
@@ -65,14 +72,21 @@ import StoreKitTest
     private func waitForReset() async throws {
         var emptySince: ContinuousClock.Instant?
         var refreshedLateHistory = false
+        var repeatedReset = false
+        let recheckAfter = ContinuousClock.now.advanced(by: .seconds(2))
         try await eventually("The local StoreKit customer has a stable empty history") {
             let empty = await self.hasEmptyHistory()
             guard empty else {
                 emptySince = nil
-                // The test session has already cleared the customer. If the
-                // app still sees a late receipt, refresh its view once before
-                // starting this scenario. Never clear an in-flight purchase.
-                if !refreshedLateHistory && self.session.allTransactions().isEmpty {
+                // A billing retry from the previous scenario can arrive after
+                // clearTransactions(), including in the test session itself.
+                // Only setUp calls this method, before any purchase. Reconcile
+                // that late delivery once, then require a fresh quiet interval.
+                if !repeatedReset && ContinuousClock.now >= recheckAfter {
+                    repeatedReset = true
+                    self.session.clearTransactions()
+                    try await AppStore.sync()
+                } else if !refreshedLateHistory && self.session.allTransactions().isEmpty {
                     refreshedLateHistory = true
                     try await AppStore.sync()
                 }
@@ -834,10 +848,12 @@ import StoreKitTest
                 return await storefront.currentTransactions().isEmpty
             }
         }
-        // The subscription clock starts at purchase, before the queue and
-        // entitlement readers agree. A ten-second term could renew during
-        // the first ten-second synchronization window on a busy simulator.
-        session.timeRate = .oneRenewalEveryThirtySeconds
+        XCTAssertEqual(session.timeRate, .oneRenewalEveryThirtySeconds)
+        XCTAssertFalse(session.shouldEnterBillingRetryOnRenewal)
+        // Issuance and current entitlements are separate StoreKit deliveries.
+        // Share one deadline from purchase across both, allowing two 30-second
+        // clock ticks plus propagation, within CI's 120-second test limit.
+        let renewalDeadline = ContinuousClock.now.advanced(by: .seconds(72))
         let original = try await session.buyProduct(identifier: productID, options: [.appAccountToken(accountToken)])
         guard original.environment == .xcode else { throw ScenarioFailure.unexpectedPurchase }
         let originalID = String(original.id)
@@ -864,14 +880,15 @@ import StoreKitTest
         // app's entitlements hundreds of times during the first term cannot
         // prove issuance. No forced renewal, restore or sync in this check.
         try await eventually("StoreKitTest issued an automatic second term for the original purchase",
-                             timeout: .seconds(55), poll: .milliseconds(500)) {
+                             timeout: ContinuousClock.now.duration(to: renewalDeadline), poll: .milliseconds(500)) {
             self.session.allTransactions().contains {
                 $0.productIdentifier == self.productID &&
                     String($0.originalTransactionIdentifier) == String(original.originalID) &&
                     String($0.identifier) != originalID
             }
         }
-        try await eventually("The renewal is current with the original purchase identity and the prior term is no longer current") {
+        try await eventually("The renewal is current with the original purchase identity and the prior term is no longer current",
+                             timeout: ContinuousClock.now.duration(to: renewalDeadline), poll: .milliseconds(500)) {
             let current = await storefront.currentTransactions()
             // A visible renewal alone does not establish that StoreKit has retired
             // the prior entitlement. Check both facts in this same completed read.

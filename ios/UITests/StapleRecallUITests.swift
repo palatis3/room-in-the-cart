@@ -289,6 +289,9 @@ import XCTest
         if app.buttons["tripFindKeyboardDone"].isHittable { app.buttons["tripFindKeyboardDone"].tap() }
         tapTrip(app.buttons["Add to picked items"])
         tapTrip(app.buttons["inStoreTripOptions"])
+        XCTAssertTrue(app.staticTexts["Live Activities are unavailable. You can still shop here."]
+            .waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["shoppingCount.start"].exists)
         tapTrip(app.buttons["tripShare.previewCopy"])
         let apples = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Apples")).firstMatch
         enableAisleSwitch(apples)

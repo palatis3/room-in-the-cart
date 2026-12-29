@@ -68,6 +68,8 @@ public struct ListCost: Sendable {
     public let missing: Int
     public let deferred: Int
     public let overage: Money?
+    /// Includes known fees. A positive difference cannot establish that the final bill will fit.
+    public let marginBeforeUnknowns: Money?
     public let fees: Money?
 
     public init(shop: ShoppingLedger, layout: LedgerListLayout, covered: Set<UUID> = [], pending: Set<UUID> = []) {
@@ -122,9 +124,14 @@ public struct ListCost: Sendable {
         fees = shop.currentStop.name == shop.basis.branch ? shop.basis.knownFees : nil
         if shop.basis.capScope == .wholeShop, let cap = shop.basis.cap,
            let difference = try? subtotal.subtracting(cap).adding(fees ?? Money(minorUnits: 0, currency: currency)),
-           difference.minorUnits > 0 {
-            overage = difference
-        } else { overage = nil }
+           entries.contains(where: { $0.picked != nil || $0.estimate != nil }) || fees != nil {
+            overage = difference.minorUnits > 0 ? difference : nil
+            marginBeforeUnknowns = difference.minorUnits <= 0
+                ? Money(minorUnits: -difference.minorUnits, currency: currency) : nil
+        } else {
+            overage = nil
+            marginBeforeUnknowns = nil
+        }
     }
 
     /// Only propose one of the shopper's nominated, wholly unpicked groceries.

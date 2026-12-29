@@ -51,6 +51,12 @@ import XCTest
         tap(open)
         expectText("listCost.missing", "4 items need prices")
         XCTAssertFalse(app.images["listCost.missing"].exists)
+        tap(app.buttons["listCost.cap"])
+        let cap = app.textFields["ledgerCap"]
+        XCTAssertTrue(cap.waitForExistence(timeout: 8))
+        XCTAssertTrue(cap.isHittable)
+        tap(app.navigationBars.buttons["Cancel"].firstMatch)
+        expectText("listCost.missing", "4 items need prices")
         tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "listCost.edit.")).firstMatch)
         let field = app.textFields["listCost.amount"]
         tap(field)

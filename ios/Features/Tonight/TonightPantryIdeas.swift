@@ -35,6 +35,8 @@ extension TonightMealModel {
         let needsThawCheck: Bool
         let needsEquipmentCheck: Bool
         let needsMethod: Bool
+        var tasteReason: TasteReason?
+        var hasPersonalHistory = false
         var id: UUID { review.id }
     }
 
@@ -216,15 +218,18 @@ extension TonightMealModel {
                                evidenceByIngredient: byIngredient, hasKitchenLead: hasKitchenLead, needsThawCheck: needsThawCheck,
                                needsEquipmentCheck: !knownEquipment, needsMethod: !hasMethod))
         }
-        let feedback = input.feedbackOwner.map { input.workspace.mealFeedbackSignals(owner: $0, at: Date()) } ?? [:]
         let ordered: [PantryMealMatcher.Review]
+        var scores: [MealFeedbackSource: Double] = [:]
         if let selectedLot {
+            // Focused comparisons keep their existing batch and portion priority.
+            let feedback = input.feedbackOwner.map { input.workspace.mealFeedbackSignals(owner: $0, at: Date()) } ?? [:]
             ordered = DinnerLibraryPairings.usingBatch(selectedLot.id, reviews: reviews, feedback: feedback)
         } else {
-            ordered = PantryMealMatcher.ranked(reviews, feedback: feedback)
+            scores = tasteScores(for: &ideas, input: input)
+            ordered = PantryMealMatcher.ranked(reviews, preferenceScores: scores)
         }
         let rank = Dictionary(uniqueKeysWithValues: ordered.enumerated().map { ($0.element.id, $0.offset) })
-        let sorted = ideas.sorted { left, right in
+        var sorted = ideas.sorted { left, right in
             if batch == nil, left.readiness != right.readiness { return left.readiness.rawValue < right.readiness.rawValue }
             // The stock ranker only ranks confirmed matches. When neither has
             // one, prefer the dish with more actual pantry names to review.
@@ -244,6 +249,22 @@ extension TonightMealModel {
         // When a cook has several versions with the same display name, show other
         // dishes with the same readiness before those alternates.
         guard batch == nil else { return sorted }
+        // Tentative matches have no stock rank. Move only within equal sets
+        // of review checks, without moving an unresolved recipe or granting
+        // a name match any stock. Keep ordinary browsing order for all ties.
+        if !scores.isEmpty {
+            let tentative = sorted.indices.filter {
+                rank[sorted[$0].id] == nil && sorted[$0].review.eligibility.eligible
+            }
+            for indices in Dictionary(grouping: tentative, by: { TentativeTie(sorted[$0]) }).values where indices.count > 1 {
+                let group = indices.map { sorted[$0] }.sorted { lhs, rhs in
+                    let left = scores[.recipe(id: lhs.id, revision: lhs.review.recipe.revision)] ?? 0
+                    let right = scores[.recipe(id: rhs.id, revision: rhs.review.recipe.revision)] ?? 0
+                    return left > right
+                }
+                for (index, idea) in zip(indices, group) { sorted[index] = idea }
+            }
+        }
         return [PantryIdeaReadiness.ready, .missingOne, .needsReview, .missingSeveral].flatMap { group in
             var seen = Set<String>(), unique: [PantryIdea] = [], alternates: [PantryIdea] = []
             for idea in sorted where idea.readiness == group {
@@ -253,5 +274,27 @@ extension TonightMealModel {
             }
             return unique + alternates
         }
+    }
+}
+
+private struct TentativeTie: Hashable {
+    let readiness: Int
+    let ingredients: Int
+    let suggestions: Int
+    let uncertain: Int
+    let missing: Int
+    let checks: [Bool]
+    let softDifferences: Int
+    let effort: String?
+
+    init(_ idea: TonightMealModel.PantryIdea) {
+        readiness = idea.readiness.rawValue
+        ingredients = idea.review.numericIngredients.count
+        suggestions = idea.suggestedMatchCount
+        uncertain = idea.uncertainIngredients.count
+        missing = idea.missingIngredients.count
+        checks = [idea.hasKitchenLead, idea.needsThawCheck, idea.needsEquipmentCheck, idea.needsMethod]
+        softDifferences = idea.review.eligibility.softDifferences.count
+        effort = idea.review.recipe.eligibilityEvidence?.effort?.rawValue
     }
 }

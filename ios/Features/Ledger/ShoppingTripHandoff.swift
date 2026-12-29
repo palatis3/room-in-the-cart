@@ -155,7 +155,7 @@ struct TripHandoffEntry: View {
             }
         }
         .privacySensitive()
-        .navigationTitle(tripText("Preview list copy")).navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(tripText("Share selected items")).navigationBarTitleDisplayMode(.inline)
         .onChange(of: model.shop.map { dinnerPantry.status(in: $0, ledger: model).excludedFromBuying }) { _, excluded in
             selected.subtract(excluded ?? [])
             includePack.subtract(excluded ?? [])

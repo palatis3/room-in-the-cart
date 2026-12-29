@@ -76,6 +76,7 @@ struct PantryReceiptEntry: View {
     @State private var overlap: PutawayOverlap?
     @State private var rescan: ReceiptRescanPrompt?
     @State private var review: PantryReceiptReview?
+    @State private var stockReview: ReceiptStockReview?
     @State private var working = false
     @State private var message: String?
     @State private var previewFailureRequest: UUID?
@@ -86,6 +87,7 @@ struct PantryReceiptEntry: View {
     @State private var missingPlace: Int?
     @State private var missingPack: Int?
     @AccessibilityFocusState private var focusedPack: Int?
+    @AccessibilityFocusState private var focusedStockLine: UUID?
     @State private var amountCorrection: ReceiptAmountCorrection?
     @State private var correctionRequest: UUID?
     @State private var storeFocusRequest: UUID?
@@ -293,7 +295,10 @@ struct PantryReceiptEntry: View {
                         }
                         .receiptSlip()
                         .accessibilityElement(children: .combine)
-                        ForEach(review.facts) { row in confirmationLine(row, review: review) }
+                        ForEach(review.facts) { row in
+                            confirmationLine(row, review: review)
+                            stockComparison(row, review: review)
+                        }
                     }
                     if let state = model.snapshot?.state, state.workspaceID == review.workspaceID,
                        state.revision == review.revision {
@@ -306,7 +311,7 @@ struct PantryReceiptEntry: View {
                     Text(pantryText("Saving receipt evidence does not post a payment."))
                         .font(.footnote).foregroundStyle(Theme.secondary)
                     if let value = draft { privatePutawaySave(value, atConfirmation: true).disabled(working) }
-                    Button(pantryText("Edit receipt lines")) { self.review = nil; message = nil }.disabled(working)
+                    Button(pantryText("Edit receipt lines")) { self.review = nil; stockReview = nil; message = nil }.disabled(working)
                 }
             } else if let overlap, let proposed = draft {
                 PutawayOverlapReview(prompt: overlap, currencyCode: proposed.currency.rawValue) { choice in
@@ -503,9 +508,7 @@ struct PantryReceiptEntry: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let review {
-                Button(review.putaway.map { _ in putawayActionTitle(review.newStockLineCount) } ?? pantryText("Confirm pantry changes")) { commit(review) }
-                    .buttonStyle(PrimaryAction()).disabled(working || draftSession.busy || !model.canEdit)
-                    .accessibilityIdentifier("receipt.commit")
+                confirmationAction(review, proxy: proxy)
                     .padding(.horizontal).padding(.vertical, 6).background(Theme.canvas)
             } else if let draft, usesPinnedPreview(draft), overlap == nil, rescan == nil, field == nil {
                 previewButton(draft)
@@ -590,7 +593,7 @@ struct PantryReceiptEntry: View {
             }
         }
         .onChange(of: model.snapshot?.state.workspaceID) { _, origin in
-            if origin != draft?.workspaceID || origin == nil { reviewedSourceImage = nil; assistance = nil; draft = nil; review = nil; rescan = nil; overlap = nil; scan = false; fileSource = false; sharedSource = nil; savedLots = nil; savedCounts = nil; savedHeader = nil; savedPickupID = nil }
+            if origin != draft?.workspaceID || origin == nil { stockReview = nil; reviewedSourceImage = nil; assistance = nil; draft = nil; review = nil; rescan = nil; overlap = nil; scan = false; fileSource = false; sharedSource = nil; savedLots = nil; savedCounts = nil; savedHeader = nil; savedPickupID = nil }
         }
         .onChange(of: draft?.draftID) { _, _ in
             receiptTripReview = .init()
@@ -879,6 +882,7 @@ struct PantryReceiptEntry: View {
             ForEach(additions) { fact in
                 confirmationLine(fact, review: review)
                     .accessibilityIdentifier("receipt.preview.stock.\(fact.lineID)")
+                stockComparison(fact, review: review)
             }
         }
         if !other.isEmpty {
@@ -904,6 +908,101 @@ struct PantryReceiptEntry: View {
                 PutawayDecisionLabel(row: decision, currencyCode: currency)
             }
         }
+    }
+
+    private func currentStockReview(_ value: PantryReceiptReview) -> ReceiptStockReview? {
+        guard model.permitsReceiptSource, review?.id == value.id, let stockReview,
+              stockReview.isCurrent(value, draft: draft, state: model.snapshot?.state, generation: model.generation)
+        else { return nil }
+        return stockReview
+    }
+
+    @ViewBuilder private func confirmationAction(_ value: PantryReceiptReview, proxy: ScrollViewProxy) -> some View {
+        if let check = currentStockReview(value),
+           let next = value.newStockFacts.first(where: { check.pending.contains($0.lineID) }) {
+            Button {
+                withAnimation {
+                    proxy.scrollTo(next.lineID, anchor: .center)
+                } completion: {
+                    guard currentStockReview(value)?.pending.contains(next.lineID) == true else { return }
+                    focusedStockLine = next.lineID
+                }
+            } label: {
+                Text(String(format: putawayText("Review possible matches (%@)"), locale: .current, check.pending.count.formatted()))
+            }
+            .buttonStyle(PrimaryAction()).disabled(working || draftSession.busy)
+            .accessibilityIdentifier("receipt.reviewMatches")
+        } else if !working && currentStockReview(value) == nil {
+            Button(putawayText("Return to the receipt and preview again")) {
+                review = nil
+                stockReview = nil
+            }.disabled(draftSession.busy)
+        } else {
+            Button(value.putaway.map { _ in putawayActionTitle(value.newStockLineCount) } ?? pantryText("Confirm pantry changes")) {
+                commit(value)
+            }
+            .buttonStyle(PrimaryAction()).disabled(working || draftSession.busy || !model.canEdit)
+            .accessibilityIdentifier("receipt.commit")
+        }
+    }
+
+    @ViewBuilder private func stockComparison(_ row: ReceiptAcquisition, review: PantryReceiptReview) -> some View {
+        if let check = currentStockReview(review), let match = check.matches[row.lineID] {
+            VStack(alignment: .leading, spacing: 10) {
+                let detail = row.name + " · " + pantryQuantity(row.usable)
+                Label(putawayText("Already in your pantry?"), systemImage: "shippingbox")
+                    .font(.headline).foregroundStyle(Theme.ink)
+                    .accessibilityLabel(Text(verbatim: detail + " · " + putawayText("Already in your pantry?")))
+                    .accessibilityFocused($focusedStockLine, equals: row.lineID)
+                Text(putawayText("Compare this line with food you checked in the last seven days. The existing amounts won’t change."))
+                    .font(.subheadline)
+                ForEach(match.recent) { lot in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: lot.name + " · " + pantryCount(lot.count, estimate: lot.countWording))
+                            .font(.body.weight(.medium))
+                        Text(verbatim: pantryPlacePath(lot.location, lot.namedPlace) + " · " + dates.timestamp(lot.confirmedAt))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }.accessibilityElement(children: .combine)
+                }
+                if match.total > match.recent.count {
+                    Text(String(format: putawayText("Showing the latest three of %@ possible matches."), locale: .current, match.total.formatted()))
+                        .font(.footnote)
+                }
+                Toggle(isOn: Binding(get: { check.kept.contains(row.lineID) }, set: { selected in
+                    guard !working, !draftSession.busy, currentStockReview(review) != nil else { return }
+                    stockReview?.keep(row.lineID, selected: selected)
+                })) {
+                    Text(putawayText("Add as a separate batch"))
+                    Text(verbatim: row.name + " · " + pantryQuantity(row.usable)).font(.subheadline)
+                }
+                .accessibilityIdentifier("receipt.keepSeparate.\(row.ordinal)")
+                if draft?.tracksPutaway == true {
+                    Button(putawayText("Keep on receipt only")) { excludeFromStock(row, in: review, receiptOnly: true) }
+                        .accessibilityLabel(Text(verbatim: putawayText("Keep on receipt only") + " · " + detail))
+                        .accessibilityIdentifier("receipt.onlyEvidence.\(row.ordinal)")
+                }
+                Button(putawayText("Leave this line off the receipt")) { excludeFromStock(row, in: review, receiptOnly: false) }
+                    .accessibilityLabel(Text(verbatim: putawayText("Leave this line off the receipt") + " · " + detail))
+                    .accessibilityIdentifier("receipt.skipMatch.\(row.ordinal)")
+            }
+            .id(row.lineID)
+            .buttonStyle(.borderless)
+            .disabled(working || draftSession.busy)
+            .padding(.vertical, 5)
+        }
+    }
+
+    private func excludeFromStock(_ row: ReceiptAcquisition, in value: PantryReceiptReview, receiptOnly: Bool) {
+        guard !working, !draftSession.busy, let check = currentStockReview(value),
+              let lineID = check.matches[row.lineID]?.draftLineID,
+              let revised = try? check.excluding(row.lineID, receiptOnly: receiptOnly) else { return }
+        receiptTripReview.links[lineID] = nil
+        receiptTripReview.leftUnresolved.remove(lineID)
+        draft = revised
+        review = nil
+        stockReview = nil
+        message = putawayText("Draft updated. Preview the receipt again before saving. Your pantry hasn’t changed.")
+        previewFailureRequest = UUID()
     }
 
     private func confirmationLine(_ row: ReceiptAcquisition, review: PantryReceiptReview) -> some View {
@@ -975,6 +1074,8 @@ struct PantryReceiptEntry: View {
     private func prepare(_ input: ReceiptImportDraft) {
         var proposed = input
         guard !working else { return }
+        let opened = draft
+        let generation = model.generation
         field = nil
         if input.selectedLines.count > ReceiptImportDraft.selectionLimit {
             message = pantryText("Select up to 50 lines. Skip other lines before previewing.")
@@ -1026,7 +1127,10 @@ struct PantryReceiptEntry: View {
                     }
                 }
                 let result = try await model.reviewReceipt(proposed)
-                guard model.permitsReceiptSource, draft?.draftID == proposed.draftID else { return }
+                guard model.permitsReceiptSource, draft == opened, draft?.draftID == proposed.draftID,
+                      model.generation == generation, let snapshot = model.snapshot else { return }
+                stockReview = try ReceiptStockReview(review: result, draft: proposed, snapshot: snapshot,
+                                                     generation: generation, now: Date())
                 review = result; draft = proposed; rescan = nil; overlap = nil; previewFailureRequest = nil; message = nil
             } catch let issue as ReceiptAmountCorrection {
                 guard model.permitsReceiptSource, draft?.draftID == proposed.draftID,
@@ -1120,7 +1224,7 @@ struct PantryReceiptEntry: View {
     }
 
     private func commit(_ value: PantryReceiptReview) {
-        guard !working, !draftSession.busy, model.canEdit else { return }
+        guard !working, !draftSession.busy, model.canEdit, currentStockReview(value)?.pending.isEmpty == true else { return }
         let generation = model.generation
         let scope = digestAccess?.scope
         working = true
@@ -1128,6 +1232,7 @@ struct PantryReceiptEntry: View {
             defer { working = false }
             do {
                 try await verifySource()
+                guard currentStockReview(value)?.pending.isEmpty == true else { throw PantryReceiptError.stale }
                 if let id = draft?.draftID, let revision = draftSession.activeRevision(for: id) {
                     try await model.saveReceipt(value, finishingDraft: revision)
                     draftSession.reset()
@@ -1143,7 +1248,7 @@ struct PantryReceiptEntry: View {
                 savedCounts = value.putaway.map { (value.newStockLineCount, $0.decisions.count - value.newStockLineCount, leftOut) }
                 savedHeader = value.putaway?.header
                 savedPickupID = draft?.savedPickup?.id
-                review = nil; draft = nil; reviewedSourceImage = nil
+                review = nil; stockReview = nil; draft = nil; reviewedSourceImage = nil
                 var seen = Set<UUID>()
                 savedLots = value.facts.compactMap { fact in
                     guard seen.insert(fact.lotID).inserted else { return nil }
@@ -1160,6 +1265,7 @@ struct PantryReceiptEntry: View {
                 message = receiptError(error)
                 if error is PantryReceiptError || (error as? ComparisonStoreError) == .staleInventory {
                     review = nil
+                    stockReview = nil
                     await model.load()
                 }
             }

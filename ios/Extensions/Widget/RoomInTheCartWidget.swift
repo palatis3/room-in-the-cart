@@ -1,4 +1,6 @@
 import WidgetKit
+import ActivityKit
+import AppIntents
 import SwiftUI
 import DeviceSurfaces
 
@@ -7,11 +9,13 @@ private struct CaptureEntry: TimelineEntry {
     let url: URL?
 }
 private struct CaptureProvider: TimelineProvider {
+    var inStore = false
     func placeholder(in context: Context) -> CaptureEntry { CaptureEntry(date: Date(), url: nil) }
     func getSnapshot(in context: Context, completion: @escaping (CaptureEntry) -> Void) { completion(entry()) }
     func getTimeline(in context: Context, completion: @escaping (Timeline<CaptureEntry>) -> Void) { completion(Timeline(entries: [entry()], policy: .never)) }
     private func entry() -> CaptureEntry {
         guard let urls = try? IOSSurfaceContainers.urls() else { return CaptureEntry(date: Date(), url: nil) }
+        if inStore { return CaptureEntry(date: Date(), url: urls.inStoreURL) }
         let projection = try? WidgetProjectionFile(directory: IOSSurfaceContainers.directory(groupKey: SurfaceInfo.widgetGroupKey)).read()
         return CaptureEntry(date: Date(), url: urls.url(handle: projection?.routeHandle))
     }
@@ -30,12 +34,27 @@ struct RoomInTheCartWidget: Widget {
     }
 }
 
+private struct InStoreWidget: Widget {
+    let kind = "RoomInTheCartInStore"
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: CaptureProvider(inStore: true)) { entry in
+            CaptureWidgetView(inStore: true)
+                .widgetURL(entry.url)
+                .containerBackground(for: .widget) { Color("surface") }
+        }.configurationDisplayName(SurfaceCopy.text("Shop in store"))
+            .description(SurfaceCopy.text("Open the current list in store mode after unlocking."))
+            .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+    }
+}
+
 private struct CaptureWidgetView: View {
+    var inStore = false
     @Environment(\.widgetFamily) private var family
     @Environment(\.widgetRenderingMode) private var renderingMode
 
     var body: some View {
-        let title = SurfaceCopy.text("Open grocery entry")
+        let title = SurfaceCopy.text(inStore ? "Shop in store" : "Open grocery entry")
+        let symbol = inStore ? "cart" : "cart.badge.plus"
         switch family {
         case .systemSmall:
             ViewThatFits(in: .vertical) {
@@ -46,7 +65,7 @@ private struct CaptureWidgetView: View {
                             .resizable().scaledToFit()
                             .frame(maxWidth: .infinity, maxHeight: 48, alignment: .trailing)
                     } else {
-                        Image(systemName: "cart.badge.plus")
+                        Image(systemName: symbol)
                             .font(.title2).widgetAccentable().accessibilityHidden(true)
                     }
                 }
@@ -57,16 +76,16 @@ private struct CaptureWidgetView: View {
         case .accessoryCircular:
             ZStack {
                 AccessoryWidgetBackground()
-                Image(systemName: "cart.badge.plus").font(.title3.weight(.semibold)).widgetAccentable()
+                Image(systemName: symbol).font(.title3.weight(.semibold)).widgetAccentable()
             }.accessibilityElement(children: .ignore).accessibilityLabel(title)
         case .accessoryRectangular:
             Label {
                 Text(title).font(.system(.headline, design: .serif, weight: .semibold))
             } icon: {
-                Image(systemName: "cart.badge.plus").widgetAccentable()
+                Image(systemName: symbol).widgetAccentable()
             }
         default:
-            Label(title, systemImage: "cart.badge.plus")
+            Label(title, systemImage: symbol)
         }
     }
 
@@ -184,10 +203,83 @@ private struct AdultSummaryWidgetView: View {
 private struct TonightWidget: AdultFoodWidget { let kind = AdultFoodSummaryKind.tonight }
 private struct UseSoonWidget: AdultFoodWidget { let kind = AdultFoodSummaryKind.useSoon }
 
+struct ShoppingWidgetPackages: AppIntentsPackage {
+    static var includedPackages: [any AppIntentsPackage.Type] { [ShoppingActivityIntents.self] }
+}
+
+private struct LiveShoppingCount: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: ShoppingCountAttributes.self) { context in
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    ShoppingCountLabel(context: context).fixedSize()
+                    Spacer(minLength: 0)
+                    stop.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    ShoppingCountLabel(context: context)
+                    stop
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .widgetURL(try? IOSSurfaceContainers.urls().inStoreURL)
+        } dynamicIsland: { context in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.center) { ShoppingCountLabel(context: context) }
+                DynamicIslandExpandedRegion(.bottom) { stop }
+            } compactLeading: {
+                Image(systemName: "cart").accessibilityHidden(true)
+            } compactTrailing: {
+                ShoppingCountLabel(context: context, compact: true)
+            } minimal: {
+                ShoppingCountLabel(context: context, compact: true)
+            }
+            .widgetURL(try? IOSSurfaceContainers.urls().inStoreURL)
+        }
+    }
+
+    private var stop: some View {
+        Button(intent: StopShoppingCount()) {
+            Text(SurfaceCopy.text("Stop showing")).frame(minHeight: 44)
+        }.buttonStyle(.bordered)
+    }
+}
+
+private struct ShoppingCountLabel: View {
+    let context: ActivityViewContext<ShoppingCountAttributes>
+    var compact = false
+    @Environment(\.redactionReasons) private var redaction
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        let count = context.state.remaining
+        if context.isStale || count < 1 || redaction.contains(.privacy) {
+            let title = SurfaceCopy.text("Check the list")
+            if compact {
+                Image(systemName: "cart").accessibilityLabel(title)
+            } else {
+                Label(title, systemImage: "cart")
+            }
+        } else {
+            let title = count == 1 ? SurfaceCopy.text("1 item left") :
+                String(format: SurfaceCopy.text("%lld items left"), locale: locale, Int64(count))
+            if compact {
+                Text(count.formatted(.number.locale(locale)))
+                    .monospacedDigit().accessibilityLabel(title).privacySensitive()
+            } else {
+                Label(title, systemImage: "cart")
+                    .font(.headline).monospacedDigit().privacySensitive()
+            }
+        }
+    }
+}
+
 @main struct GroceryWidgets: WidgetBundle {
     var body: some Widget {
         RoomInTheCartWidget()
         UseSoonWidget()
         TonightWidget()
+        InStoreWidget()
+        LiveShoppingCount()
     }
 }

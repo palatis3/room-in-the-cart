@@ -71,6 +71,7 @@ import DeviceSurfaces
     private let runtime: SurfaceRuntimeIsolation
     private let bundle: Bundle
     let homeSummaries: AdultHomeSummaryStore
+    let shoppingCount: ShoppingCountActivity
     private let captureRequests: SurfaceCaptureRequests
     private let clock: () -> Date
     private let reminderScheduler: (any NotificationScheduling)?
@@ -81,6 +82,9 @@ import DeviceSurfaces
         let runtime = SurfaceRuntimeIsolation(directory: directory, launchArguments: launchArguments,
             applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
         self.runtime = runtime; self.directory = runtime.directory
+        let isolated = runtime.isUITesting || directory != nil ||
+            ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        shoppingCount = ShoppingCountActivity(driver: isolated ? nil : .system, now: clock)
         if directory != nil {
             homeSummaries = AdultHomeSummaryStore(directory: runtime.directory.appendingPathComponent("AdultHome"),
                 widgetDirectory: { runtime.directory.appendingPathComponent("TestWidget") }, reload: { _ in })
@@ -114,6 +118,8 @@ import DeviceSurfaces
         guard self.ledger == nil else { return }
         active = sceneActive
         self.ledger = ledger; self.pickup = pickup; self.household = household; self.access = access
+        shoppingCount.source = { [weak self] in self?.countSource ?? .unavailable }
+        shoppingCount.reconcileLaunch()
         func changes<Value: Equatable>(_ values: some Publisher<Value, Never>) -> AnyPublisher<Void, Never> {
             values.removeDuplicates().dropFirst().map { _ in () }.eraseToAnyPublisher()
         }
@@ -122,7 +128,7 @@ import DeviceSurfaces
         let ledgerChanges = Publishers.MergeMany(
             changes(ledger.$ready), changes(ledger.$saving), changes(ledger.$hasPendingSave),
             changes(ledger.$hasPendingLedgerDeletion), changes(ledger.$sourceWorkspaceID),
-            changes(ledger.$revision), changes(ledger.$workspace.map(\.selectedShopID))
+            changes(ledger.$hasPendingPantryProjection), changes(ledger.$revision), changes(ledger.$workspace.map(\.selectedShopID))
         ).eraseToAnyPublisher()
         // The main-actor ledger publishes revision, pending state and saving
         // synchronously at commit. Reconcile that final state once. Changes
@@ -193,8 +199,31 @@ import DeviceSurfaces
         }
         available = true; inboxAvailable = inbox != nil
     }
+    private var countSource: ShoppingCountSource {
+        guard let access, let household, !household.guardianChildOnly, household.projection?.grantId == nil,
+              let identity = CapturePrivateIdentity.current(access: access, household: household),
+              let ledger, ledger.ready, !ledger.isRecoveredCopy, !ledger.hasPendingLedgerDeletion,
+              let workspace = ledger.sourceWorkspaceID, let shop = ledger.shop,
+              let pickup, pickup.ready, let inventory = pickup.sourceWorkspaceID else { return .unavailable }
+        let scope = ShoppingCountScope(identity: identity, workspace: workspace, inventory: inventory, shop: shop.id)
+        if ledger.saving || pickup.saving { return .saving(scope) }
+        guard !ledger.hasPendingSave, !ledger.hasPendingPantryProjection,
+              pickup.canEditPrivateShoppingList(shop.id) else { return .unavailable }
+        // A local workspace may remain authorized while the screen is off.
+        // Never read pantry information or publish updates in the background.
+        guard active, UIApplication.shared.applicationState == .active else { return .saving(scope) }
+        guard UIApplication.shared.isProtectedDataAvailable else { return .unavailable }
+        if identity.subject == nil, pickup.pantryIsActive,
+           (!pickup.pantryReadIsCurrent || pickup.currentDinnerActorID != identity.actorID) { return .unavailable }
+        let excluded = ShoppingDinnerPantry.status(in: shop, ledger: ledger, pickup: pickup, identity: identity).excludedFromBuying
+        return .current(scope, remaining: ledger.workspace.listLayout.outstandingCount(in: shop, excluding: excluded))
+    }
+
     func foreground() async { active = true; await sourceDidChange() }
     func background() {
+        if access?.isProtected != false || household?.identity != nil || !hasAdultAuthority {
+            shoppingCount.stop()
+        }
         resumeShoppingBinding = shoppingIntentBinding
         shoppingExpiry?.cancel()
         active = false; nonce = UUID(); entries = []; draft = nil; destinationChange = nil; destination = nil; pendingShortcut = nil; pendingHandle = nil
@@ -214,6 +243,7 @@ import DeviceSurfaces
         try? projection?.clear(now: clock()); runtime.performSystemEffect { WidgetCenter.shared.reloadTimelines(ofKind: "RoomInTheCartCapture") }
     }
     func scopeChanged() {
+        shoppingCount.stop()
         homeSummaries.revokeAll()
         reminderListState = nil
         resumeShoppingBinding = nil; shoppingExpiry?.cancel()
@@ -276,6 +306,7 @@ import DeviceSurfaces
         return true
     }
     func sourceDidChange() async {
+        shoppingCount.refresh()
         removeExpiredSharedText()
         if reconciling { reconcileAgain = true; return }
         reconciling = true
@@ -517,7 +548,13 @@ import DeviceSurfaces
             // Parsing its public scheme must not require private stores to open.
             if urls == nil { urls = try IOSSurfaceContainers.urls(bundle: bundle) }
             guard let urls else { throw SurfaceError.unconfigured }
-            receive(try urls.parse(url).map(Shortcut.current) ?? .capture)
+            if url.absoluteString == urls.inStoreURL.absoluteString {
+                guard UIApplication.shared.isProtectedDataAvailable else { throw SurfaceError.unavailable }
+                receive(.shopping(.init(action: .inStore, issuedAt: clock(),
+                    binding: shoppingIntentBinding ?? resumeShoppingBinding, owner: ownerAwaitingUnlock)))
+            } else {
+                receive(try urls.parse(url).map(Shortcut.current) ?? .capture)
+            }
         } catch { destination = .unavailable(UUID()) }
     }
     private func receive(_ shortcut: Shortcut) {
@@ -553,6 +590,12 @@ import DeviceSurfaces
                       origin.identity == binding.identity && (origin.workspace == nil ||
                         (origin.workspace == workspace && origin.shop == binding.shop))
                   }) ?? true else { destination = .unavailable(UUID()); return }
+            if case .inStore = request.action {
+                guard let shop = binding.shop, ledger?.isRecoveredCopy == false,
+                      ledger?.saving == false, pickup?.canEditPrivateShoppingList(shop) == true else {
+                    destination = .unavailable(UUID()); return
+                }
+            }
             let review = ShoppingIntentReview(id: UUID(), request: request, binding: binding, generation: nonce)
             destination = .shopping(review)
         case .current(let handle):
@@ -585,10 +628,21 @@ import DeviceSurfaces
     func allows(_ review: ShoppingIntentReview) -> Bool {
         guard privateAuthorized, scope != nil, nonce == review.generation, let current = shoppingIntentBinding,
               current.identity == review.binding.identity, current.workspace == review.binding.workspace,
-              clock() >= review.request.issuedAt, clock() < review.request.expiresAt else { return false }
+              clock() >= review.request.issuedAt else { return false }
         switch review.request.action {
-        case .openList: return true
-        case .addItem: return current.shop == review.binding.shop
+        case .openList: return clock() < review.request.expiresAt
+        case .inStore:
+            // receive(_:) rejects expired requests. Once opened, the active trip can outlast
+            // the shortcut. Never extend access to a closed screen or an old binding.
+            guard case .shopping(let opened) = destination, opened.id == review.id,
+                  let shop = current.shop, shop == review.binding.shop, ledger?.isRecoveredCopy == false,
+                  let pickup, pickup.ready else { return false }
+            // In-flight saves retain the screen. A frozen or closed list does not.
+            if let trip = pickup.journeys.first(where: { $0.id == shop }) {
+                return trip.closedAt == nil && (trip.basket == nil || trip.basket?.phase == .draft)
+            }
+            return true
+        case .addItem: return clock() < review.request.expiresAt && current.shop == review.binding.shop
         }
     }
 
@@ -688,6 +742,7 @@ import DeviceSurfaces
         try routes?.remove(row.route.handle)
     }
     func eraseLedgerWorkspace(_ id: UUID) async throws {
+        if shoppingCount.activeScope?.workspace == id { shoppingCount.stop() }
         try PantryDigestStore.shared.recipeProductMemory.eraseLedger(id)
         try homeSummaries.invalidateLedger(id, forget: true)
         // Replayed by foreground tombstone reconciliation and Records deletion.
@@ -715,6 +770,9 @@ import DeviceSurfaces
         try projection?.clear(now: clock()); runtime.performSystemEffect { WidgetCenter.shared.reloadTimelines(ofKind: "RoomInTheCartCapture") }
     }
     func erasePickupRecord(workspaceID: UUID, recordID: UUID) async throws {
+        if let scope = shoppingCount.activeScope, scope.inventory == workspaceID, scope.shop == recordID {
+            shoppingCount.stop()
+        }
         try await CaptureMediaStore.shared.erasePickupRecord(workspaceID: workspaceID, recordID: recordID)
         try configure()
         if case .offer(let route) = destination, route.workspaceID == workspaceID, route.journeyID == recordID { destination = nil }

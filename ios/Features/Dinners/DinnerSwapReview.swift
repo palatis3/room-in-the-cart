@@ -10,6 +10,7 @@ struct DinnerSwapOption: Identifiable, Equatable {
     let foods: [IdeaSupplyFood]
     let groupID: UUID?
     let issue: Issue?
+    let suggestions: [DinnerKitchenFood]
     var canChoose: Bool { issue == nil && eligibility.eligible }
     fileprivate let targetID: UUID
     fileprivate let binding: DinnerSwapBinding
@@ -128,10 +129,16 @@ struct DinnerSwapReview {
             else if (try? template.validate()) == nil || !Set(original.exclusions).isSubset(of: Set(template.exclusions)) {
                 issue = .unavailableRecipe
             } else { issue = nil }
+            let profile = state.preferences(for: context.access)
+            let eligibility = MealEligibilityPolicy.evaluate(profile: profile, template: template)
+            var suggestions: [DinnerKitchenFood] = []
+            if issue == nil, eligibility.eligible, let supply = context.supply {
+                suggestions = DinnerKitchenFood.candidates(recipes: [template], supply: supply, profile: profile)
+            }
             return DinnerSwapOption(id: accepted.id, title: template.title, template: template,
-                eligibility: MealEligibilityPolicy.evaluate(profile: state.preferences(for: context.access), template: template),
-                foods: context.foods, groupID: groupID, issue: issue, targetID: occurrenceID, binding: context.binding)
-        }
+                eligibility: eligibility, foods: context.foods, groupID: groupID, issue: issue,
+                suggestions: suggestions, targetID: occurrenceID, binding: context.binding)
+        }.sorted { $0.suggestions.count > $1.suggestions.count }
     }
 
     func prepareSwap(_ option: DinnerSwapOption, pickup: PickupModel, reviewedFoods: [UUID: UUID] = [:]) throws -> DinnerSwapReview {

@@ -208,14 +208,21 @@ extension DinnerWorkspaceStore {
         }
     }
 
-    func prepareWeek(_ plan: WeekComparison.Plan, pickup: PickupModel) -> Bool {
+    func prepareWeek(_ plan: WeekComparison.Plan, pickup: PickupModel, pantryBasis: DinnerPantrySupply.Basis? = nil) -> Bool {
         guard editable, basketPrepAccess(), let shop else { return false }
         do {
+            if let pantryBasis {
+                guard pickup.recoveryLedger === store,
+                      try DinnerPantrySupply.read(pickup: pickup, workspaceID: localIdeaWorkspaceID,
+                        linkedWorkspaceID: pickup.recoveryLedger?.sourceWorkspaceID, shopID: shop.id)?.basis == pantryBasis
+                else { throw DinnerPlanningError.stalePreview }
+            }
             let value = try plan.preview(lunchName: dinnerPlanText("Reserved lunch"), workspace: workspace,
                 access: access(for: shop.id), phase: phaseProvider(shop.id), at: clock())
             weekPickup = pickup
             weekPackSelections = workspace.packSelections.filter { $0.shopID == shop.id }
             guard weekIsCurrent(value.proposal) else { throw DinnerPlanningError.stalePreview }
+            pantryPreviewReview = pantryBasis.map { (value.proposal.id, $0) }
             preview = value
             error = nil
             notice = nil

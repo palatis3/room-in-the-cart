@@ -607,6 +607,44 @@ import XCTest
         XCTAssertFalse(pack.exists)
     }
 
+    func testUnmatchedFoodsSuggestAnOptionalFourthFoodWithoutReplacingTheOriginals() {
+        launch(reset: true)
+        tap(app.pantryTab)
+        tap(app.buttons["three.start"])
+        let names = ["Sliced bread", "Shredded cabbage", "Peas"]
+        for (index, name) in names.enumerated() {
+            let field = app.textFields["three.food.\(index)"]
+            // After matching a form, its amount fields change the layout. Scroll the next
+            // field clear of the pinned action instead of tapping a visible sliver.
+            let center = CGVector(dx: 0.5, dy: 0.5)
+            let pinnedAction = app.buttons["three.find"]
+            reveal(field, requiredHit: center)
+            if field.frame.maxY >= pinnedAction.frame.minY - 12 {
+                scrollContent(upward: true, positioningDistance: scrollableArea().height * 0.4)
+                reveal(field, requiredHit: center)
+            }
+            XCTAssertLessThan(field.frame.midY, pinnedAction.frame.minY)
+            field.coordinate(withNormalizedOffset: center).tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            field.typeText(name)
+            tap(app.buttons["Done"].firstMatch)
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        }
+        tap(app.buttons["three.find"])
+        let question = app.staticTexts["three.recovery.question"]
+        reveal(question)
+        XCTAssertTrue(question.label.localizedCaseInsensitiveContains("eggs"))
+        XCTAssertFalse(app.buttons["three.review"].exists)
+        tap(app.buttons["three.recovery.skip"])
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        tap(app.buttons["three.edit"])
+        for (index, name) in names.enumerated() {
+            let field = app.textFields["three.food.\(index)"]
+            reveal(field)
+            XCTAssertEqual(field.value as? String, name)
+        }
+    }
+
     func testTwoFoodsOfferDinnerBeforeSetupWithoutAnAmountOrAThirdFood() {
         launch(reset: true)
         tap(app.pantryTab)
@@ -4949,6 +4987,16 @@ import XCTest
         app.typeText(" pack")
         XCTAssertEqual(app.textViews["scan.sourceEditor"].value as? String, "Wraps pack")
     }
+
+    private func assertNaturalListPickup(_ name: String) {
+        // The review is visible behind the departing capture sheet before it
+        // accepts touches. Scrolling to reveal its first row can dismiss it.
+        XCTAssertTrue(app.navigationBars["Capture a list"].waitForNonExistence(timeout: 10))
+        let destination = app.staticTexts["Pickup for all items: \(name)"]
+        XCTAssertTrue(destination.wait(for: \.isHittable, toEqual: true, timeout: 10),
+                      "The review must show the exact selected pickup without scrolling.")
+    }
+
     func testFirstNaturalListRestoresPendingPreviewAndCommitsOnlyItsProvisionalPickup() {
         launch(reset: true)
         shopRoot()
@@ -4963,7 +5011,7 @@ import XCTest
         tap(element("capture.batchPickup"))
         tap(app.buttons["Shopping list (Current pickup)"])
         tap(element("capture.continue"))
-        assertText("Pickup for all items: Shopping list")
+        assertNaturalListPickup("Shopping list")
         tap(app.buttons["Close"])
         XCTAssertTrue(firstList.waitForExistence(timeout: 10))
         restart()
@@ -5046,7 +5094,7 @@ import XCTest
         }
         nextWeek.tap()
         tap(proceed)
-        assertText("Pickup for all items: Next week groceries")
+        assertNaturalListPickup("Next week groceries")
         tap(element("ledgerCommitImport"))
         app.assertSelectedShoppingList(named: "Friday groceries")
         XCTAssertFalse(app.fullListGrocery(labeled: "Inspect cereal").exists)

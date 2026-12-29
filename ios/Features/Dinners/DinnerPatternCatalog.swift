@@ -309,13 +309,84 @@ enum DinnerPatternCatalog {
                 notes: "Cook the peas according to the package directions, then drain.",
                 method: ["Cook the peas according to the package directions, then drain.",
                          "Stir the peas and cooked beans together in a skillet. Heat through, then top with shredded cheese and let it melt."],
-                minutes: 15, usesStovetop: true)
+                minutes: 15, usesStovetop: true),
+            Pattern(number: 30, title: "Scrambled eggs on toast",
+                lines: [Line(.eggs, four, .count), Line(.bread, four, .count)],
+                notes: "Toast both sides of the bread in a dry skillet. Put two slices on each plate.",
+                method: ["Toast both sides of the bread in a dry skillet. Put two slices on each plate.",
+                         "Beat the eggs and stir in a nonstick skillet until firm. Use a food thermometer to check for 160°F (71.1°C).",
+                         "Spoon the eggs onto the toast and serve."],
+                minutes: 12, usesStovetop: true),
+            Pattern(number: 31, title: "Beef and potato hash",
+                lines: [Line(.beef, eight, .ounce), Line(.potatoes, eight, .ounce)],
+                notes: "Scrub the potatoes, cut into small cubes and boil in water until tender. Drain.",
+                method: ["Scrub the potatoes, cut into small cubes and boil in water until tender. Drain.",
+                         "In a separate skillet, break up and cook the ground beef. Check for 160°F (71.1°C) with a food thermometer.",
+                         "Fold in the potatoes. Cook until the edges are golden and divide between two plates."],
+                minutes: 30, usesStovetop: true),
+            Pattern(number: 32, title: "Potatoes in salsa",
+                lines: [Line(.salsa, half, .cup), Line(.potatoes, eight, .ounce)],
+                notes: "Scrub the potatoes, cut into small cubes and boil in water until tender. Drain.",
+                method: ["Scrub the potatoes, cut into small cubes and boil in water until tender. Drain.",
+                         "Return the potatoes to the pan with the salsa. Simmer until hot, then lightly mash with a fork."],
+                minutes: 25, usesStovetop: true),
+            Pattern(number: 33, title: "Spinach pasta",
+                lines: [Line(.spinach, two, .cup), Line(.pasta, six, .ounce)],
+                notes: "Cook the pasta in water according to the package instructions.",
+                method: ["Cook the pasta in water according to the package instructions.",
+                         "Wash the spinach. Stir it into the boiling pasta water for the last minute of cooking.",
+                         "Drain, leaving a spoonful of cooking water to toss with the pasta and spinach."],
+                minutes: 18, usesStovetop: true),
+            Pattern(number: 34, title: "Tomato rice bowls",
+                lines: [Line(.sauce, .one, .cup), Line(.cookedRice, two, .cup)],
+                notes: "Stir cooked rice and tomato sauce together in a saucepan. Add a splash of water if the rice sticks.",
+                method: ["Stir cooked rice and tomato sauce together in a saucepan. Add a splash of water if the rice sticks.",
+                         "Stir over medium heat until the rice reaches 165°F (74°C) throughout. Check with a food thermometer."],
+                minutes: 12, usesStovetop: true),
+            Pattern(number: 35, title: "Cabbage and egg skillet",
+                lines: [Line(.cabbage, two, .cup), Line(.eggs, four, .count)],
+                notes: "Soften the washed cabbage with a splash of water in a covered skillet. Transfer to two plates.",
+                method: ["Soften the washed cabbage with a splash of water in a covered skillet. Transfer to two plates.",
+                         "Beat the eggs and stir in a nonstick skillet until firm. Use a food thermometer to check for 160°F (71.1°C).",
+                         "Serve the scrambled eggs over the cabbage."],
+                minutes: 16, usesStovetop: true),
+            Pattern(number: 36, title: "Beef and cabbage in salsa",
+                lines: [Line(.cabbage, two, .cup), Line(.beef, eight, .ounce), Line(.salsa, half, .cup)],
+                notes: "Steam the washed cabbage in a covered skillet with a splash of water until tender.",
+                method: ["Steam the washed cabbage in a covered skillet with a splash of water until tender.",
+                         "In a separate skillet, break up and cook the ground beef. Check for 160°F (71.1°C) with a food thermometer.",
+                         "Add the cabbage and salsa to the cooked beef. Stir together and heat through."],
+                minutes: 25, usesStovetop: true),
+            Pattern(number: 37, title: "Tomato and cheese toast",
+                lines: [Line(.bread, four, .count), Line(.sauce, .one, .cup), Line(.cheese, half, .cup)],
+                notes: "Simmer the tomato sauce in a small pan until thick enough to spread.",
+                method: ["Simmer the tomato sauce in a small pan until thick enough to spread.",
+                         "Toast one side of the bread in a skillet. Flip, spread with sauce and sprinkle with cheese.",
+                         "Cover and heat gently until the cheese melts."],
+                minutes: 12, usesStovetop: true),
+            Pattern(number: 38, title: "Toasted spinach and cheese sandwiches",
+                lines: [Line(.spinach, two, .cup), Line(.cheese, half, .cup), Line(.bread, four, .count)],
+                notes: "Wash the spinach. Wilt it in a hot skillet and drain well.",
+                method: ["Wash the spinach. Wilt it in a hot skillet and drain well.",
+                         "Layer spinach and cheese between slices of bread to make two sandwiches. Toast on both sides until the cheese melts."],
+                minutes: 15, usesStovetop: true),
+            Pattern(number: 39, title: "Tuna pasta with cabbage",
+                lines: [Line(.pasta, six, .ounce), Line(.tuna, four, .ounce), Line(.cabbage, two, .cup)],
+                notes: "Cook the pasta in water according to the package instructions.",
+                method: ["Cook the pasta in water according to the package instructions.",
+                         "Add the washed cabbage to the pasta for the last two minutes of cooking. Drain well.",
+                         "Flake the drained canned tuna into the warm pasta and cabbage and toss to serve."],
+                minutes: 20, usesStovetop: true)
         ]
     }()
 
     // Ranking protocol v2. Pattern numbers are permanent identifiers, independent of sort order.
     private static func code(_ number: UInt8) -> String { number < 10 ? "d0" + String(number) : "d" + String(number) }
-    static let publicDishes: [String: [String]] = Dictionary(uniqueKeysWithValues: revisionOne.map { pattern in
+    static let publicDishes: [String: [String]] = Dictionary(uniqueKeysWithValues: revisionOne.filter {
+        // Only released dishes have public links and v2/v3 ranking codes.
+        // Newer originals work offline and share as plain recipe text.
+        (1...29).contains($0.number)
+    }.map { pattern in
         (code(pattern.number), pattern.lines.map { $0.form.token })
     })
     private static let publicNames: [String: Set<String>] = {

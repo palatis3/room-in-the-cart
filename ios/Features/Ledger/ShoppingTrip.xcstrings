@@ -1057,18 +1057,18 @@
         }
       }
     },
-    "Preview list copy": {
+    "Share selected items": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Preview list copy"
+            "value": "Share selected items"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vista previa de la lista"
+            "value": "Compartir productos"
           }
         }
       }

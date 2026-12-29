@@ -697,7 +697,7 @@ struct LedgerHomeView: View {
             }
             Button(ledgerText("Import shopping CSV")) { sheet = .shoppingCSV(shop.id) }
                 .accessibilityIdentifier("ledger.shoppingCSV")
-            Button(tripText("Preview list copy")) { sheet = .shareItems(shop.id) }
+            Button(tripText("Share selected items")) { sheet = .shareItems(shop.id) }
                 .accessibilityIdentifier("tripShare.previewCopy")
             if !model.isRecoveredCopy, let workspace = model.sourceWorkspaceID {
                 Button(twoHomeText("Shop for two homes")) {

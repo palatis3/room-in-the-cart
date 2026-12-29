@@ -5,7 +5,7 @@ import CoreDomain
 
 /// Lives only in the foreground app. Food text never enters the widget group or an intent result.
 struct ShoppingIntentRequest {
-    enum Action { case openList, addItem(String) }
+    enum Action { case openList, inStore, addItem(String) }
     let action: Action
     let issuedAt: Date
     let binding: ShoppingIntentBinding?
@@ -75,6 +75,21 @@ struct OpenShoppingListIntent: AppIntent {
     }
 }
 
+struct ShoppingAppPackages: AppIntentsPackage {
+    static var includedPackages: [any AppIntentsPackage.Type] { [ShoppingActivityIntents.self] }
+}
+
+struct ShopInStoreIntent: AppIntent {
+    static var title = LocalizedStringResource("Shop in store", table: "DeviceSurfaces")
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    static var openAppWhenRun: Bool = true
+    @available(iOS 26.0, *) static var supportedModes: IntentModes { .foreground }
+    @MainActor func perform() async throws -> some IntentResult {
+        SurfaceCaptureRequests.shared.requestShopping(.inStore)
+        return .result()
+    }
+}
+
 struct AddGroceryItemIntent: AppIntent {
     static var title = LocalizedStringResource("Add grocery item", table: "DeviceSurfaces")
     static var description = IntentDescription(LocalizedStringResource("Open an editable draft and confirm before adding anything.", table: "DeviceSurfaces"))
@@ -90,6 +105,7 @@ struct AddGroceryItemIntent: AppIntent {
 struct GroceryCaptureShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: OpenShoppingListIntent(), phrases: ["Open my shopping list in \(.applicationName)"], shortTitle: LocalizedStringResource("Open shopping list", table: "DeviceSurfaces"), systemImageName: "list.bullet")
+        AppShortcut(intent: ShopInStoreIntent(), phrases: ["Shop in store with \(.applicationName)"], shortTitle: LocalizedStringResource("Shop in store", table: "DeviceSurfaces"), systemImageName: "cart")
         AppShortcut(intent: AddGroceryItemIntent(), phrases: ["Add a grocery item in \(.applicationName)"], shortTitle: LocalizedStringResource("Add grocery item", table: "DeviceSurfaces"), systemImageName: "cart.badge.plus")
         AppShortcut(intent: OpenShoppingCaptureIntent(), phrases: ["Open grocery entry in \(.applicationName)"], shortTitle: LocalizedStringResource("Grocery entry", table: "DeviceSurfaces"), systemImageName: "cart")
     }

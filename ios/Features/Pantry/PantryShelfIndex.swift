@@ -10,7 +10,10 @@ enum PantryShelfFilter: Hashable {
         switch self {
         case .all: pantryText("All locations")
         case .storage(let type): pantryStorageTypeName(type)
-        case .place(let place): place.shortPath
+        case .place(let place):
+            if place.namedPlace == nil && place.location != .cupboard {
+                pantryStorageTypeName(place.location) + " · " + pantryTodayText("No label")
+            } else { place.shortPath }
         }
     }
 
@@ -20,6 +23,13 @@ enum PantryShelfFilter: Hashable {
         case .storage(let type): type == lot.location
         case .place(let place): place.matches(lot)
         }
+    }
+
+    /// Keep searches and storage filters intact. A retired exact label must
+    /// not hide the food that was just moved, renamed or cleared.
+    func retainingPlace(in lots: [InventoryLot]) -> Self {
+        guard case .place(let place) = self, !lots.contains(where: place.matches) else { return self }
+        return .storage(place.location)
     }
 
     static let physicalOrder: [InventoryLocation] = [.fridge, .freezer, .cupboard]
@@ -130,8 +140,11 @@ struct PantryShelfSelection: View {
                 let named = PantryPlace.saved(in: lots)
                 if !named.isEmpty {
                     Section(pantryText("Specific places")) {
-                        if lots.contains(where: { $0.location == .cupboard && $0.namedPlace == nil }) {
-                            choice(.place(PantryPlace(location: .cupboard)))
+                        ForEach(PantryShelfFilter.physicalOrder, id: \.self) { type in
+                            if (type == .cupboard || named.contains { $0.location == type }),
+                               lots.contains(where: { $0.location == type && $0.namedPlace == nil }) {
+                                choice(.place(PantryPlace(location: type)))
+                            }
                         }
                         ForEach(named, id: \.self) { choice(.place($0)) }
                     }

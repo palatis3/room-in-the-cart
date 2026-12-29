@@ -116,6 +116,7 @@ struct DinnerTemplateEditor: View {
     @State private var activeAttempt: UUID?
     @State private var firstSaveCue: BrandCartMotion.Cue?
     @State private var presentInEditor = false
+    @State private var focusNameOnOpen: Bool
     @AccessibilityFocusState private var savedResultFocused: Bool
     @Environment(\.scenePhase) private var scene
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -124,8 +125,11 @@ struct DinnerTemplateEditor: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dinnerHousehold) private var dinnerHousehold
     @Environment(\.closeDinnerDecision) private var closeDecision
-    init(model: DinnerFeatureModel, purpose: DinnerEditorPurpose, initial: MealTemplate? = nil, idea: DinnerIdeaDraft? = nil, servingsUnknown: Bool = false, planForDay: Bool = false, initialDay: MealDay? = nil, isDecisionRoot: Bool = false, reviewPresentation: ReviewPresentation = .sheet) {
+    init(model: DinnerFeatureModel, purpose: DinnerEditorPurpose, initial: MealTemplate? = nil, idea: DinnerIdeaDraft? = nil,
+         servingsUnknown: Bool = false, planForDay: Bool = false, initialDay: MealDay? = nil, isDecisionRoot: Bool = false,
+         reviewPresentation: ReviewPresentation = .sheet, focusNameOnOpen: Bool = false) {
         self.model = model; self.purpose = purpose
+        _focusNameOnOpen = State(initialValue: focusNameOnOpen)
         self.isDecisionRoot = isDecisionRoot
         self.reviewPresentation = reviewPresentation
         let startDate = initialDay?.date ?? Date()
@@ -261,7 +265,15 @@ struct DinnerTemplateEditor: View {
                 }
             }
         }
-        .onAppear { presentInEditor = true }
+        .onAppear {
+            presentInEditor = true
+            // A cancelled in-place preview recreates the form. Keep the keyboard
+            // closed on that return and leave the user's edits alone.
+            if focusNameOnOpen {
+                focusNameOnOpen = false
+                inputFocus.wrappedValue = "title"
+            }
+        }
         .onDisappear {
             presentInEditor = false
             activeAttempt = nil

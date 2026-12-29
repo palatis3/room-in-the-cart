@@ -1,10 +1,24 @@
 import CoreDomain
+import CryptoKit
 import Foundation
 import LocalStore
 
 /// A receipt day is a timing signal. Neither a repeated spelling nor a past purchase amount
 /// is authority to merge stock, spend reserved food or buy the same quantity again.
 struct RecurringShop {
+    /// The ledger already supplies the storage boundary. Bind a decision to the adult and
+    /// pantry too so a restored or newly activated pantry cannot inherit another person's asks.
+    struct Shopper {
+        let key: String
+        init(owner: String, pantry: UUID) {
+            key = Self.digest(owner + "/" + pantry.uuidString)
+        }
+        func item(_ id: String) -> String { Self.digest(key + "/" + id) }
+        private static func digest(_ text: String) -> String {
+            SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+        }
+    }
+
     struct History {
         private struct Visit {
             let receipt: UUID
@@ -121,8 +135,9 @@ struct RecurringShop {
         let count: Count
         let freeByBatch: [Quantity]
         let skippedTrips: Int
+        let askAfter: Date?
         var id: String { staple.id }
-        var suggested: Bool { count == .empty && skippedTrips < 2 && staple.purchaseDays >= 3 && !staple.irregular }
+        var suggested: Bool { askAfter == nil && count == .empty && skippedTrips < 2 && staple.purchaseDays >= 3 && !staple.irregular }
     }
 
     struct Group: Identifiable {
@@ -130,6 +145,7 @@ struct RecurringShop {
         var id: String { rows[0].id }
     }
 
+    let shopper: Shopper
     let receipts: Int
     let repeated: Int
     let covered: Int
@@ -137,11 +153,12 @@ struct RecurringShop {
     private let skipped: [String: Set<UUID>]
 
     init(history: History, stock: [Stock], lists: PantryRecheck.Lists, needs: [StockNeed],
-         reservations: [InventoryReservation], workspace: LedgerWorkspace) {
+         reservations: [InventoryReservation], workspace: LedgerWorkspace, shopper: Shopper) {
+        self.shopper = shopper
         let staples = history.staples()
         receipts = history.receipts.count
         repeated = staples.count
-        let skipped = Self.skippedTrips(in: workspace)
+        let skipped = Self.skippedTrips(in: workspace, shopper: shopper)
         self.skipped = skipped
         let byLot = Dictionary(uniqueKeysWithValues: stock.map { ($0.lot.id, $0) })
         let byFood = Dictionary(grouping: stock, by: \.lot.foodID)
@@ -165,12 +182,21 @@ struct RecurringShop {
             let otherBatch = (byName[staple.id] ?? []).contains { !foods.contains($0.lot.foodID) && $0.free?.amount != .zero }
             if !held.isDisjoint(with: foods) {
                 count = .held
-            } else if !otherBatch, let last = staple.lastLot, let balance = byLot[last],
+            } else if !otherBatch, foods.count == 1, let last = staple.lastLot, let balance = byLot[last],
                       history.calendar.startOfDay(for: balance.lot.confirmedAt) >= staple.lastDay,
                       matches.allSatisfy({ $0.free?.amount == .zero && $0.lot.count.quantity?.amount == .zero }) {
                 count = .empty
             } else { count = .uncertain }
-            return Row(staple: staple, count: count, freeByBatch: freeByBatch, skippedTrips: skipped[staple.id]?.count ?? 0)
+            // A civil date follows the shopper across time zones. A future trip selected in the
+            // picker must not unmute the item before the shopper asked to see it again.
+            let askAfter = workspace.shoppingLists.recurringDate(for: shopper.item(staple.id)).flatMap { day -> Date? in
+                guard let date = MealDay(iso8601: day.iso8601, timeZoneIdentifier: history.calendar.timeZone.identifier)?.date,
+                      date >= history.today else { return nil }
+                let start = history.calendar.startOfDay(for: date)
+                return start > history.today ? start : nil
+            }
+            return Row(staple: staple, count: count, freeByBatch: freeByBatch,
+                       skippedTrips: skipped[staple.id]?.count ?? 0, askAfter: askAfter)
         }
         covered = staples.count - candidates.count
         rows = candidates.sorted { ($0.staple.due, $0.id) < ($1.staple.due, $1.id) }
@@ -182,13 +208,17 @@ struct RecurringShop {
     }
 
     func nextDate(after day: Date, destination: ShoppingLedger) -> Date? {
-        pending(in: destination).first { $0.staple.due > day && $0.count != .empty }?.staple.due
+        pending(in: destination).first { $0.askAfter == nil && $0.staple.due > day && $0.count != .empty }?.staple.due
+    }
+
+    func nextAsk(in destination: ShoppingLedger) -> Date? {
+        pending(in: destination).compactMap(\.askAfter).min()
     }
 
     /// A group requires actual co-purchase on both of the last two shopping days.
     /// A common store, same day or similar cadence alone isn't evidence of a shared trip.
     func groups(through day: Date, destination: ShoppingLedger) -> [Group] {
-        let due = pending(in: destination).filter { $0.staple.due <= day || $0.count == .empty }
+        let due = pending(in: destination).filter { $0.askAfter == nil && ($0.staple.due <= day || $0.count == .empty) }
         let groups = Dictionary(grouping: due, by: \.staple.pair)
         var seen = Set<[UUID]>()
         return due.compactMap { item in
@@ -199,17 +229,14 @@ struct RecurringShop {
 
     /// Count distinct lists, ignoring undone imports, duplicate resolution and unavailable items.
     /// Unreviewed suggestions never enter the ledger and cannot become skips by omission.
-    static func skippedTrips(in workspace: LedgerWorkspace) -> [String: Set<UUID>] {
+    static func skippedTrips(in workspace: LedgerWorkspace, shopper: Shopper) -> [String: Set<UUID>] {
         var trips: [String: Set<UUID>] = [:]
-        let shops = Dictionary(uniqueKeysWithValues: workspace.shops.map { ($0.id, $0) })
         for shop in workspace.shops {
-            var names = Set(shop.lines.filter { !$0.isTrashed && $0.stopObservation?.outcome == .deferred }.map(\.name))
-            for review in shop.stapleReviews ?? [] where review.choice == .skip {
-                if let source = shops[review.source.shopID]?.lines.first(where: { $0.id == review.source.lineID && !$0.isTrashed }) {
-                    names.insert(source.name)
-                }
-            }
-            for batch in shop.importBatches where batch.undoneAt == nil && batch.source == .selectedText {
+            // Unattributed imports, stop observations and older list reviews cannot identify
+            // who made the decision. The actual lines still participate in list overlap checks.
+            var names = Set<String>()
+            for batch in shop.importBatches where batch.undoneAt == nil && batch.source == .selectedText &&
+                workspace.shoppingLists.ownsRecurringSkip(batch: batch.id, owner: shopper.key) {
                 for line in batch.preview.lines where batch.decisions[line.id] == .skip && line.duplicateLineIDs.isEmpty {
                     names.insert(line.name)
                 }
@@ -222,11 +249,12 @@ struct RecurringShop {
         return trips
     }
 
-    enum Choice { case undecided, add, skip }
+    enum Choice { case undecided, add, skip, askLater }
     struct Selection {
         var choice: Choice
         var amount = ""
         var unit = UnitOfMeasure.count
+        var askOn: Date?
 
         @MainActor func quantity() throws -> Quantity? {
             guard !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
@@ -237,40 +265,64 @@ struct RecurringShop {
     }
 
     struct Change {
+        struct Ask: Identifiable {
+            let id: String
+            let name: String
+            let day: MealDay
+        }
+
+        let id = UUID()
         let destination: ReceiptRestockPreview.Destination
         private let firstList: ShoppingLedger?
         var creating: Bool { firstList != nil }
-        let draft: StagedListImport
+        let draft: StagedListImport?
+        let asks: [Ask]
+        private let shopper: Shopper
+        private let today: MealDay
         let decisions: [UUID: ImportResolution]
         let kit: ShoppingKit?
         let additions: [ShoppingKitRow]
         let skipped: [String]
 
         @MainActor init(rows: [Row], selections: [String: Selection], shop: ShoppingLedger, creating: Bool,
-                        kitName: String?) throws {
-            let reviewed = rows.compactMap { row -> (Row, Selection)? in
+                        kitName: String?, shopper: Shopper, today: Date, calendar: Calendar = .current) throws {
+            self.shopper = shopper
+            self.today = try MealDay(date: today, timeZoneIdentifier: calendar.timeZone.identifier)
+            let selected = rows.compactMap { row -> (Row, Selection)? in
                 guard let entry = selections[row.id], entry.choice != .undecided else { return nil }
                 return (row, entry)
             }
+            guard !selected.isEmpty, selected.allSatisfy({ $0.0.askAfter == nil }),
+                  Set(selected.map { $0.0.id }).count == selected.count else { throw LedgerError.stalePreview }
+            asks = try selected.compactMap { row, selection in
+                guard selection.choice == .askLater else { return nil }
+                guard let date = selection.askOn, calendar.startOfDay(for: date) > calendar.startOfDay(for: today) else {
+                    throw LedgerError.stalePreview
+                }
+                return Ask(id: shopper.item(row.id), name: row.staple.name,
+                           day: try MealDay(date: date, timeZoneIdentifier: calendar.timeZone.identifier))
+            }
+            let reviewed = selected.filter { $0.1.choice != .askLater }
             let names = reviewed.map { $0.0.staple.name }
             let preview = try ReceiptRestockPreview.make(names: names, shop: shop)
-            guard var draft = preview.draft, preview.additions == names, draft.lines.count == reviewed.count,
-                  draft.lines.allSatisfy({ $0.duplicateLineIDs.isEmpty }) else { throw LedgerError.stalePreview }
+            guard preview.additions == names, (preview.draft?.lines.count ?? 0) == reviewed.count,
+                  preview.draft?.lines.allSatisfy({ $0.duplicateLineIDs.isEmpty }) != false else { throw LedgerError.stalePreview }
+            var draft = preview.draft
             var decisions: [UUID: ImportResolution] = [:], additions: [ShoppingKitRow] = [], skipped: [String] = []
             for (index, pair) in reviewed.enumerated() {
-                let line = draft.lines[index]
+                guard let line = draft?.lines[index] else { throw LedgerError.stalePreview }
                 if pair.1.choice == .skip {
                     skipped.append(line.name)
                     decisions[line.id] = .skip
                 } else {
                     let quantity = try pair.1.quantity()
-                    draft.lines[index].quantity = quantity
-                    if quantity != nil { draft.lines[index].unresolvedReason = nil }
+                    draft?.lines[index].quantity = quantity
+                    if quantity != nil { draft?.lines[index].unresolvedReason = nil }
                     additions.append(ShoppingKitRow(name: line.name, quantity: quantity))
                     decisions[line.id] = .addNew
                 }
             }
-            guard !additions.isEmpty || !creating else { throw LedgerError.stalePreview }
+            guard !additions.isEmpty || !creating || reviewed.isEmpty else { throw LedgerError.stalePreview }
             if let kitName {
                 let title = kitName.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !title.isEmpty, title.utf8.count <= 512, (1...100).contains(additions.count) else { throw LedgerError.stalePreview }
@@ -288,13 +340,19 @@ struct RecurringShop {
             var next = workspace
             if let firstList {
                 guard next.shops.isEmpty else { throw LedgerError.stalePreview }
-                next.shops.append(firstList)
-                next.selectedShopID = firstList.id
+                if draft != nil {
+                    next.shops.append(firstList)
+                    next.selectedShopID = firstList.id
+                }
             }
-            guard let index = next.shops.firstIndex(where: { $0.id == destination.id }),
-                  next.shops[index].title == destination.title,
-                  next.shops[index].revisionID == destination.revision else { throw LedgerError.stalePreview }
-            try next.shops[index].commitImport(draft, decisions: decisions)
+            if firstList == nil || draft != nil {
+                guard let index = next.shops.firstIndex(where: { $0.id == destination.id }),
+                      next.shops[index].title == destination.title,
+                      next.shops[index].revisionID == destination.revision else { throw LedgerError.stalePreview }
+                if let draft { try next.shops[index].commitImport(draft, decisions: decisions) }
+            }
+            try next.shoppingLists.recordRecurringReview(asking: Dictionary(uniqueKeysWithValues: asks.map { ($0.id, $0.day) }),
+                skippedBatch: skipped.isEmpty ? nil : draft?.id, owner: shopper.key, today: today)
             if let kit { try next.shoppingLists.saveKit(kit, replacing: nil) }
             workspace = next
         }

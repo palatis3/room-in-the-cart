@@ -160,6 +160,12 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
         return origin.shopID
     }
 
+    // The list is already selected while its sheet dismisses. Don't expose a
+    // second “Plan a dinner” button between dismissal and the editor appearing.
+    private var presentingFirstDinner: Bool {
+        (firstDinner != nil && !listSheetClosed) || firstPlanShopID != nil
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             dinnerList
@@ -321,6 +327,13 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
         .navigationTitle(dinnerText("Dinners"))
         .navigationBarTitleDisplayMode(.inline)
         .listStyle(.insetGrouped)
+        .allowsHitTesting(!presentingFirstDinner)
+        .accessibilityHidden(presentingFirstDinner)
+        .overlay {
+            if presentingFirstDinner {
+                Theme.canvas.overlay { ProgressView(dinnerText("Plan a dinner")) }
+            }
+        }
         .navigationDestination(isPresented: $browsingIdeas) {
             TonightEntry(pantryDiscovery: true)
         }
@@ -369,7 +382,8 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             case .firstDinner(let origin, let day):
                 DinnerScopedPlannerSheet(model: model, origin: origin, protectsManualEdits: true,
                                          close: { plannerSheet = nil }) {
-                    DinnerTemplateEditor(model: model, purpose: .manual, planForDay: true, initialDay: day, reviewPresentation: .inPlace)
+                    DinnerTemplateEditor(model: model, purpose: .manual, planForDay: true, initialDay: day,
+                                         reviewPresentation: .inPlace, focusNameOnOpen: day == nil)
                 }
                 .presentationDetents([.large])
             case .proposals(let origin):

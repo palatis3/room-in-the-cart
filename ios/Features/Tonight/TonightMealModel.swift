@@ -105,6 +105,7 @@ import RecordArchive
         var partiallyUncountedFoods: Set<UUID> = []
         var confirmedZeroFoods: Set<UUID> = []
         var feedbackOwner: String? = nil
+        var dinnerTaste: DinnerTaste? = nil
         var rememberedProducts: [RecipeProductMatch] = []
         // Includes genuine presence-only observations, never a released or unsupported receipt.
         var reviewLots: [InventoryLot] = []
@@ -672,7 +673,7 @@ import RecordArchive
     func storedProduct(_ key: RecipeProductMatch.Key) -> RecipeProductMatch? {
         input?.rememberedProducts.first { $0.key == key }
     }
-    private func bindingDigest(_ recipe: MealTemplate) throws -> String {
+    func bindingDigest(_ recipe: MealTemplate) throws -> String {
         guard isBundledRecipe(recipe),
               let original = DinnerPatternCatalog.originalLanguagePatterns.first(where: { $0.id == recipe.id })
         else { return try ArchiveCodec.digest(ArchiveCodec.canonical(recipe)) }

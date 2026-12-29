@@ -15,9 +15,9 @@ final class ThreeFoodsTests: XCTestCase {
         XCTAssertNil(ThreeFoods.Food(name: names[0]).free)
     }
 
-    func testAllFourPublishedPairsWorkWithTwoFoodsOrAnEmptyThirdRow() throws {
+    func testAllLocalAndPublishedPairsWorkWithTwoFoodsOrAnEmptyThirdRow() throws {
         let pairs = DinnerPatternCatalog.patterns.filter { $0.ingredients.count == 2 }
-        XCTAssertEqual(Set(pairs.compactMap { DinnerPatternCatalog.shareCode(for: $0) }), ["d25", "d26", "d27", "d28"])
+        XCTAssertEqual(Set(pairs.compactMap { DinnerPatternCatalog.shareCode(for: $0) }), ["d25", "d26", "d27", "d28", "d30", "d31", "d32", "d33", "d34", "d35"])
         for pair in pairs {
             let two = try pair.ingredients.map { row in
                 ThreeFoods.Food(name: row.name, amount: try XCTUnwrap(row.quantity).amount.description)

@@ -9,17 +9,28 @@ func listCostFormat(_ key: String, _ arguments: CVarArg...) -> String {
     String(format: listCostText(key), locale: .current, arguments: arguments)
 }
 
-private extension ListCost {
+extension ListCost {
     var missingLabel: String {
         missing == 1 ? listCostText("1 item needs a price") :
             listCostFormat("%lld items need prices", Int64(missing))
     }
     var title: String {
-        rows.contains { $0.picked != nil || $0.estimate != nil }
-            ? listCostFormat("List estimate · %@", moneyText(subtotal)) : listCostText("Estimate my list")
+        guard rows.contains(where: { $0.picked != nil || $0.estimate != nil }) else { return listCostText("Estimate my list") }
+        return listCostFormat(missing > 0 ? "Partial subtotal · %@" : "List estimate · %@", moneyText(subtotal))
     }
     var breakdown: String {
-        listCostFormat("%@ picked + about %@ left", moneyText(picked), moneyText(remaining))
+        guard missing > 0 else {
+            return listCostFormat("%@ picked + about %@ left", moneyText(picked), moneyText(remaining))
+        }
+        // A sum of zero can mean every price is missing. Only show amounts backed by a price.
+        var amounts = [String]()
+        if rows.contains(where: { $0.picked != nil }) {
+            amounts.append(listCostFormat("Priced items in cart · %@", moneyText(picked)))
+        }
+        if rows.contains(where: { $0.estimate != nil }) {
+            amounts.append(listCostFormat("Estimates entered for items left · %@", moneyText(remaining)))
+        }
+        return amounts.joined(separator: "\n")
     }
 }
 
@@ -67,6 +78,7 @@ private struct ListCostReview: View {
     @EnvironmentObject private var membership: MembershipCoordinator
     @State private var flexible = Set<UUID>()
     @State private var editor: PriceDraft?
+    @State private var showingCap = false
 
     private var paid: Bool { membership.model(for: household.membershipSession)?.hasPaidAccess == true }
 
@@ -98,6 +110,14 @@ private struct ListCostReview: View {
             }
         }
         .task { if !pickup.ready { await pickup.load() } }
+        .sheet(isPresented: $showingCap) {
+            PrivateShoppingSheet(model: model) {
+                if authorize(), let shop = model.shop, shop.id == shopID, !model.isRecoveredCopy,
+                   pickup.canEditPrivateShoppingList(shopID) {
+                    LedgerFactsView(model: model, shop: shop, capFirst: true)
+                }
+            }
+        }
         .sheet(item: $editor) { draft in
             NavigationStack {
                 if authorize(), model.sourceWorkspaceID == draft.workspaceID, model.shop?.id == draft.shopID {
@@ -135,8 +155,19 @@ private struct ListCostReview: View {
                 } else { Text(shelfText("Fees unknown.")) }
                 if let gap = cost.overage {
                     Text(shelfFormat("%@ over the limit so far", moneyText(gap))).foregroundStyle(Theme.warning)
+                } else if let margin = cost.marginBeforeUnknowns {
+                    Text(listCostFormat("%@ to the limit before tax and unpriced costs", moneyText(margin)))
+                        .monospacedDigit()
+                        .accessibilityIdentifier("listCost.margin")
                 }
             }.fixedSize(horizontal: false, vertical: true).shopPaper()
+            if pickup.canEditPrivateShoppingList(shopID) {
+                Button { showingCap = true } label: {
+                    Label(ledgerText("Spending cap"), systemImage: "slider.horizontal.3")
+                }
+                .disabled(model.saving || model.hasPendingSave)
+                .accessibilityIdentifier("listCost.cap")
+            }
         } footer: {
             Text(listCostText("This subtotal leaves out tax, fees and missing prices. Known fees count toward the limit."))
         }

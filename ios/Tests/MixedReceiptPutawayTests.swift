@@ -1017,4 +1017,87 @@ import XCTest
         let packs = try await repo.reviewReceipt(draft, expected: after.state, at: now)
         XCTAssertEqual(packs.facts.first?.usable.amount, try Rational(2))
     }
+
+    func testRecentStockRequiresFreshLineDecisionBeforeSavingAndReplaysOnlyOnce() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let cleanup = SQLiteFixtureDirectory(root, test: self)
+        let url = root.appendingPathComponent("pantry.sqlite")
+        let store = try ComparisonStore(url: url, inventoryEnabled: true)
+        cleanup.track(store)
+        let actor = UUID(), generation = UUID(), current = UUID()
+        let count = Quantity(amount: .one, unit: .count, originalLiteral: "1")
+        var writes: [InventoryWrite] = []
+        for (id, name, age) in [(current, "CAFÉ", 1), (UUID(), "Café", 8), (UUID(), "Café molido", 1)] {
+            let command = InventoryCommand(id: UUID(), originID: store.workspaceID, lotID: id, eventID: UUID(),
+                expectedRevision: nil, occurredAt: now, change: .create(.init(foodID: UUID(), name: name,
+                    source: .manual(originID: store.workspaceID, sourceID: id), location: .cupboard, unit: .count,
+                    count: .exact(count), observedAt: now.addingTimeInterval(-Double(age) * 86400)), observationID: UUID()))
+            writes += try PantryPersistenceCodec.writes(InventoryEngine.prepare(command, current: nil, at: now))
+        }
+        let token = try await store.inventorySourceToken()
+        try await store.commitInventory(.init(workspaceID: store.workspaceID, operationID: UUID(), expectedRevision: 0,
+            request: Data([1]), mode: .activate, sourceToken: token, writes: writes), at: now)
+        let repo = PantryRepository(store: store, aliasPersonaID: actor, authorize: { true })
+        cleanup.track(repo)
+        var draft = try receipt(store: store, lines: ["Cafe 2 ct USD 3.00", "Rice 1 ct USD 1.00"])
+        for index in draft.lines.indices {
+            draft.lines[index].name = index == 0 ? "Cafe" : "Rice"
+            draft.lines[index].treatment = .add
+            draft.lines[index].received = index == 0 ? "2" : "1"
+            draft.lines[index].usable = "1"
+            draft.lines[index].paid = index == 0 ? "3.00" : "1.00"
+        }
+        draft.currency = .usd
+        let before = try await repo.load(at: now)
+        let preview = try await repo.reviewReceipt(draft, expected: before.state, at: now)
+        var check = try ReceiptStockReview(review: preview, draft: draft, snapshot: before, generation: generation, now: now)
+        let line = try XCTUnwrap(preview.facts.first?.lineID)
+        XCTAssertEqual(check.pending, [line])
+        XCTAssertEqual(check.matches[line]?.recent.map(\.id), [current])
+        XCTAssertThrowsError(try check.excluding(UUID(), receiptOnly: false))
+        check.keep(line, selected: true)
+        XCTAssertTrue(check.pending.isEmpty)
+        XCTAssertTrue(check.isCurrent(preview, draft: draft, state: before.state, generation: generation))
+        XCTAssertFalse(check.isCurrent(preview, draft: draft, state: before.state, generation: UUID()))
+        var edited = draft
+        edited.lines[0].paid = "2.95"
+        XCTAssertFalse(check.isCurrent(preview, draft: edited, state: before.state, generation: generation))
+        check.keep(line, selected: false)
+        XCTAssertEqual(check.pending, [line])
+        let omitted = try check.excluding(line, receiptOnly: false)
+        XCTAssertEqual(omitted.selectedLines.map(\.id), [draft.lines[1].id])
+        XCTAssertEqual(omitted.lines[0].received, "2")
+        XCTAssertEqual(omitted.lines[0].usable, "1")
+        XCTAssertEqual(omitted.lines[0].paid, "3.00")
+        let evidence = try check.excluding(line, receiptOnly: true)
+        let noExtraStock = try await repo.reviewReceipt(evidence, expected: before.state, at: now)
+        XCTAssertEqual(noExtraStock.newStockFacts.map(\.name), ["Rice"])
+        XCTAssertEqual(noExtraStock.putaway?.decisions.first?.kind, .receiptOnly)
+        XCTAssertEqual(noExtraStock.putaway?.decisions.first?.paidMinor, 300)
+        let canceled = try await repo.load(at: now)
+        XCTAssertEqual(canceled.state, before.state)
+        XCTAssertEqual(canceled.lots, before.lots)
+
+        let again = try await repo.reviewReceipt(draft, expected: before.state, at: now)
+        XCTAssertFalse(check.isCurrent(again, draft: draft, state: before.state, generation: generation))
+        var repeated = try ReceiptStockReview(review: again, draft: draft, snapshot: before, generation: generation, now: now)
+        XCTAssertEqual(repeated.pending, [line])
+        repeated.keep(line, selected: true)
+        XCTAssertTrue(repeated.pending.isEmpty)
+        try await repo.applyReceipt(again, at: now)
+        let reopenedStore = try ComparisonStore(url: url, inventoryEnabled: true)
+        cleanup.track(reopenedStore)
+        let reopened = PantryRepository(store: reopenedStore, aliasPersonaID: actor, authorize: { true })
+        cleanup.track(reopened)
+        try await reopened.applyReceipt(again, at: now)
+        let after = try await reopened.load(at: now)
+        XCTAssertEqual(after.lots.count, before.lots.count + 2)
+        XCTAssertEqual(after.lots.first { $0.id == current }, before.lots.first { $0.id == current })
+        XCTAssertFalse(repeated.isCurrent(again, draft: draft, state: after.state, generation: generation))
+        let exact = try await reopened.reviewReceipt(draft, expected: after.state, at: now)
+        XCTAssertNil(exact.batch)
+        let saved = try ReceiptStockReview(review: exact, draft: draft, snapshot: after, generation: generation, now: now)
+        XCTAssertTrue(saved.matches.isEmpty)
+    }
 }

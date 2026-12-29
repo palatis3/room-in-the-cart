@@ -40,6 +40,7 @@ struct PantryDinnerLabel: View {
     let owner: CapturePrivateIdentity
     let origin: UUID
     let shelfRevision: Int64
+    @EnvironmentObject private var household: HouseholdModel
     @Environment(\.pantryDigestAccess) private var access
     @Environment(\.scenePhase) private var scene
     @Environment(\.locale) private var locale
@@ -70,9 +71,9 @@ struct PantryDinnerLabel: View {
     /// Computing the key reads revisions only. Allocation and recipe matching
     /// happen once per change, outside normal SwiftUI layout.
     private var basis: Basis? {
-        guard scene == .active, let access, access.authorized(),
+        guard scene == .active, !household.guardianChildOnly, let access, access.authorized(),
               access.scope == PantryDigestScope(origin: origin, identity: owner),
-              ledger.ready, !ledger.hasPendingLedgerDeletion, !ledger.hasPendingSave, !ledger.saving,
+              ledger.ready, !ledger.hasPendingLedgerDeletion, !ledger.hasPendingPantryProjection, !ledger.hasPendingSave, !ledger.saving,
               let ledgerID = ledger.sourceWorkspaceID,
               let context = try? pickup.pantryReviewContext(),
               context.snapshot.state.workspaceID == origin, context.snapshot.state.revision == shelfRevision,
@@ -103,6 +104,8 @@ struct PantryDinnerLabel: View {
                         ledgerRevision: current.ledgerRevision, context: context, sources: [],
                         confirmedPacks: try? packMemory.recent(current.scope))
                     input.feedbackOwner = owner.mealFeedbackOwner
+                    input.dinnerTaste = try? productMemory.taste(.init(ledger: current.ledgerID,
+                        pantry: origin, owner: owner.mealFeedbackOwner))
                     input.rememberedProducts = (try? productMemory.records(.init(ledger: current.ledgerID,
                         pantry: origin, owner: owner.mealFeedbackOwner))) ?? []
                     return input

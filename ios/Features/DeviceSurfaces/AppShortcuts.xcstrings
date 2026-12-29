@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Shop in store with ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shop in store with ${applicationName}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprar en la tienda con ${applicationName}"
+          }
+        }
+      }
+    },
     "Open grocery entry in ${applicationName}": {
       "localizations": {
         "en": {
