@@ -65,14 +65,21 @@ import StoreKitTest
     private func waitForReset() async throws {
         var emptySince: ContinuousClock.Instant?
         var refreshedLateHistory = false
+        var repeatedReset = false
+        let recheckAfter = ContinuousClock.now.advanced(by: .seconds(2))
         try await eventually("The local StoreKit customer has a stable empty history") {
             let empty = await self.hasEmptyHistory()
             guard empty else {
                 emptySince = nil
-                // The test session has already cleared the customer. If the
-                // app still sees a late receipt, refresh its view once before
-                // starting this scenario. Never clear an in-flight purchase.
-                if !refreshedLateHistory && self.session.allTransactions().isEmpty {
+                // A billing retry from the previous scenario can arrive after
+                // clearTransactions(), including in the test session itself.
+                // Only setUp calls this method, before any purchase. Reconcile
+                // that late delivery once, then require a fresh quiet interval.
+                if !repeatedReset && ContinuousClock.now >= recheckAfter {
+                    repeatedReset = true
+                    self.session.clearTransactions()
+                    try await AppStore.sync()
+                } else if !refreshedLateHistory && self.session.allTransactions().isEmpty {
                     refreshedLateHistory = true
                     try await AppStore.sync()
                 }
