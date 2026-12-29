@@ -614,7 +614,17 @@ import XCTest
         let names = ["Sliced bread", "Shredded cabbage", "Peas"]
         for (index, name) in names.enumerated() {
             let field = app.textFields["three.food.\(index)"]
-            tap(field)
+            // After matching a form, its amount fields change the layout. Scroll the next
+            // field clear of the pinned action instead of tapping a visible sliver.
+            let center = CGVector(dx: 0.5, dy: 0.5)
+            let pinnedAction = app.buttons["three.find"]
+            reveal(field, requiredHit: center)
+            if field.frame.maxY >= pinnedAction.frame.minY - 12 {
+                scrollContent(upward: true, positioningDistance: scrollableArea().height * 0.4)
+                reveal(field, requiredHit: center)
+            }
+            XCTAssertLessThan(field.frame.midY, pinnedAction.frame.minY)
+            field.coordinate(withNormalizedOffset: center).tap()
             XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
             field.typeText(name)
             tap(app.buttons["Done"].firstMatch)
