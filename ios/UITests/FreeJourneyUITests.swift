@@ -4987,6 +4987,16 @@ import XCTest
         app.typeText(" pack")
         XCTAssertEqual(app.textViews["scan.sourceEditor"].value as? String, "Wraps pack")
     }
+
+    private func assertNaturalListPickup(_ name: String) {
+        // The review is visible behind the departing capture sheet before it
+        // accepts touches. Scrolling to reveal its first row can dismiss it.
+        XCTAssertTrue(app.navigationBars["Capture a list"].waitForNonExistence(timeout: 10))
+        let destination = app.staticTexts["Pickup for all items: \(name)"]
+        XCTAssertTrue(destination.wait(for: \.isHittable, toEqual: true, timeout: 10),
+                      "The review must show the exact selected pickup without scrolling.")
+    }
+
     func testFirstNaturalListRestoresPendingPreviewAndCommitsOnlyItsProvisionalPickup() {
         launch(reset: true)
         shopRoot()
@@ -5001,7 +5011,7 @@ import XCTest
         tap(element("capture.batchPickup"))
         tap(app.buttons["Shopping list (Current pickup)"])
         tap(element("capture.continue"))
-        assertText("Pickup for all items: Shopping list")
+        assertNaturalListPickup("Shopping list")
         tap(app.buttons["Close"])
         XCTAssertTrue(firstList.waitForExistence(timeout: 10))
         restart()
@@ -5084,7 +5094,7 @@ import XCTest
         }
         nextWeek.tap()
         tap(proceed)
-        assertText("Pickup for all items: Next week groceries")
+        assertNaturalListPickup("Next week groceries")
         tap(element("ledgerCommitImport"))
         app.assertSelectedShoppingList(named: "Friday groceries")
         XCTAssertFalse(app.fullListGrocery(labeled: "Inspect cereal").exists)
