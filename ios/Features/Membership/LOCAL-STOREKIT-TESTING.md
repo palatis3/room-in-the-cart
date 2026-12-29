@@ -35,9 +35,9 @@ run_local_storekit -resultBundlePath "$out/StoreKit.xcresult" | tee "$out/StoreK
 
 On a fresh iOS 27 simulator the first payment can prompt for an Apple account. The separate catalog launch first exercises product loading and recovery without making a payment. Stop if that launch fails or authentication appears. Record the catalog result separately. The full suite still requires **16 scenarios per locale (32 runs)** and zero skips. Keep sessions serial because [SKTestSession](https://developer.apple.com/documentation/storekittest/sktestsession) shares one environment.
 
-On iOS 26.2 and iOS 27, each reset requires two seconds of empty session history, StoreKit transaction history and unfinished purchases within ten seconds. If a late receipt appears while the test session is empty, setup syncs once and restarts the quiet interval.
+On iOS 26.2 and iOS 27, each reset requires two seconds of empty session history, StoreKit transaction history and unfinished purchases within ten seconds. If a late receipt appears while the test session is empty, setup syncs once and restarts the quiet interval. If a previous test leaves a late transaction after two seconds, setup can repeat the simulated customer reset once. It still requires a full quiet interval before the scenario starts.
 
-The renewal test first waits for StoreKitTest to issue a second term automatically. It then checks that the app sees the verified renewal for the same account and original purchase, that the previous term has disappeared, and that the app still requires service verification. The test turns off subsequent renewals and checks expiry before clearing the fixture.
+The renewal test sets a 30-second clock before the initial sync. Issuance and entitlement delivery share a 72-second deadline from purchase, within the hosted 120-second test allowance. The test waits for StoreKitTest to issue a new term automatically. It then checks that the app sees the verified renewal for the same account and original purchase, that the previous term has disappeared, and that the app still requires service verification. The test turns off subsequent renewals and checks expiry before clearing the fixture.
 
 ## Scope of the scenarios
 
