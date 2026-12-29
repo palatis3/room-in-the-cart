@@ -7,6 +7,9 @@ struct StapleRecallUIFixture: View {
     @StateObject private var pickup = PickupModel()
     @StateObject private var access = WorkspaceAccess()
     @StateObject private var app = AppModel()
+    // This fixture presents LedgerHomeView outside the normal app root.
+    // In-store options and Finish share one UI-test-isolated activity controller.
+    @StateObject private var surfaces = DeviceSurfacesComposition()
     @StateObject private var child = GuardianChildCoordinator()
     @StateObject private var membership = S17FixtureState.recoveryMembership()
     @State private var household: HouseholdModel?
@@ -19,7 +22,7 @@ struct StapleRecallUIFixture: View {
                 NavigationStack { LedgerHomeView(model: ledger) }
                     .environmentObject(household).environmentObject(membership)
                     .environmentObject(pickup).environmentObject(access)
-                    .environmentObject(app).environmentObject(child)
+                    .environmentObject(app).environmentObject(child).environmentObject(surfaces)
                     .environment(\.guardianChildCoordinator, child)
             } else { ProgressView() }
         }.task {
