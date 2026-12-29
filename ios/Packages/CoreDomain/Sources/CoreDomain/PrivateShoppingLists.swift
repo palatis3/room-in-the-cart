@@ -179,7 +179,56 @@ public struct StandingListItem: Identifiable, Codable, Equatable, Sendable {
 public struct PrivateShoppingLists: Codable, Equatable, Sendable {
     public private(set) var kits: [ShoppingKit] = []
     public internal(set) var standing: [StandingListItem] = []
+    // Keys are opaque digests scoped to one adult and pantry. Keep these out of every library export.
+    private var recurringDates: [String: MealDay]?
+    private var recurringSkipOwners: [String: String]?
+    public var hasRecurringPreferences: Bool { recurringDates != nil || recurringSkipOwners != nil }
     public init() {}
+
+    public func recurringDate(for key: String) -> MealDay? { recurringDates?[key] }
+
+    public func ownsRecurringSkip(batch: UUID, owner: String) -> Bool {
+        recurringSkipOwners?[batch.uuidString] == owner
+    }
+
+    public mutating func recordRecurringReview(asking: [String: MealDay], skippedBatch: UUID?, owner: String,
+                                               today: MealDay) throws {
+        try today.validate()
+        var copy = self
+        if !asking.isEmpty {
+            var dates = (recurringDates ?? [:]).filter { $0.value.iso8601 > today.iso8601 }
+            for (key, day) in asking {
+                guard dates[key] == nil, day.iso8601 > today.iso8601 else { throw LedgerError.stalePreview }
+                dates[key] = day
+            }
+            copy.recurringDates = dates
+        }
+        if let skippedBatch {
+            var owners = recurringSkipOwners ?? [:]
+            guard owners[skippedBatch.uuidString] == nil else { throw LedgerError.stalePreview }
+            owners[skippedBatch.uuidString] = owner
+            copy.recurringSkipOwners = owners
+        }
+        try copy.validateRecurringPreferences()
+        self = copy
+    }
+
+    private func validateRecurringPreferences() throws {
+        func digest(_ key: String) -> Bool {
+            key.utf8.count == 64 && key.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+        }
+        if let dates = recurringDates {
+            guard (1...10_000).contains(dates.count), dates.keys.allSatisfy(digest) else {
+                throw LedgerError.invalid("recurringDates")
+            }
+            for day in dates.values { try day.validate() }
+        }
+        if let owners = recurringSkipOwners {
+            guard (1...10_000).contains(owners.count),
+                  owners.allSatisfy({ UUID(uuidString: $0.key)?.uuidString == $0.key && digest($0.value) })
+            else { throw LedgerError.invalid("recurringSkipOwners") }
+        }
+    }
 
     public mutating func saveKit(_ kit: ShoppingKit, replacing original: ShoppingKit?) throws {
         try kit.validate()
@@ -223,10 +272,13 @@ public struct PrivateShoppingLists: Codable, Equatable, Sendable {
     public var librarySelection: Self {
         var selection = self
         selection.standing.removeAll { $0.transfer != nil }
+        selection.recurringDates = nil
+        selection.recurringSkipOwners = nil
         return selection
     }
 
     func validate(shops: [ShoppingLedger]) throws {
+        try validateRecurringPreferences()
         guard kits.count <= 100, standing.count <= 1000,
               Set(kits.map(\.id)).count == kits.count, Set(standing.map(\.id)).count == standing.count else { throw LedgerError.invalid("listCollection") }
         for kit in kits { try kit.validate() }

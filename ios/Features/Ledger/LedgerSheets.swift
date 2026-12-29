@@ -1694,8 +1694,10 @@ struct LedgerFactsView: View {
     @State private var validation: String?
     private enum Input: Hashable { case branch, timeZone, cap, reserve, fees, retailerTotal, retailerSource, includedCharges }
     @FocusState private var inputFocus: Input?
-    init(model: LedgerModel, shop: ShoppingLedger) {
+    private let capFirst: Bool
+    init(model: LedgerModel, shop: ShoppingLedger, capFirst: Bool = false) {
         self.model = model
+        self.capFirst = capFirst
         _factsReview = State(initialValue: LedgerFactsReview(original: shop, workspaceID: model.sourceWorkspaceID))
         _evidenceTerms = State(initialValue: shop.basis.retailerTerms)
         _basis = State(initialValue: shop.basis)
@@ -1733,6 +1735,24 @@ struct LedgerFactsView: View {
                 .focused($inputFocus, equals: field)
                 .accessibilityIdentifier(identifier ?? title)
         }
+    }
+
+    private var spendingCap: some View {
+        Section {
+            input(ledgerFormat("Spending cap (%@, optional)", basis.currency.rawValue), text: $cap, field: .cap, identifier: "ledgerCap")
+            Picker(ledgerText("What the cap covers"), selection: $basis.capScope) {
+                Text(BudgetScope.wholeShop.ledgerLabel).tag(BudgetScope.wholeShop)
+                Text(BudgetScope.dinnersOnly.ledgerLabel).tag(BudgetScope.dinnersOnly)
+                Text(BudgetScope.selectedItems.ledgerLabel).tag(BudgetScope.selectedItems)
+            }
+            Picker(ledgerText("How firm is this cap?"), selection: $basis.capFirmness) {
+                Text(ledgerText("Firm limit")).tag(CapFirmness.firm)
+                Text(ledgerText("Flexible limit")).tag(CapFirmness.flexible)
+            }
+            input(ledgerFormat("Fixed reserve (%@, optional)", basis.currency.rawValue), text: $reserve, field: .reserve)
+        } header: { Text(ledgerText("Spending cap")) } footer: {
+            Text(ledgerText("A dinner-only cap does not cover the whole pickup. Missing prices and fees remain unknown."))
+        }.disabled(model.saving || model.hasPendingSave)
     }
 
     private var changedDetails: [String] {
@@ -1802,6 +1822,7 @@ struct LedgerFactsView: View {
                     Button(ledgerText("Keep editing")) { reviewing = false }.disabled(model.saving || model.hasPendingSave)
                 }
             } else if status == .editing {
+                if capFirst { spendingCap }
                 Section(ledgerText("Store and timing")) {
                     input(ledgerText("Store branch"), text: $basis.branch, field: .branch, identifier: "ledgerBranch")
                     Picker(ledgerText("How you will shop"), selection: $basis.mode) {
@@ -1817,21 +1838,7 @@ struct LedgerFactsView: View {
                     input(ledgerText("Time zone, for example America/New_York"), text: $basis.timeZoneIdentifier, field: .timeZone)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                 }.disabled(model.saving || model.hasPendingSave)
-                Section {
-                    input(ledgerFormat("Spending cap (%@, optional)", basis.currency.rawValue), text: $cap, field: .cap, identifier: "ledgerCap")
-                    Picker(ledgerText("What the cap covers"), selection: $basis.capScope) {
-                        Text(BudgetScope.wholeShop.ledgerLabel).tag(BudgetScope.wholeShop)
-                        Text(BudgetScope.dinnersOnly.ledgerLabel).tag(BudgetScope.dinnersOnly)
-                        Text(BudgetScope.selectedItems.ledgerLabel).tag(BudgetScope.selectedItems)
-                    }
-                    Picker(ledgerText("How firm is this cap?"), selection: $basis.capFirmness) {
-                        Text(ledgerText("Firm limit")).tag(CapFirmness.firm)
-                        Text(ledgerText("Flexible limit")).tag(CapFirmness.flexible)
-                    }
-                    input(ledgerFormat("Fixed reserve (%@, optional)", basis.currency.rawValue), text: $reserve, field: .reserve)
-                } header: { Text(ledgerText("Spending cap")) } footer: {
-                    Text(ledgerText("A dinner-only cap does not cover the whole pickup. Missing prices and fees remain unknown."))
-                }.disabled(model.saving || model.hasPendingSave)
+                if !capFirst { spendingCap }
                 Section(shopText("Fees and retailer preview")) {
                     if needsFreshEvidence {
                         Text(ledgerText("Earlier fees and retailer evidence belong to different pickup details. The proposed fees and preview are unknown."))
@@ -1895,7 +1902,7 @@ struct LedgerFactsView: View {
             LedgerSaveStatus(model: model, showsLastSave: false, onRetried: dismissIfSaved)
         }
             .id(reviewing)
-            .scrollDismissesKeyboard(.interactively).workingSurface().navigationTitle(ledgerText("Describe this pickup"))
+            .scrollDismissesKeyboard(.interactively).workingSurface().navigationTitle(ledgerText(capFirst ? "Spending cap" : "Describe this pickup"))
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $screenshotRequest) { request in
                 NavigationStack { checkoutImage(for: request.terms) }

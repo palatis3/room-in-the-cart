@@ -6,6 +6,7 @@ import XCTest
 @MainActor final class RecurringShopTests: XCTestCase {
     private let owner = UUID()
     private let origin = UUID()
+    private var shopper: RecurringShop.Shopper { .init(owner: owner.uuidString, pantry: origin) }
     private let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/New_York")!
@@ -29,9 +30,10 @@ import XCTest
         return history
     }
     private func plan(_ history: RecurringShop.History, stock: [RecurringShop.Stock] = [], workspace: LedgerWorkspace = .init(),
-                      needs: [StockNeed] = [], claims: [InventoryReservation] = [], requests: [String] = []) -> RecurringShop {
+                      needs: [StockNeed] = [], claims: [InventoryReservation] = [], requests: [String] = [],
+                      as actor: RecurringShop.Shopper? = nil) -> RecurringShop {
         RecurringShop(history: history, stock: stock, lists: .init(workspace: workspace, closed: [], requests: requests),
-                      needs: needs, reservations: claims, workspace: workspace)
+                      needs: needs, reservations: claims, workspace: workspace, shopper: actor ?? shopper)
     }
 
     func testCadenceUsesDistinctLocalDaysAndRepeatedReceiptsAcrossDaylightSaving() throws {
@@ -130,7 +132,7 @@ import XCTest
         let change = try RecurringShop.Change(rows: plan.rows, selections: [
             "5 spice": .init(choice: .add), "milk": .init(choice: .add, amount: "1/2", unit: .liter),
             "tea": .init(choice: .skip), "peppers": .init(choice: .undecided)
-        ], shop: first, creating: true, kitName: "Friday")
+        ], shop: first, creating: true, kitName: "Friday", shopper: shopper, today: today, calendar: calendar)
         XCTAssertTrue(workspace.shops.isEmpty)
         try change.apply(to: &workspace)
         try workspace.validate()
@@ -140,9 +142,10 @@ import XCTest
         XCTAssertEqual(try list.quantity(forLineID: list.lines[1].id)?.amount, try Rational(1, 2))
         XCTAssertTrue(list.lines.allSatisfy { $0.pickedPrice == nil })
         XCTAssertEqual(workspace.shoppingLists.kits.first?.rows.map(\.name), ["5 spice", "Milk"])
-        XCTAssertEqual(RecurringShop.skippedTrips(in: workspace), ["tea": Set([first.id])])
-        XCTAssertEqual(change.draft.originalText, "5 spice\nMilk\nTea")
-        XCTAssertTrue(change.draft.lines.allSatisfy { $0.originalPack == nil && $0.pantryProductLink == nil && $0.capture == nil })
+        XCTAssertEqual(RecurringShop.skippedTrips(in: workspace, shopper: shopper), ["tea": Set([first.id])])
+        let draft = try XCTUnwrap(change.draft)
+        XCTAssertEqual(draft.originalText, "5 spice\nMilk\nTea")
+        XCTAssertTrue(draft.lines.allSatisfy { $0.originalPack == nil && $0.pantryProductLink == nil && $0.capture == nil })
         let stored = try JSONEncoder().encode(workspace)
         XCTAssertFalse(String(decoding: stored, as: UTF8.self).contains("Private wording"))
         var reopened = try JSONDecoder().decode(LedgerWorkspace.self, from: stored)
@@ -162,7 +165,7 @@ import XCTest
             }
             let change = try RecurringShop.Change(rows: due,
                 selections: ["rice": .init(choice: .skip), "tea": .init(choice: .add)],
-                shop: workspace.shops[index], creating: false, kitName: nil)
+                shop: workspace.shops[index], creating: false, kitName: nil, shopper: shopper, today: today, calendar: calendar)
             try change.apply(to: &workspace)
             let id = workspace.shops[index].lines[0].id
             try workspace.shops[index].setChecked(lineID: id, checked: true)
@@ -172,7 +175,7 @@ import XCTest
         XCTAssertTrue(refreshed.groups(through: today, destination: workspace.shops[1]).isEmpty)
         let batch = try XCTUnwrap(workspace.shops[1].importBatches.first)
         try workspace.shops[1].undoImport(batchID: batch.id)
-        XCTAssertEqual(RecurringShop.skippedTrips(in: workspace), ["rice": Set([workspace.shops[0].id])])
+        XCTAssertEqual(RecurringShop.skippedTrips(in: workspace, shopper: shopper), ["rice": Set([workspace.shops[0].id])])
         let afterUndo = plan(history, workspace: workspace)
         XCTAssertTrue(afterUndo.groups(through: today, destination: workspace.shops[1]).flatMap(\.rows).contains { $0.id == "rice" })
         XCTAssertTrue(afterUndo.groups(through: today, destination: workspace.shops[0]).isEmpty)
@@ -182,16 +185,104 @@ import XCTest
         let rows = plan(try history(["Coffee"])).rows
         let original = ShoppingLedger()
         XCTAssertThrowsError(try RecurringShop.Change(rows: rows, selections: ["coffee": .init(choice: .add, amount: "0")],
-                                                      shop: original, creating: false, kitName: nil))
+                                                      shop: original, creating: false, kitName: nil, shopper: shopper, today: today, calendar: calendar))
         let change = try RecurringShop.Change(rows: rows, selections: ["coffee": .init(choice: .add)],
-                                              shop: original, creating: false, kitName: "Favorites")
+                                              shop: original, creating: false, kitName: "Favorites", shopper: shopper, today: today, calendar: calendar)
         var workspace = LedgerWorkspace(shops: [original])
         try workspace.shops[0].addManualLine(name: "COFFEE", quantity: nil)
         let before = workspace
         XCTAssertThrowsError(try change.apply(to: &workspace))
         XCTAssertThrowsError(try RecurringShop.Change(rows: rows, selections: ["coffee": .init(choice: .add)],
-                                                      shop: workspace.shops[0], creating: false, kitName: nil))
+                                                      shop: workspace.shops[0], creating: false, kitName: nil, shopper: shopper, today: today, calendar: calendar))
         XCTAssertEqual(workspace, before)
+    }
+
+    func testOnlyDeferDoesNotCreateListAndReturnsOnLocalDayAfterReopening() throws {
+        let original = try history(["Avena"])
+        let target = ShoppingLedger()
+        let rows = plan(original).rows
+        for invalid in [nil, day(-1), today] {
+            XCTAssertThrowsError(try RecurringShop.Change(rows: rows, selections: [
+                "avena": .init(choice: .askLater, askOn: invalid)
+            ], shop: target, creating: true, kitName: nil, shopper: shopper, today: today, calendar: calendar))
+        }
+        let change = try RecurringShop.Change(rows: rows, selections: [
+            "avena": .init(choice: .askLater, askOn: day(2))
+        ], shop: target, creating: true, kitName: nil, shopper: shopper, today: today, calendar: calendar)
+        var workspace = LedgerWorkspace()
+        try change.apply(to: &workspace)
+        XCTAssertTrue(workspace.shops.isEmpty)
+        XCTAssertNil(workspace.selectedShopID)
+        XCTAssertNil(change.draft)
+        XCTAssertEqual(workspace.ledgerDocumentVersion, 2)
+        let data = try JSONEncoder().encode(workspace)
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("avena"))
+        var reopened = try JSONDecoder().decode(LedgerWorkspace.self, from: data)
+        XCTAssertThrowsError(try change.apply(to: &reopened))
+        XCTAssertEqual(reopened, workspace)
+        XCTAssertNil(RecordsNativeCodec.shoppingLibrary(reopened))
+        let paused = plan(original, workspace: reopened)
+        XCTAssertEqual(paused.nextAsk(in: target), day(2))
+        XCTAssertTrue(paused.groups(through: day(7), destination: target).isEmpty)
+        XCTAssertTrue(paused.groups(through: today, destination: ShoppingLedger()).isEmpty)
+        for other in [RecurringShop.Shopper(owner: "another", pantry: origin),
+                      RecurringShop.Shopper(owner: owner.uuidString, pantry: UUID())] {
+            XCTAssertEqual(plan(original, workspace: reopened, as: other).groups(through: today, destination: target).count, 1)
+        }
+        var back = RecurringShop.History(now: day(2), calendar: calendar)
+        for offset in [-21, -14, -7] {
+            back.record(try header(offset), lines: [line(" AVENA ")])
+        }
+        let refreshed = plan(back, workspace: reopened)
+        XCTAssertNil(refreshed.nextAsk(in: target))
+        XCTAssertEqual(refreshed.groups(through: day(2), destination: target).first?.rows.first?.id, "avena")
+        XCTAssertFalse(try XCTUnwrap(refreshed.rows.first).suggested)
+    }
+
+    func testMixedReviewScopesSkipToOneShopperAndTripAndExcludesPreferencesFromExports() throws {
+        let original = try history(["Leche", "Huevos", "Avena"])
+        let target = ShoppingLedger()
+        let next = ShoppingLedger()
+        var workspace = LedgerWorkspace(shops: [target, next])
+        let change = try RecurringShop.Change(rows: plan(original).rows, selections: [
+            "leche": .init(choice: .add), "huevos": .init(choice: .skip),
+            "avena": .init(choice: .askLater, askOn: day(4))
+        ], shop: target, creating: false, kitName: "Diario", shopper: shopper, today: today, calendar: calendar)
+        try change.apply(to: &workspace)
+        let saved = workspace.shops[0]
+        XCTAssertEqual(saved.lines.map(\.name), ["Leche"])
+        XCTAssertFalse(try XCTUnwrap(change.draft).originalText.contains("Avena"))
+        XCTAssertTrue(plan(original, workspace: workspace).groups(through: today, destination: saved).isEmpty)
+        XCTAssertEqual(plan(original, workspace: workspace).groups(through: today, destination: next).flatMap(\.rows).map(\.id), ["huevos"])
+        let other = RecurringShop.Shopper(owner: "another", pantry: origin)
+        let visible = plan(original, workspace: workspace, as: other).groups(through: today, destination: saved)
+        XCTAssertEqual(Set(visible.flatMap(\.rows).map(\.id)), Set(["avena", "huevos"]))
+        let library = try XCTUnwrap(RecordsNativeCodec.shoppingLibrary(workspace))
+        XCTAssertFalse(library.shoppingLists.hasRecurringPreferences)
+        XCTAssertEqual(library.shoppingLists.kits.first?.rows.map(\.name), ["Leche"])
+        let copy = try RecordsNativeCodec.ledgerScope(workspace, shop: saved)
+        XCTAssertFalse(copy.shoppingLists.hasRecurringPreferences)
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(copy), as: UTF8.self).contains(shopper.key))
+    }
+
+    func testLedgerDeletionRemovesDatedChecks() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let cleanup = SQLiteFixtureDirectory(root, test: self)
+        let model = LedgerModel(databaseURL: root.appendingPathComponent("ledger.sqlite"))
+        cleanup.track(model)
+        await model.open()
+        let change = try RecurringShop.Change(rows: plan(try history(["Avena"])).rows, selections: [
+            "avena": .init(choice: .askLater, askOn: day(1))
+        ], shop: ShoppingLedger(), creating: true, kitName: nil, shopper: shopper, today: today, calendar: calendar)
+        let saved = await model.change(key: "ask-later") { try change.apply(to: &$0) }
+        XCTAssertTrue(saved)
+        XCTAssertTrue(model.workspace.shoppingLists.hasRecurringPreferences)
+        let deletion = try await model.reviewWholeLedgerDeletion()
+        _ = try await model.eraseWholeLedger(deletion)
+        try await model.finishWholeLedgerDeletion()
+        XCTAssertFalse(model.workspace.shoppingLists.hasRecurringPreferences)
+        XCTAssertEqual(model.workspace.ledgerDocumentVersion, 1)
     }
 
     func testOwnerScopedPagedHistoryAndRevokedAccess() async throws {

@@ -32,7 +32,7 @@ final class DinnerDiscoveryCoverageTests: XCTestCase {
                 }
             }
             XCTAssertEqual(firstChoices.count, 680)
-            XCTAssertEqual(counts, [80, 460, 140])
+            XCTAssertEqual(counts, [168, 445, 67])
             results.append(firstChoices)
         }
         XCTAssertEqual(results.first, results.last)

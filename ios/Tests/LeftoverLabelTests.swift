@@ -130,6 +130,7 @@ import LocalStore
             change: .reservation(.reserve(id: UUID(), purpose: "Late lunch", amount: one, day: nil)))
         let held = try await f.repository.apply(change, reviewedInventoryRevision: label.basis.revision, at: f.now)
         XCTAssertEqual(held.current.lots.first, lot)
+        XCTAssertNil(label.freeBatch(in: held.current, now: f.now))
         XCTAssertEqual(held.current.availability.lots.first?.free?.amount, .zero)
         do { try await f.model.claimLeftover(label); XCTFail("The label predates the new hold") }
         catch PantryConsumptionFailure.stale {}
@@ -160,6 +161,11 @@ import LocalStore
         XCTAssertEqual(child.location, .freezer)
         XCTAssertEqual(child.cookedAt, parent.cookedAt)
         XCTAssertNotEqual(parent.code, child.code)
+        let changed = try XCTUnwrap(f.model.snapshot)
+        XCTAssertNil(original.freeBatch(in: changed, now: f.now))
+        XCTAssertEqual(child.freeBatch(in: changed, now: f.now)?.id, childID)
+        XCTAssertNil(parent.freeAfterOnePortion())
+        XCTAssertNil(child.freeAfterOnePortion())
         XCTAssertFalse(parent.canClaim)
         XCTAssertFalse(child.canClaim)
         do { try await f.model.claimLeftover(child); XCTFail("Claim must come from one container") }
@@ -185,5 +191,61 @@ import LocalStore
         await f.model.load()
         let current = try await f.model.leftoverLabels()
         XCTAssertNil(LeftoverLabel.resolve(label.code.payload, in: current))
+    }
+
+    func testNextMealUsesOnlyThisContainersReviewedFreePortion() async throws {
+        let f = try await cook()
+        let labels = try await f.model.leftoverLabels()
+        let label = try XCTUnwrap(labels.first)
+        let snapshot = try XCTUnwrap(f.model.snapshot)
+        let lot = try XCTUnwrap(label.freeBatch(in: snapshot, now: f.now))
+        XCTAssertNil(label.freeBatch(in: snapshot, now: f.now.addingTimeInterval(-1)))
+        XCTAssertEqual(label.freeAfterOnePortion(), .zero)
+
+        let one = Quantity(amount: .one, unit: .count, originalLiteral: "1")
+        let ingredient = MealIngredient(name: label.name, quantity: one)
+        var recipe = MealTemplate(title: "Soup for lunch", ingredients: [ingredient], recipeSteps: [.init("Review the portion.")])
+        var evidence = MealEligibilityEvidence()
+        evidence.requiredAppliances = []
+        recipe.eligibilityEvidence = evidence
+        let sibling = UUID()
+        let input = TonightMealModel.Input(workspace: .init(mealTemplates: [recipe]), ledgerRevision: 1,
+            basis: .init(originID: label.basis.workspaceID, inventoryRevision: label.basis.revision, sourceHeads: []),
+            foods: [.init(id: lot.foodID, name: lot.name, detail: "", productUnit: .count)],
+            freeLots: [sibling, lot.id].map { .init(id: $0, foodID: lot.foodID, name: lot.name, usable: one, confirmedAt: f.now) },
+            unresolvedFoods: [], sources: [], reservedFoods: [lot.foodID], reviewLots: [lot])
+        for id in [sibling, lot.id] {
+            let meals = TonightMealModel(batch: .init(originID: label.basis.workspaceID, lotID: id))
+            await meals.refresh(authorize: { true }, load: { input })
+            XCTAssertNil(label.dinner(in: meals, lot: lot), "A name alone cannot establish use")
+            try meals.match(recipeID: recipe.id, ingredientID: ingredient.id, foodID: lot.foodID)
+            let dinner = label.dinner(in: meals, lot: lot)
+            if id == lot.id {
+                XCTAssertEqual(dinner?.use.lotID, lot.id)
+                XCTAssertEqual(dinner?.use.used.amount, .one)
+                XCTAssertEqual(dinner?.use.remaining.amount, .zero)
+            } else {
+                XCTAssertNil(dinner)
+            }
+        }
+        XCTAssertEqual(f.model.snapshot?.state, snapshot.state)
+        try await f.model.claimLeftover(label)
+        let updated = try XCTUnwrap(f.model.snapshot)
+        XCTAssertNil(label.freeBatch(in: updated, now: f.now))
+        let held = try await f.model.leftoverLabels()
+        XCTAssertNil(try XCTUnwrap(held.first).freeBatch(in: updated, now: f.now))
+    }
+
+    func testMealChecksKeepPrintedDatesSeparateFromCheckDays() throws {
+        let today = try MealDay(year: 2026, month: 11, day: 19, timeZoneIdentifier: "America/Mexico_City")
+        let tomorrow = try MealDay(year: 2026, month: 11, day: 20, timeZoneIdentifier: "America/Mexico_City")
+        let date = PrintedPackageDate(wording: "19/11/2026", meaning: .useBy, day: today,
+                                      selectedPhotoText: nil, photoDigest: nil)
+        XCTAssertTrue(LeftoverLabel.needsDateReview(check: tomorrow, package: date, today: today))
+        XCTAssertTrue(LeftoverLabel.needsDateReview(check: today, package: nil, today: today))
+        XCTAssertFalse(LeftoverLabel.needsDateReview(check: tomorrow, package: nil, today: today))
+        let unclear = PrintedPackageDate(wording: "11/19", meaning: .other, day: nil,
+                                         selectedPhotoText: nil, photoDigest: nil)
+        XCTAssertTrue(LeftoverLabel.needsDateReview(check: nil, package: unclear, today: today))
     }
 }

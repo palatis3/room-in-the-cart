@@ -1721,6 +1721,142 @@
           }
         }
       }
+    },
+    "Review possible matches (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review possible matches (%@)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar posibles coincidencias (%@)"
+          }
+        }
+      }
+    },
+    "Return to the receipt and preview again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return to the receipt and preview again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver al ticket y revisar de nuevo"
+          }
+        }
+      }
+    },
+    "Already in your pantry?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already in your pantry?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Ya lo tienes en la despensa?"
+          }
+        }
+      }
+    },
+    "Compare this line with food you checked in the last seven days. The existing amounts won’t change.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare this line with food you checked in the last seven days. The existing amounts won’t change."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compara este renglón con los alimentos que revisaste en los últimos siete días. Las cantidades que ya registraste no cambiarán."
+          }
+        }
+      }
+    },
+    "Showing the latest three of %@ possible matches.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Showing the latest three of %@ possible matches."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se muestran las tres más recientes de %@ posibles coincidencias."
+          }
+        }
+      }
+    },
+    "Add as a separate batch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add as a separate batch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar como un lote aparte"
+          }
+        }
+      }
+    },
+    "Leave this line off the receipt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave this line off the receipt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omitir este renglón del ticket"
+          }
+        }
+      }
+    },
+    "Draft updated. Preview the receipt again before saving. Your pantry hasn’t changed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draft updated. Preview the receipt again before saving. Your pantry hasn’t changed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se actualizó el borrador. Vuelve a revisar el ticket antes de guardarlo. Tu despensa sigue igual."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

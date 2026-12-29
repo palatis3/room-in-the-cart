@@ -406,6 +406,10 @@ struct PantryMealIdeaRow: View {
                 }
                 MealFacts(recipe: recipe)
                 PantryMealStatusView(idea: idea)
+                if let reason = idea?.tasteReason {
+                    Text(verbatim: reason.label).font(.footnote).foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let pantryHint {
                     Text(verbatim: pantryHint).font(.subheadline).foregroundStyle(Theme.secondary)
                         .fixedSize(horizontal: false, vertical: true)

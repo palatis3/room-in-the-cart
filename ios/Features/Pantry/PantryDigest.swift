@@ -337,6 +337,8 @@ typealias PantryNotificationPresenter = @MainActor (PantryNotificationRequest) a
                                 })
     }()
     let recipeProductMemory: TonightProductMemory
+    let priceTargets: PantryPriceTargetStore
+    let mealIdeas: PrivateMealIdeaStore
     let receiptDrafts: ProtectedReceiptDraftStore
     let packMemory: PantryPackMemory
     let packageDates: PantryPackageDateStore
@@ -355,6 +357,8 @@ typealias PantryNotificationPresenter = @MainActor (PantryNotificationRequest) a
         self.invalidateHome = invalidateHome
         self.folder = folder; self.scheduler = scheduler; self.now = now
         recipeProductMemory = TonightProductMemory(folder: folder.appendingPathComponent("RecipeProducts", isDirectory: true))
+        priceTargets = PantryPriceTargetStore(folder: folder.appendingPathComponent("PriceTargets", isDirectory: true))
+        mealIdeas = PrivateMealIdeaStore(folder: folder.appendingPathComponent("MealIdeas", isDirectory: true))
         receiptDrafts = ProtectedReceiptDraftStore(directory: folder.appendingPathComponent("ReceiptDrafts", isDirectory: true))
         packMemory = PantryPackMemory(folder: folder.appendingPathComponent("ConfirmedPacks", isDirectory: true))
         packageDates = PantryPackageDateStore(folder: folder.appendingPathComponent("PrintedDates", isDirectory: true))
@@ -590,6 +594,8 @@ typealias PantryNotificationPresenter = @MainActor (PantryNotificationRequest) a
     /// Called from the receipt-bound erasure cleanup, including recovery after process death.
     func erase(origin: UUID, whole: Bool, inventory: ComparisonStore) async throws {
         // Even a partial erasure may concern one of the unfinished receipt’s lines.
+        try priceTargets.erase(origin: origin)
+        try mealIdeas.erase(origin: origin)
         try receiptDrafts.erase(origin: origin)
         if whole { try shelfPhotos.erase(origin: origin) }
         for kind in AdultFoodSummaryKind.allCases { try invalidateHome(kind, origin, whole) }

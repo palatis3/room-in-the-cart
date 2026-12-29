@@ -87,11 +87,12 @@ struct PantryPlaceSheet: View {
     let lots: [InventoryLot]
     let physicalOnly: Bool
     var restrictedTo: InventoryLocation?
+    var shortTitle = false
 
     var body: some View {
         NavigationStack {
             PantryPlaceChoices(selected: selection, saved: physicalOnly ? [] : PantryPlace.saved(in: lots),
-                               physicalOnly: physicalOnly, restrictedTo: restrictedTo) { choice in
+                               physicalOnly: physicalOnly, restrictedTo: restrictedTo, shortTitle: shortTitle) { choice in
                 selection = choice
                 dismiss()
             }
@@ -161,6 +162,7 @@ private struct PantryPlaceChoices: View {
     let saved: [PantryPlace]
     let physicalOnly: Bool
     let restrictedTo: InventoryLocation?
+    let shortTitle: Bool
     let choose: (PantryPlace) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -210,7 +212,7 @@ private struct PantryPlaceChoices: View {
                 }
             }
         }
-        .navigationTitle(pantryText("Storage place"))
+        .navigationTitle(pantryText(shortTitle ? "Place" : "Storage place"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button(pantryText("Cancel")) { dismiss() } }

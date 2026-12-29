@@ -214,7 +214,7 @@ import XCTest
             XCTAssertTrue(membership.waitForExistence(timeout: 8))
 
             let listOptions = language == "en" ? "List options" : "Opciones de la lista"
-            let option = language == "en" ? "Preview list copy" : "Vista previa de la lista"
+            let option = language == "en" ? "Share selected items" : "Compartir productos"
             // The membership stack can expose its identifier on both the heading and the instruction.
             let sharing = membership.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", option)).firstMatch
             reveal(sharing, hitTarget: false, in: membership)

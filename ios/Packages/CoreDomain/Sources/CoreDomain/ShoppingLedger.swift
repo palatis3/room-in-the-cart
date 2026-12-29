@@ -591,6 +591,7 @@ public struct LedgerWorkspace: Codable, Equatable, Sendable {
     /// Build 8 accepts only v1 and can silently discard additive fields on its next write.
     /// Choose the format after scoping an export so plain, older-compatible copies stay v1.
     public var ledgerDocumentVersion: Int {
+        if shoppingLists.hasRecurringPreferences { return 2 }
         if shops.contains(where: { $0.contributions.contains(where: { $0.cookingOnly == true }) }) { return 2 }
         if shops.contains(where: { $0.revisions.contains(where: { $0.savedDinnerReceipt?.plannedStock != nil }) }) { return 2 }
         if !packedMeals.isEmpty { return 2 }

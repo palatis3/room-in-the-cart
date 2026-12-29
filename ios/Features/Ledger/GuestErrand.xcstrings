@@ -177,22 +177,6 @@
         }
       }
     },
-    "Confirm what the helper picked up. Only the Found items you select will be checked off. All other items stay open.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Confirm what the helper picked up. Only the Found items you select will be checked off. All other items stay open."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Confirma lo que se recogió. Solo se marcarán los productos con respuesta «Todo» que elijas. El resto seguirá pendiente."
-          }
-        }
-      }
-    },
     "Found": {
       "localizations": {
         "en": {
@@ -237,22 +221,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Omití"
-          }
-        }
-      }
-    },
-    "Check selected items and close": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check selected items and close"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Marcar la selección y cerrar"
           }
         }
       }
@@ -369,22 +337,6 @@
         }
       }
     },
-    "Selected groceries checked off.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Selected groceries checked off."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se marcaron los productos elegidos."
-          }
-        }
-      }
-    },
     "This link has expired or closed. Your list is unchanged.": {
       "localizations": {
         "en": {
@@ -445,6 +397,246 @@
           "stringUnit": {
             "state": "translated",
             "value": "Se guardaron los productos. Cancela el enlace para descartar la respuesta."
+          }
+        }
+      }
+    },
+    "Checking every 30 seconds while this screen is open, up to ten times.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking every 30 seconds while this screen is open, up to ten times."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se revisará cada 30 segundos mientras tengas esta pantalla abierta, hasta diez veces."
+          }
+        }
+      }
+    },
+    "Automatic checks stopped. Check for a reply when you’re ready.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic checks stopped. Check for a reply when you’re ready."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se pausó la revisión automática. Cuando quieras, revisa si ya hay una respuesta."
+          }
+        }
+      }
+    },
+    "Select the items you want to check off. If your helper found less, ask how much. Enter that amount here only after you confirm it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select the items you want to check off. If your helper found less, ask how much. Enter that amount here only after you confirm it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecciona los productos que quieres marcar como comprados. Si quien te ayuda encontró menos, pregúntale cuánto. Escribe la cantidad aquí solo después de confirmarla."
+          }
+        }
+      }
+    },
+    "Close reply without changing the list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close reply without changing the list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar la respuesta sin cambiar la lista"
+          }
+        }
+      }
+    },
+    "Save picks and close reply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save picks and close reply"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar lo que se compró y cerrar la respuesta"
+          }
+        }
+      }
+    },
+    "You confirmed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You confirmed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo que confirmaste"
+          }
+        }
+      }
+    },
+    "Leave open": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave open"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dejar pendiente"
+          }
+        }
+      }
+    },
+    "None found": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None found"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No encontró nada"
+          }
+        }
+      }
+    },
+    "Part found": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Part found"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encontró una parte"
+          }
+        }
+      }
+    },
+    "Picked up": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picked up"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se compró"
+          }
+        }
+      }
+    },
+    "Still needed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still needed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falta por comprar"
+          }
+        }
+      }
+    },
+    "Enter less than the requested amount and more than zero. Count items and packs in whole numbers.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter less than the requested amount and more than zero. Count items and packs in whole numbers."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe una cantidad mayor que cero y menor que la solicitada. Usa números enteros para piezas y paquetes."
+          }
+        }
+      }
+    },
+    "This item stays open. Review the quantity in your list.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This item stays open. Review the quantity in your list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este producto sigue pendiente. Revisa la cantidad en tu lista."
+          }
+        }
+      }
+    },
+    "Reply closed. Your list is unchanged.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply closed. Your list is unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se cerró la respuesta. Tu lista sigue igual."
+          }
+        }
+      }
+    },
+    "Picks saved. Any remaining amounts stay on the list.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picks saved. Any remaining amounts stay on the list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se guardó lo que se compró. Las cantidades que faltan siguen en la lista."
           }
         }
       }

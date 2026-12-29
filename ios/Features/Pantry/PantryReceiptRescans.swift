@@ -76,6 +76,100 @@ struct ReceiptRecognition {
     }
 }
 
+/// An advisory check after exact receipt, rescan and delivery matching. A
+/// similar lot cannot authorize a link, a replacement or a stock correction.
+/// Confirmations live only for this preview and never enter a protected draft.
+struct ReceiptStockReview {
+    struct Match {
+        let draftLineID: UUID
+        let recent: [InventoryLot]
+        let total: Int
+    }
+
+    private let source: ReceiptImportDraft
+    private let generation: UUID
+    private let previewID: UUID
+    private let basis: InventoryState
+    let matches: [UUID: Match]
+    private(set) var kept: Set<UUID> = []
+    var pending: Set<UUID> { Set(matches.keys).subtracting(kept) }
+
+    init(review: PantryReceiptReview, draft: ReceiptImportDraft, snapshot: PantryRepository.Snapshot,
+         generation: UUID, now: Date) throws {
+        guard review.sourceDraftID == draft.draftID, review.workspaceID == draft.workspaceID,
+              snapshot.state.active, snapshot.state.workspaceID == review.workspaceID,
+              snapshot.state.revision == review.revision else { throw PantryReceiptError.stale }
+        source = draft
+        self.generation = generation
+        previewID = review.id
+        basis = snapshot.state
+
+        let additions = review.newStockFacts
+        guard !additions.isEmpty else { matches = [:]; return }
+        let horizon: TimeInterval = 7 * 24 * 60 * 60
+        let names = Set(additions.map { ReceiptRecognition.normalize($0.name) }).subtracting([""])
+        let identities = Set(additions.map(\.foodID))
+        let recent = snapshot.lots.compactMap { lot -> (lot: InventoryLot, name: String)? in
+            let age = now.timeIntervalSince(lot.confirmedAt)
+            guard lot.source.originID == review.workspaceID, age >= 0, age <= horizon,
+                  lot.count.quantity?.amount != .zero else { return nil }
+            let name = ReceiptRecognition.normalize(lot.name)
+            guard names.contains(name) || identities.contains(lot.foodID) else { return nil }
+            return (lot, name)
+        }.sorted { lhs, rhs in
+            if lhs.lot.confirmedAt != rhs.lot.confirmedAt { return lhs.lot.confirmedAt > rhs.lot.confirmedAt }
+            return lhs.lot.id.uuidString < rhs.lot.id.uuidString
+        }
+
+        var found: [UUID: Match] = [:]
+        for row in additions {
+            guard let line = draft.stockLines.first(where: { $0.ordinal == row.ordinal }),
+                  line.original == row.originalLine, line.treatment == .add || line.treatment == .keptSome else {
+                throw PantryReceiptError.stale
+            }
+            let name = ReceiptRecognition.normalize(row.name)
+            let candidates = recent.filter { item in
+                guard item.lot.id != row.lotID, abs(item.lot.confirmedAt.timeIntervalSince(row.purchaseDate)) <= horizon else {
+                    return false
+                }
+                if let code = line.packageCode, let prior = item.lot.packageCode, code.value != prior.value { return false }
+                return item.lot.foodID == row.foodID || (!name.isEmpty && item.name == name)
+            }
+            if !candidates.isEmpty {
+                found[row.lineID] = Match(draftLineID: line.id, recent: candidates.prefix(3).map { $0.lot }, total: candidates.count)
+            }
+        }
+        matches = found
+    }
+
+    func isCurrent(_ review: PantryReceiptReview, draft: ReceiptImportDraft?, state: InventoryState?, generation: UUID) -> Bool {
+        previewID == review.id && self.generation == generation && state == basis && source == draft
+    }
+
+    mutating func keep(_ lineID: UUID, selected: Bool) {
+        guard matches[lineID] != nil else { return }
+        if selected { kept.insert(lineID) } else { kept.remove(lineID) }
+    }
+
+    /// Always rebuild the batch through the original draft. Never remove a
+    /// write from the prepared batch or retain a now-stale rescan decision.
+    func excluding(_ lineID: UUID, receiptOnly: Bool) throws -> ReceiptImportDraft {
+        guard let match = matches[lineID], !receiptOnly || source.tracksPutaway,
+              let index = source.lines.firstIndex(where: { $0.id == match.draftLineID }) else {
+            throw PantryReceiptError.stale
+        }
+        var edited = source
+        edited.lines[index].treatment = receiptOnly ? .receiptOnly : .skip
+        edited.lines[index].selectedIntact = false
+        edited.lines[index].clearAlias()
+        edited.lines[index].comparedPickup = nil
+        edited.lines[index].comparedOrderLine = nil
+        edited.rescanDecision = nil
+        edited.overlapChoices = [:]
+        return edited
+    }
+}
+
 extension PantryRepository {
     struct RescanPlan {
         var receipt: UUID

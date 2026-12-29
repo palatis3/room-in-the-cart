@@ -8,7 +8,7 @@ struct PrivateListSharingGuide: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(helpText("Share a list copy")).font(.headline).accessibilityAddTraits(.isHeader)
-            Text(helpText("Add a grocery first. In Shopping list, open List options (…), then Preview list copy. Select the groceries to include and review the message before choosing a recipient. They can read it without the app. Later edits stay private."))
+            Text(helpText("Add a grocery first. In Shopping list, open List options (…), then Share selected items. Select the groceries to include and review the message before choosing a recipient. They can read it without the app. Later edits stay private."))
                 .accessibilityIdentifier("help.privateListSharing.instructions")
                 .fixedSize(horizontal: false, vertical: true)
         }

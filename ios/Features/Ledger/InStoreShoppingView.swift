@@ -124,6 +124,7 @@ struct InStoreShoppingView: View {
     @State private var feedbackVisit = UUID()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scene
+    @EnvironmentObject private var surfaces: DeviceSurfacesComposition
     @EnvironmentObject private var photoAccess: WorkspaceAccess
     @EnvironmentObject private var photoHousehold: HouseholdModel
     @State private var packagePhotos: [UUID: PackageRowPhoto] = [:]
@@ -271,7 +272,10 @@ struct InStoreShoppingView: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    TripFinishButton(model: model, shopID: shopID, inspect: { destination = .details($0) }, finish: { dismiss() })
+                    TripFinishButton(model: model, shopID: shopID, inspect: { destination = .details($0) }, finish: {
+                        surfaces.shoppingCount.stop()
+                        dismiss()
+                    })
                         .accessibilityHint(shopText("Done closes store mode. It doesn’t record a purchase."))
                 }
             }
@@ -828,6 +832,9 @@ struct InStoreShoppingView: View {
                 .toolbar { closeSheet }
         case .options:
             JournalList {
+                if !model.isRecoveredCopy {
+                    ShoppingCountControl(activity: surfaces.shoppingCount, shop: shopID)
+                }
                 Section(tripText("Basket tools")) {
                     NavigationLink { checklist } label: {
                         ShopActionLabel(shoppingText("Checklist in list order"), systemImage: "checklist")
@@ -856,7 +863,7 @@ struct InStoreShoppingView: View {
                         ShopActionLabel(ledgerText("List order and aisles"), systemImage: "list.bullet.indent")
                     }
                     NavigationLink { TripHandoffEntry(model: model, shopID: shopID) } label: {
-                        ShopActionLabel(tripText("Preview list copy"), systemImage: "square.and.arrow.up")
+                        ShopActionLabel(tripText("Share selected items"), systemImage: "square.and.arrow.up")
                     }.accessibilityIdentifier("tripShare.previewCopy")
                     FamilyPermissionGuideLink(title: GuardianCopy.text("Child permissions")) { destination = nil }
                 }

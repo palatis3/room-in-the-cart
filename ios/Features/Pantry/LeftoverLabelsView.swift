@@ -123,10 +123,12 @@ private struct LeftoverLabelsView: View {
                     }
                     ForEach(current) { label in
                         Button { selected = label } label: {
-                            PantryRouteLabel(label.name,
-                                detail: pantryLocationName(label.location) + " · " +
-                                    label.cookedAt.formatted(date: .abbreviated, time: .shortened) + " · " + label.code.text,
-                                systemImage: label.location.batchSymbol)
+                            let amounts = leftoverMealText("Available") + " " + pantryBatchAmount(label.available) +
+                                " · " + leftoverLabelText("Reserved") + " " + pantryBatchAmount(label.reserved)
+                            let cooked = cookCompletionText("Cooked at") + " " +
+                                label.cookedAt.formatted(date: .abbreviated, time: .shortened)
+                            PantryRouteLabel(label.name, detail: [amounts, cooked, pantryLocationName(label.location) + " · " +
+                                label.code.text].joined(separator: "\n"), systemImage: label.location.batchSymbol)
                         }
                         .accessibilityIdentifier("leftovers.batch." + label.id.uuidString)
                     }
@@ -247,7 +249,10 @@ private struct LeftoverLabelSheet: View {
                         LeftoverLabelCard(label: label)
                             .listRowInsets(EdgeInsets())
                     }
-                    if allowsClaim { claimSection }
+                    if allowsClaim {
+                        claimSection
+                        if label.available > .zero { LeftoverMealSection(model: model, label: label) }
+                    }
                     LeftoverLabelActions(label: label)
                 }
             }

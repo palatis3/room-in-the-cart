@@ -139,7 +139,7 @@ extension TonightRecipeLibrary {
 /// Opt-in bindings live outside immutable shopping history and recipe exports. Forget replaces the protected file.
 @MainActor final class TonightProductMemory: ObservableObject {
     @Published private(set) var generation = UUID()
-    struct Scope: Equatable {
+    struct Scope: Codable, Equatable {
         let ledger: UUID
         let pantry: UUID
         let owner: String
@@ -199,6 +199,34 @@ extension TonightRecipeLibrary {
         try write(rows, to: file(scope))
         generation = UUID()
     }
+    // The sibling file shares the actor and both erasure boundaries of
+    // product memory. It contains recipe digests only, never stock or names.
+    func taste(_ scope: Scope) throws -> DinnerTaste {
+        let url = try file(scope).deletingPathExtension().appendingPathExtension("taste")
+        guard FileManager.default.fileExists(atPath: url.path) else { return DinnerTaste(scope: scope) }
+        let data = try PantryArchiveFiles.read(url, maximum: DinnerTaste.maximumBytes)
+        let value = try JSONDecoder().decode(DinnerTaste.self, from: data)
+        try value.validate(for: scope)
+        return value
+    }
+
+    @discardableResult
+    func changeTaste(_ previous: DinnerTaste, change: DinnerTaste.Change, scope: Scope,
+                     authorized: () -> Bool) throws -> DinnerTaste {
+        guard authorized(), previous.scope == scope, try taste(scope) == previous else {
+            throw TonightMealModel.Failure.stale
+        }
+        let next = try previous.applying(change)
+        let url = try file(scope).deletingPathExtension().appendingPathExtension("taste")
+        let bytes = try JSONEncoder().encode(next)
+        guard bytes.count <= DinnerTaste.maximumBytes, authorized() else { throw TonightMealModel.Failure.unavailable }
+        try PantryArchiveFiles.directory(url.deletingLastPathComponent(), create: true)
+        try bytes.write(to: url, options: [.atomic, .completeFileProtection])
+        try PantryArchiveFiles.protect(url, permissions: 0o600)
+        generation = UUID()
+        return next
+    }
+
     func eraseLedger(_ ledger: UUID) throws {
         guard FileManager.default.fileExists(atPath: root.path) else { return }
         for directory in try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)

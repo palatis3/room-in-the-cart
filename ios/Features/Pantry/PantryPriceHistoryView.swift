@@ -160,6 +160,9 @@ struct PantryPriceHistoryView: View {
                 .buttonStyle(PrimaryAction())
                 .disabled(!model.canEdit || loading).accessibilityIdentifier("prices.add")
             if model.canEdit {
+                if let page {
+                    PantryPriceReviewLink(model: model, expected: page.state)
+                }
                 NavigationLink {
                     PutawayHistory(model: model)
                 } label: {
@@ -307,6 +310,9 @@ private struct PantryPriceDetail: View {
                     } else if !row.sourceText.isEmpty, row.sourceText != priceSource(row) {
                         Text(verbatim: row.sourceText).accessibilityIdentifier("prices.sourceNote")
                     }
+                }
+                if PantryPriceBasis(row) != nil {
+                    PantryPriceReviewLink(model: model, expected: state, row: row)
                 }
                 if let item = PackCostChange.Pack(row) {
                     PackCostChangeLink(model: model, items: [item], expected: state)
@@ -562,7 +568,7 @@ private func priceSourceLabel(_ row: PrivatePriceEvidence) -> JournalSourceLabel
     return JournalSourceLabel(kind: nil, title: title)
 }
 
-private func priceSource(_ row: PrivatePriceEvidence) -> String {
+func priceSource(_ row: PrivatePriceEvidence) -> String {
     switch row.source {
     case .paidReceipt: pantryText("Paid on receipt")
     case .paidManual: pantryText("Manually confirmed paid price")
@@ -572,7 +578,7 @@ private func priceSource(_ row: PrivatePriceEvidence) -> String {
     }
 }
 
-private func packageLabel(_ pack: PrivatePriceEvidence.Pack) -> String {
+func packageLabel(_ pack: PrivatePriceEvidence.Pack) -> String {
     let quantity = pack.perPackage
     // Keep source wording when it already includes a unit. Earlier manual entries
     // appended the plural unit even when the shopper entered a single unit.

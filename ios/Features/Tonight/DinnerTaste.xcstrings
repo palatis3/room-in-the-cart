@@ -1,0 +1,465 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "All ideas": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All ideas"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todas las ideas"
+          }
+        }
+      }
+    },
+    "Use first": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use first"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consumir primero"
+          }
+        }
+      }
+    },
+    "Something different": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something different"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algo diferente"
+          }
+        }
+      }
+    },
+    "No shopping needed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No shopping needed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin comprar nada"
+          }
+        }
+      }
+    },
+    "20 minutes or less": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "20 minutes or less"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "20 minutos o menos"
+          }
+        }
+      }
+    },
+    "You asked to see this less often.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You asked to see this less often."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pediste ver esta cena con menos frecuencia."
+          }
+        }
+      }
+    },
+    "You bookmarked this recipe.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You bookmarked this recipe."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardaste esta receta en tus ideas."
+          }
+        }
+      }
+    },
+    "On your Cook soon list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On your Cook soon list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Está en tu lista de Cocinar pronto."
+          }
+        }
+      }
+    },
+    "You gave this dinner positive feedback.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You gave this dinner positive feedback."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calificaste bien esta cena."
+          }
+        }
+      }
+    },
+    "You marked this as too much effort.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You marked this as too much effort."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indicaste que esta cena requiere demasiado esfuerzo."
+          }
+        }
+      }
+    },
+    "Skips bookmarks, Cook soon, recent feedback and dinners you asked to see less often.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skips bookmarks, Cook soon, recent feedback and dinners you asked to see less often."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omite las ideas guardadas, las de Cocinar pronto, las que calificaste hace poco y las que pediste ver con menos frecuencia."
+          }
+        }
+      }
+    },
+    "Your pantry and meal preferences come first. Personal choices only sort similar matches on this iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your pantry and meal preferences come first. Personal choices only sort similar matches on this iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu despensa y tus preferencias de comida tienen prioridad. Tus elecciones solo ordenan ideas similares en este iPhone."
+          }
+        }
+      }
+    },
+    "Use bookmarks, Cook soon and feedback again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use bookmarks, Cook soon and feedback again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a usar las ideas guardadas, Cocinar pronto y tus calificaciones"
+          }
+        }
+      }
+    },
+    "Reset idea order": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset idea order"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restablecer el orden de las ideas"
+          }
+        }
+      }
+    },
+    "Personal sorting is unavailable. Refresh to try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personal sorting is unavailable. Refresh to try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede personalizar el orden. Actualiza para volver a intentarlo."
+          }
+        }
+      }
+    },
+    "Filters and idea order": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filters and idea order"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtros y orden de las ideas"
+          }
+        }
+      }
+    },
+    "Reset idea order?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset idea order?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Restablecer el orden de las ideas?"
+          }
+        }
+      }
+    },
+    "This clears “Show less often” and stops using bookmarks, Cook soon and feedback to sort ideas. Your saved recipes, feedback and meal restrictions stay the same.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This clears “Show less often” and stops using bookmarks, Cook soon and feedback to sort ideas. Your saved recipes, feedback and meal restrictions stay the same."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se borran las marcas de «Mostrar con menos frecuencia». Tus ideas guardadas, Cocinar pronto y tus calificaciones dejan de influir en el orden. Conservas tus recetas, calificaciones y restricciones alimentarias."
+          }
+        }
+      }
+    },
+    "No ideas match this filter.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No ideas match this filter."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay ideas con este filtro."
+          }
+        }
+      }
+    },
+    "Clear filter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear filter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar filtro"
+          }
+        }
+      }
+    },
+    "Couldn’t change the order. Refresh and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t change the order. Refresh and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo cambiar el orden. Actualiza y vuelve a intentarlo."
+          }
+        }
+      }
+    },
+    "Show as usual": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show as usual"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar como antes"
+          }
+        }
+      }
+    },
+    "Show less often": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show less often"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar con menos frecuencia"
+          }
+        }
+      }
+    },
+    "Idea order reset.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idea order reset."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se restableció el orden de las ideas."
+          }
+        }
+      }
+    },
+    "Personal sorting restored.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personal sorting restored."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se reactivó el orden personalizado."
+          }
+        }
+      }
+    },
+    "You’ll see this dinner less often.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You’ll see this dinner less often."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verás esta cena con menos frecuencia."
+          }
+        }
+      }
+    },
+    "This dinner is back in its usual order.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This dinner is back in its usual order."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta cena volvió a su lugar habitual."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

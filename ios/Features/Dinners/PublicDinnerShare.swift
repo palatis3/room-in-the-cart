@@ -44,7 +44,8 @@ struct PublicDinnerLink: Identifiable {
 
     var page: URL? {
         // The catalog code is the only value that may leave the device.
-        URL(string: "https://api.roominthecart.com/dinner/" + id)
+        guard DinnerPatternCatalog.publicDishes[id] != nil else { return nil }
+        return URL(string: "https://api.roominthecart.com/dinner/" + id)
     }
 
     var recipeText: String {

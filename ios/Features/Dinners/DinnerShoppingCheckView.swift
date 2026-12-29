@@ -527,7 +527,14 @@ struct ShoppingDinnerPantry: DynamicProperty {
     }
 
     @MainActor func status(in shop: ShoppingLedger, ledger: LedgerModel) -> Status {
-        guard let identity = localIdentity(in: shop, ledger: ledger), let id = ledger.sourceWorkspaceID else { return .init() }
+        guard let identity = localIdentity(in: shop, ledger: ledger) else { return .init() }
+        return Self.status(in: shop, ledger: ledger, pickup: pickup, identity: identity)
+    }
+
+    @MainActor static func status(in shop: ShoppingLedger, ledger: LedgerModel, pickup: PickupModel,
+                                  identity: CapturePrivateIdentity) -> Status {
+        guard identity.subject == nil, identity.householdID == nil, identity.actorID == pickup.currentDinnerActorID,
+              let id = ledger.sourceWorkspaceID else { return .init() }
         let atHome = DinnerPantryPurchases.lines(ledger: ledger, pickup: pickup, shop: shop, identity: identity)
         guard let journey = pickup.journeys.first(where: { $0.id == shop.id }),
               journey.cookedMeals != nil || ledger.workspace.packSelections.contains(where: { $0.shopID == shop.id && $0.isNoPurchase }),

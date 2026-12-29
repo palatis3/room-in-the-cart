@@ -243,13 +243,26 @@ import XCTest
         let send = app.buttons["wholePantry.send"]
         XCTAssertTrue(send.waitForExistence(timeout: 5))
         XCTAssertTrue(send.isEnabled)
-        XCTAssertFalse(app.otherElements["wholePantry.idea.0"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["wholePantry.idea.0"].exists)
         tap(first, at: CGVector(dx: 0.92, dy: 0.5))
         XCTAssertFalse(send.isEnabled)
         tap(app.buttons["Cancel"])
         tap(open)
         tap(send)
-        XCTAssertTrue(app.descendants(matching: .any)["wholePantry.idea.0"].waitForExistence(timeout: 5))
+        let idea = app.buttons["wholePantry.idea.0"]
+        XCTAssertTrue(idea.waitForExistence(timeout: 5))
+        tap(idea)
+        let save = app.buttons["wholePantry.save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertTrue(save.isEnabled, "An idea may be saved without making up amounts.")
+        XCTAssertTrue(app.staticTexts["Time to save"].waitForExistence(timeout: 5))
+        let amount = app.textFields["wholePantry.amount.0"]
+        tap(amount)
+        amount.typeText("2")
+        XCTAssertTrue(save.isEnabled)
+        tap(save)
+        XCTAssertTrue(save.waitForNonExistence(timeout: 5))
+        tap(app.navigationBars.buttons["Done"].firstMatch)
         tap(app.buttons["wholePantry.back"])
         XCTAssertTrue(open.waitForExistence(timeout: 5))
     }

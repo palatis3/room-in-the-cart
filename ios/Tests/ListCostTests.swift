@@ -14,6 +14,30 @@ import XCTest
         try workspace.setListEstimate(price(cents), lineID: lineID, shopID: shop.id, expectedRevision: shop.revisionID)
     }
 
+    func testUnknownPricesDoNotLookLikeFreeGroceriesInPartialPesoEstimate() throws {
+        func pesos(_ amount: Int64) -> Money { Money(minorUnits: 100 * amount, currency: .mxn) }
+        var shop = ShoppingLedger(basis: .init(cap: pesos(50), currency: .mxn))
+        let milk = try shop.addManualLine(name: "Leche", quantity: nil)
+        let eggs = try shop.addManualLine(name: "Huevos", quantity: nil)
+        _ = try shop.addManualLine(name: "Avena", quantity: nil)
+        let unknown = ListCost(shop: shop, layout: .init())
+        XCTAssertEqual(unknown.breakdown, "")
+        XCTAssertNil(unknown.marginBeforeUnknowns)
+        try shop.setChecked(lineID: milk, checked: true)
+        try shop.recordPickedPrice(lineID: milk, expectedRevision: shop.revisionID, total: pesos(32),
+                                   membership: false, weighted: false, conditionsConfirmed: true)
+        var workspace = LedgerWorkspace(shops: [shop], selectedShopID: shop.id)
+        let partial = ListCost(shop: shop, layout: workspace.listLayout)
+        XCTAssertEqual(partial.breakdown, listCostFormat("Priced items in cart · %@", moneyText(pesos(32))))
+        XCTAssertEqual(partial.title, listCostFormat("Partial subtotal · %@", moneyText(pesos(32))))
+        XCTAssertEqual(partial.missing, 2)
+        XCTAssertEqual(partial.marginBeforeUnknowns, pesos(18))
+        try workspace.setListEstimate(pesos(0), lineID: eggs, shopID: shop.id, expectedRevision: shop.revisionID)
+        let explicitZero = ListCost(shop: shop, layout: workspace.listLayout)
+        XCTAssertEqual(explicitZero.missing, 1)
+        XCTAssertTrue(explicitZero.breakdown.contains(moneyText(pesos(0))))
+    }
+
     func testHalfPickedGroceryKeepsOneRemainderAndCountsEachMissingItemOnce() throws {
         var shop = ShoppingLedger(basis: .init(cap: price(4_000), currency: .usd, knownFees: price(100)))
         let apples = try shop.addManualLine(name: "Apples", quantity: quantity(4))
@@ -29,6 +53,8 @@ import XCTest
         let uncertain = ListCost(shop: shop, layout: workspace.listLayout)
         XCTAssertEqual(uncertain.missing, 3)
         XCTAssertEqual(uncertain.subtotal, price(2_300))
+        XCTAssertEqual(uncertain.marginBeforeUnknowns, price(1_600))
+        XCTAssertEqual(uncertain.breakdown, listCostFormat("Estimates entered for items left · %@", moneyText(price(2_300))))
         try shop.recordPickedPrice(lineID: apples, expectedRevision: shop.revisionID,
                                    total: price(2_000), membership: true, weighted: false, conditionsConfirmed: true,
                                    discount: price(200))
@@ -37,6 +63,7 @@ import XCTest
         XCTAssertEqual(cost.remaining, price(2_300))
         XCTAssertEqual(cost.subtotal, price(4_100))
         XCTAssertEqual(cost.overage, price(200))
+        XCTAssertNil(cost.marginBeforeUnknowns)
         XCTAssertEqual(cost.rows.filter(\.needsPrice).map(\.line.name), ["Milk", "Eggs"])
         XCTAssertEqual(cost.rows.count, 4)
         try shop.pickPart(lineID: apples, amount: Rational(2), expectedRevision: shop.revisionID)

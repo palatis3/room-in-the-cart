@@ -51,6 +51,7 @@ struct TonightEntry: View {
     @State private var returnToIdea: UUID?
     @State private var showAllIdeas = false
     @State private var ideaQuery = ""
+    @State private var ideaFilter: TonightMealModel.IdeaFilter = .all
     private static let initialIdeaCount = 4
     @AccessibilityFocusState private var focusedIdea: UUID?
     @State private var loadedScope: Scope?
@@ -142,6 +143,12 @@ struct TonightEntry: View {
         let inventory: UUID
         let ledger: UUID
         let generation: UUID
+        var accessGeneration: UUID?
+        var householdGeneration: UUID?
+
+        var tasteScope: TonightProductMemory.Scope {
+            .init(ledger: ledger, pantry: inventory, owner: adult.mealFeedbackOwner)
+        }
     }
     struct DiscoveryRead: Equatable {
         let scope: Scope
@@ -178,14 +185,15 @@ struct TonightEntry: View {
     private var currentAdult: CapturePrivateIdentity? {
         guard scene == .active, UIApplication.shared.isProtectedDataAvailable,
               UIApplication.shared.applicationState == .active,
-              child?.presented != true, household.projection?.grantId == nil else { return nil }
+              !household.guardianChildOnly, child?.presented != true, household.projection?.grantId == nil else { return nil }
         return CapturePrivateIdentity.current(access: access, household: household)
     }
     private var scope: Scope? {
         guard let adult = currentAdult,
               let inventory = pickup.sourceWorkspaceID, let ledgerID = ledger.sourceWorkspaceID,
               pickup.pantryRouteAvailable else { return nil }
-        return Scope(adult: adult, inventory: inventory, ledger: ledgerID, generation: pickup.privatePantryGeneration)
+        return Scope(adult: adult, inventory: inventory, ledger: ledgerID, generation: pickup.privatePantryGeneration,
+                     accessGeneration: access.generation, householdGeneration: household.generation)
     }
     private var recipeAuthor: CapturePrivateIdentity? {
         guard ledger.ready, ledger.sourceWorkspaceID != nil, !ledger.hasPendingLedgerDeletion else { return nil }
@@ -360,6 +368,7 @@ struct TonightEntry: View {
                 readInterrupted = false
                 showAllIdeas = false
                 ideaQuery = ""
+                ideaFilter = .all
                 closeRecipe()
                 recipeToMatch = nil
                 groceryRoute = nil; groceryReturn = nil
@@ -662,7 +671,9 @@ struct TonightEntry: View {
     @ViewBuilder private func discoveryList(catalogOnly: Bool) -> some View {
         if catalogOnly || currentDiscoveryRead {
             let ideas = discoveryCollection == .cookbook ? model.pantryIdeas : model.discoveryIdeas
-            let collection = catalogOnly ? recipesBeforePantrySetup : ideas.map { $0.review.recipe }
+            let filter: TonightMealModel.IdeaFilter = catalogOnly || model.batch != nil ||
+                (ideaFilter == .different && model.input?.dinnerTaste == nil) ? .all : ideaFilter
+            let collection = catalogOnly ? recipesBeforePantrySetup : ideas.filter(filter.includes).map { $0.review.recipe }
             let recipes = collection.filter { $0.matchesRecipeSearch(ideaQuery) }
             if model.batch != nil {
                 Section(tonightText("Selected batch")) {
@@ -705,7 +716,18 @@ struct TonightEntry: View {
                         .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 8))
                 }
             }
-            if recipes.isEmpty && !ideaQuery.isEmpty {
+            if !catalogOnly, model.batch == nil, let original = scope, let input = model.input {
+                Section {
+                    DinnerTasteControls(filter: $ideaFilter, taste: input.dinnerTaste) { change in
+                        changeTaste(change, input: input, original: original)
+                    }.onChange(of: ideaFilter) { _, _ in showAllIdeas = false }
+                    if filter != .all && recipes.isEmpty {
+                        Text(tasteText("No ideas match this filter.")).foregroundStyle(Theme.secondary)
+                        Button(tasteText("Clear filter")) { ideaFilter = .all }.frame(minHeight: 44)
+                    }
+                }.listRowBackground(Theme.surface)
+            }
+            if recipes.isEmpty && !ideaQuery.isEmpty && filter == .all {
                 Section {
                     DinnerBanner(tonightText("No matching recipes"),
                                  detail: pantryMealText("Try one ingredient or clear your search."), pose: .search)
@@ -750,9 +772,9 @@ struct TonightEntry: View {
                 }.listRowBackground(Theme.surface)
             }
             if model.batch == nil, !catalogOnly {
-                PantryIdeaAssistance(model: model, current: { currentDiscoveryRead && scope != nil },
+                PantryIdeaAssistance(model: model, current: { currentDiscoveryRead && scope != nil && !ledger.hasPendingPantryProjection },
                                      open: { ideaQuery = ""; discoveryRecipeID = $0 }) {
-                    discoveryActions(empty: collection.isEmpty && ideaQuery.isEmpty)
+                    discoveryActions(empty: ideas.isEmpty && ideaQuery.isEmpty)
                 }
             }
             libraryLink
@@ -861,8 +883,65 @@ struct TonightEntry: View {
                 }
             }
             if bundled { CatalogRecipeBookmarkButton(recipe: recipe) }
+            if !catalogOnly, model.batch == nil, let idea, idea.review.eligibility.eligible,
+               let original = scope, let input = model.input, input.dinnerTaste != nil {
+                let less = idea.tasteReason == .lessOften
+                Button {
+                    guard let digest = try? model.bindingDigest(recipe) else {
+                        message = tasteText("Couldn’t change the order. Refresh and try again.")
+                        return
+                    }
+                    changeTaste(less ? .restore(recipe.id, digest: digest) : .less(recipe.id, digest: digest),
+                                input: input, original: original)
+                } label: {
+                    Label(tasteText(less ? "Show as usual" : "Show less often"),
+                          systemImage: less ? "arrow.uturn.backward" : "minus.circle")
+                        .font(.subheadline.weight(.semibold))
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityValue(Text(verbatim: recipe.title))
+                .accessibilityIdentifier("pantryMeals.lessOften." + recipe.id.uuidString)
+                .disabled(model.busy || ledger.saving || pickup.saving)
+            }
         }.id(recipe.id)
             .listRowInsets(EdgeInsets(top: 10, leading: 15, bottom: 8, trailing: 15))
+    }
+
+    @MainActor private func changeTaste(_ change: DinnerTaste.Change, input: TonightMealModel.Input, original: Scope) {
+        guard let previous = input.dinnerTaste, scope == original else { return }
+        do {
+            let next = try productMemoryStore.changeTaste(previous, change: change, scope: original.tasteScope) {
+                scope == original && loadedScope == original && canLoadRecipes && currentDiscoveryRead &&
+                ledger.revision == input.ledgerRevision && !ledger.hasPendingLedgerDeletion &&
+                !ledger.hasPendingPantryProjection && !pickup.saving && !model.busy && !applying &&
+                model.input == input
+            }
+            localProductGeneration = productMemoryStore.generation
+            let notice: String
+            switch change {
+            case .reset: ideaFilter = .all; notice = tasteText("Idea order reset.")
+            case .useSaved: notice = tasteText("Personal sorting restored.")
+            case .less: notice = tasteText("You’ll see this dinner less often.")
+            case .restore: notice = tasteText("This dinner is back in its usual order.")
+            }
+            UIAccessibility.post(notification: .announcement, argument: notice)
+            Task { @MainActor in
+                guard scope == original else { return }
+                await refresh()
+                guard scope == original, model.input?.dinnerTaste == next else { return }
+                switch change {
+                case let .less(id, _), let .restore(id, _):
+                    if ideaFilter != .different { returnToIdea = id }
+                default: break
+                }
+            }
+        } catch {
+            message = tasteText("Couldn’t change the order. Refresh and try again.")
+            requestedSection = .saved
+        }
     }
 
     private func groupTitle(_ readiness: TonightMealModel.PantryIdeaReadiness) -> String {
@@ -1573,6 +1652,9 @@ struct TonightEntry: View {
                                                        confirmedPacks: packs)
                 let owner = original.adult.mealFeedbackOwner
                 input.feedbackOwner = owner
+                if pantryDiscovery && model.batch == nil && !ledger.hasPendingLedgerDeletion && !ledger.hasPendingPantryProjection {
+                    input.dinnerTaste = try? productMemoryStore.taste(original.tasteScope)
+                }
                 input.rememberedProducts = (try? PantryDigestStore.shared.recipeProductMemory.records(
                     .init(ledger: original.ledger, pantry: original.inventory, owner: owner), in: pantryDiscovery ? nil : workspace)) ?? []
                 readBasis = input.basis

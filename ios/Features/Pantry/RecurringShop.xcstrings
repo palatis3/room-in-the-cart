@@ -901,6 +901,227 @@
           }
         }
       }
+    },
+    "Check repeat groceries": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check repeat groceries"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar compras frecuentes"
+          }
+        }
+      }
+    },
+    "Household · See what’s due, skip this trip or choose when to check again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Household · See what’s due, skip this trip or choose when to check again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hogar · Revisa qué te puede faltar, omítelo en esta compra o elige cuándo volver a revisarlo."
+          }
+        }
+      }
+    },
+    "Ask again later": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask again later"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a preguntar después"
+          }
+        }
+      }
+    },
+    "Ask again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a preguntar"
+          }
+        }
+      }
+    },
+    "Check dates saved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check dates saved"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fechas de revisión guardadas"
+          }
+        }
+      }
+    },
+    "Skipping needs a list. Add an item to start one or choose a date to check again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipping needs a list. Add an item to start one or choose a date to check again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para omitir un producto en esta compra, agrega otro a la lista o elige una fecha para volver a revisarlo."
+          }
+        }
+      }
+    },
+    "Check %@ again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check %@ again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a revisar %@"
+          }
+        }
+      }
+    },
+    "To check for this trip · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To check for this trip · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por revisar en esta compra · %@"
+          }
+        }
+      }
+    },
+    "Ask again on %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask again on %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a preguntar el %@"
+          }
+        }
+      }
+    },
+    "Your shopping list stays unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your shopping list stays unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu lista de compras queda igual."
+          }
+        }
+      }
+    },
+    "Skip applies to this list. A date pauses checks across your lists. Undecided items stay unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip applies to this list. A date pauses checks across your lists. Undecided items stay unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si omites un producto, solo se omite en esta lista. Si eliges una fecha, se pausa la revisión en todas tus listas. Los productos sin decidir quedan igual."
+          }
+        }
+      }
+    },
+    "Next deferred check · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next deferred check · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Próxima revisión aplazada · %@"
+          }
+        }
+      }
+    },
+    "Check again later": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check again later"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a revisar después"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

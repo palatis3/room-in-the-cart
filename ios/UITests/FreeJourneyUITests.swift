@@ -607,6 +607,34 @@ import XCTest
         XCTAssertFalse(pack.exists)
     }
 
+    func testUnmatchedFoodsSuggestAnOptionalFourthFoodWithoutReplacingTheOriginals() {
+        launch(reset: true)
+        tap(app.pantryTab)
+        tap(app.buttons["three.start"])
+        let names = ["Sliced bread", "Shredded cabbage", "Peas"]
+        for (index, name) in names.enumerated() {
+            let field = app.textFields["three.food.\(index)"]
+            tap(field)
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            field.typeText(name)
+            tap(app.buttons["Done"].firstMatch)
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        }
+        tap(app.buttons["three.find"])
+        let question = app.staticTexts["three.recovery.question"]
+        reveal(question)
+        XCTAssertTrue(question.label.localizedCaseInsensitiveContains("eggs"))
+        XCTAssertFalse(app.buttons["three.review"].exists)
+        tap(app.buttons["three.recovery.skip"])
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        tap(app.buttons["three.edit"])
+        for (index, name) in names.enumerated() {
+            let field = app.textFields["three.food.\(index)"]
+            reveal(field)
+            XCTAssertEqual(field.value as? String, name)
+        }
+    }
+
     func testTwoFoodsOfferDinnerBeforeSetupWithoutAnAmountOrAThirdFood() {
         launch(reset: true)
         tap(app.pantryTab)

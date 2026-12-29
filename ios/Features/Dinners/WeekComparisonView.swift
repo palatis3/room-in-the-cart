@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreDomain
+import UIKit
 
 func weekPlanText(_ key: String) -> String { String(localized: String.LocalizationValue(key), table: "WeekComparison") }
 func weekPlanFormat(_ key: String, _ arguments: CVarArg...) -> String {
@@ -14,7 +15,7 @@ struct WeekComparisonLink: View {
     var body: some View {
         DinnerDecisionButton(model: model, title: HouseholdTool.weekPlans.title,
             identifier: "dinner.weekPlans", systemImage: HouseholdTool.weekPlans.symbol,
-            detail: weekPlanText(model.paid ? "Compare cost and prep for four nights." : "Try a change to one night with your own recipes.")) {
+            detail: model.paid ? kitchenPlanText("Suggest four dinners using your pantry, prices and open nights.") : weekPlanText("Try a change to one night with your own recipes.")) {
             WeekComparisonView(model: model, shop: shop, start: start)
         }.disabled(!model.editable)
     }
@@ -78,8 +79,17 @@ private struct WeekComparisonView: View {
     @State private var edited = Set<Int>()
     @State private var message: String?
     @State private var searching = false
+    @State private var rejectedCap: String?
     @State private var manual = false
-    private enum Step { case setup, prices, results }
+    @State private var kitchenFoods: [DinnerKitchenFood] = []
+    @State private var kitchenBasis: DinnerPantrySupply.Basis?
+    @State private var confirmedFoods: Set<UUID> = []
+    @State private var checkedPantry = false
+    private var reviewedFoods: [DinnerKitchenFood] { kitchenFoods.filter { confirmedFoods.contains($0.id) } }
+    @State private var checklist: DinnerKitchenChecklist?
+    @State private var checkedRows = Set<DinnerKitchenChecklist.Row.ID>()
+    @State private var copied = false
+    private enum Step { case setup, prices, results, reviewChecklist, checklist }
     @State private var step = Step.setup
     @FocusState private var field: String?
     @AccessibilityFocusState private var headingFocused: Bool
@@ -103,7 +113,9 @@ private struct WeekComparisonView: View {
     }
 
     private var current: Bool {
-        opening.matches(model) && revision == (model.store as? LedgerModel)?.revision &&
+        guard let ledger = model.store as? LedgerModel, !ledger.hasPendingPantryProjection,
+              !ledger.hasPendingLedgerDeletion else { return false }
+        return opening.matches(model) && revision == ledger.revision &&
         pickup.ready && !pickup.hasPendingSave && !pickup.saving &&
         pickup.journeys.first(where: { $0.id == opening.shopID })?.closedAt == nil && (!paid || model.paid)
     }
@@ -142,15 +154,31 @@ private struct WeekComparisonView: View {
                     .accessibilityFocused($messageFocused)
                     .task(id: message) { messageFocused = true }
                     .id("weekPlans.error")
+                if let rejectedCap, rejectedCap == budget, step == .setup || step == .prices {
+                    Button(kitchenPlanText("Compare without this cap")) {
+                        budget = ""
+                        compare()
+                    }
+                    .accessibilityIdentifier("weekPlans.retryUncapped")
+                }
             }
             switch step {
             case .setup: setup(shop)
             case .prices: priceReview(shop)
             case .results: results
+            case .reviewChecklist, .checklist:
+                if let checklist { shoppingChecklist(checklist) }
             }
             DinnerFeedback(model: model)
         }
         .id(step)
+        .onChange(of: selected) { _, _ in clearKitchen() }
+        .onChange(of: pickup.pantrySnapshot?.state) { _, _ in
+            if checkedPantry { restartKitchen() }
+        }
+        .onChange(of: pickup.privatePantryGeneration) { _, _ in
+            if checkedPantry { restartKitchen() }
+        }
         .scrollDismissesKeyboard(.interactively)
         .keyboardDoneAction(visible: field != nil, title: ledgerText("Done")) { field = nil }
         .disabled(searching)
@@ -168,6 +196,8 @@ private struct WeekComparisonView: View {
         case .setup: title = weekPlanText(paid ? "Pick four nights" : "Try one night")
         case .prices: title = dinnerPlanText("Review groceries and prices")
         case .results: title = weekPlanText(paid ? "Your two plans" : "One night, two dinners")
+        case .reviewChecklist: title = kitchenPlanText("Review what to buy")
+        case .checklist: title = kitchenPlanText("Four dinners · shopping checklist")
         }
         return DinnerBanner(title, detail: dinnerListCaption(dinnerDestinationLabel(shop, in: model.workspace)),
             pose: step == .setup ? .date : step == .prices ? .math : .basket, acknowledgement: dates.count)
@@ -208,6 +238,7 @@ private struct WeekComparisonView: View {
 
     @ViewBuilder private func setup(_ shop: ShoppingLedger) -> some View {
         if library.count >= 2 {
+            if paid && pickup.pantryIsActive { kitchenSetup(shop) }
             nights(shop)
             limits(shop)
             recipeSelection
@@ -226,6 +257,73 @@ private struct WeekComparisonView: View {
                 }
                 manualButton
             }
+        }
+    }
+
+    private func clearKitchen() {
+        kitchenBasis = nil
+        kitchenFoods = []
+        confirmedFoods = []
+        checkedPantry = false
+    }
+
+    private func readKitchen(_ shop: ShoppingLedger) throws -> DinnerPantrySupply.Snapshot {
+        guard current, paid, model.paid, pickup.recoveryLedger === model.store,
+              let supply = try DinnerPantrySupply.read(pickup: pickup, workspaceID: model.localIdeaWorkspaceID,
+                  linkedWorkspaceID: pickup.recoveryLedger?.sourceWorkspaceID, shopID: shop.id)
+        else { throw DinnerPlanningError.stalePreview }
+        return supply
+    }
+
+    private func verifyKitchen() throws {
+        guard !confirmedFoods.isEmpty else { return }
+        guard let shop = model.shop, let kitchenBasis, try readKitchen(shop).basis == kitchenBasis else {
+            throw DinnerPlanningError.stalePreview
+        }
+    }
+
+    private func checkKitchen(_ shop: ShoppingLedger) {
+        clearKitchen()
+        message = nil
+        do {
+            let supply = try readKitchen(shop)
+            let existing = Set(shop.lines.filter { !$0.isTrashed && !$0.isHandled }.map { DinnerKitchenFood.key($0.name) })
+            kitchenFoods = DinnerKitchenFood.candidates(recipes: recipes, supply: supply,
+                profile: model.mealPreferences, excluding: existing)
+            kitchenBasis = supply.basis
+            checkedPantry = true
+        } catch { message = kitchenPlanText("Reopen your pantry to check current amounts. You can still compare without them.") }
+    }
+
+    private func kitchenSetup(_ shop: ShoppingLedger) -> some View {
+        Section {
+            if checkedPantry {
+                if kitchenFoods.isEmpty {
+                    Text(kitchenPlanText("No measured matches outside your current list. You can still compare by cost and time."))
+                } else {
+                    Text(kitchenPlanText("Confirm the form and available amount for each recipe. Leave anything uncertain off."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                    ForEach(kitchenFoods) { food in
+                        Toggle(isOn: Binding(get: { confirmedFoods.contains(food.id) }, set: { use in
+                            if use { confirmedFoods.insert(food.id) } else { confirmedFoods.remove(food.id) }
+                        })) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(verbatim: food.name + " · " + dinnerQuantity(food.free)).font(.headline)
+                                Text(verbatim: food.titles.joined(separator: " · ")).font(.subheadline)
+                            }
+                        }.toggleStyle(LabeledRowToggleStyle())
+                        .accessibilityIdentifier("weekPlans.food." + food.id.uuidString)
+                    }
+                }
+                Button(kitchenPlanText("Compare without pantry matches")) { clearKitchen() }
+            } else {
+                Button(kitchenPlanText("Check my pantry for four dinners")) { checkKitchen(shop) }
+                    .accessibilityIdentifier("weekPlans.kitchen")
+            }
+        } header: {
+            DinnerSectionTitle(kitchenPlanText("Use food at home"), symbol: "refrigerator")
+        } footer: {
+            Text(kitchenPlanText("Only available amounts count. Your existing list and food set aside stay separate."))
         }
     }
 
@@ -285,6 +383,10 @@ private struct WeekComparisonView: View {
     private func limits(_ shop: ShoppingLedger) -> some View {
         let currency = shop.basis.currency.rawValue
         return Section {
+            if paid {
+                Text(kitchenPlanText("The cap covers the full list before subtracting pantry food. Check what you still need after comparing."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            }
             input(weekPlanFormat("Grocery cap (%@, optional)", currency), id: "cap", text: $budget)
             DisclosureGroup(weekPlanText("Fees, tax and deposits")) {
                 if let fees = shop.basis.knownFees {
@@ -341,7 +443,8 @@ private struct WeekComparisonView: View {
     }
 
     private var compareButton: some View {
-        Button(weekPlanText(paid ? "Compare plans" : "Compare one night")) { compare() }
+        Button(confirmedFoods.isEmpty ? weekPlanText(paid ? "Compare plans" : "Compare one night") :
+               kitchenPlanText("Suggest my week")) { compare() }
             .buttonStyle(PrimaryAction())
             .disabled(!model.editable || dates.count != needed || selected.count < (paid && !allowRepeats ? 4 : 2))
             .accessibilityIdentifier("weekPlans.compare")
@@ -374,6 +477,11 @@ private struct WeekComparisonView: View {
     }
 
     private func open(_ destination: Step) {
+        if destination != .checklist {
+            checklist = nil
+            checkedRows = []
+            copied = false
+        }
         field = nil
         message = nil
         model.clearErrorAfterSuccessfulReview()
@@ -403,11 +511,16 @@ private struct WeekComparisonView: View {
                     Text(weekPlanText("Lock a night to keep it in both plans. Swapping a dinner changes only this plan and reprices the whole basket."))
                 }
             }
+            if paid && !confirmedFoods.isEmpty { kitchenBalances(plan) }
             groceryRows(plan)
             Section {
                 if paid {
-                    Button(weekPlanText("Review four dinners")) {
-                        guard current, model.editable, model.prepareWeek(plan, pickup: pickup) else { return }
+                    Button(confirmedFoods.isEmpty ? weekPlanText("Review four dinners") :
+                           kitchenPlanText("Review dinners with full recipe amounts")) {
+                        guard current, model.editable else { return }
+                        do { try verifyKitchen() } catch { restartKitchen(); return }
+                        guard model.prepareWeek(plan, pickup: pickup,
+                            pantryBasis: confirmedFoods.isEmpty ? nil : kitchenBasis) else { return }
                         advance?()
                     }.buttonStyle(PrimaryAction()).disabled(!model.editable)
                         .accessibilityIdentifier("weekPlans.review")
@@ -426,6 +539,7 @@ private struct WeekComparisonView: View {
         let title: String
         if !paid { title = plan.recipes[0].title }
         else if edited.contains(index) { title = weekPlanText("Edited plan") }
+        else if index == 0 && !confirmedFoods.isEmpty { title = kitchenPlanText("Pantry suggestion") }
         else if index == 0 { title = weekPlanText(plan.review.unpriced == 0 ? "Lowest known cost" : "Cost first") }
         else { title = weekPlanText(plan.review.prepMinutes == nil ? "Prep first" : "Least prep") }
         return Button {
@@ -520,6 +634,133 @@ private struct WeekComparisonView: View {
         .padding(.vertical, 4)
     }
 
+    private func restartKitchen() {
+        clearKitchen()
+        plans = []
+        open(.setup)
+        message = kitchenPlanText("Your pantry changed. Check your matches again.")
+    }
+
+    @ViewBuilder private func kitchenBalances(_ plan: WeekComparison.Plan) -> some View {
+        let balances = reviewedFoods.compactMap { try? $0.balance(for: plan.recipes) }
+        let other = DinnerKitchenWeek.otherNeeds(plan, foods: reviewedFoods)
+        Section {
+            if balances.isEmpty {
+                Text(kitchenPlanText("These dinners use none of the foods you confirmed."))
+            }
+            ForEach(balances) { row in
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(verbatim: row.food.name).font(.headline)
+                    Text(kitchenPlanFormat("%@ needed · %@ available", dinnerQuantity(row.needed), dinnerQuantity(row.food.free)))
+                    Text(row.gap.amount == .zero ? kitchenPlanText("Enough for these dinners") :
+                        kitchenPlanFormat("Still needed · %@", dinnerQuantity(row.gap)))
+                        .fontWeight(.semibold)
+                    if let (packs, price) = try? row.packEstimate(lines: plan.lines, recipes: plan.recipes) {
+                        Text(kitchenPlanFormat("For the shortage · %lld packs · %@", packs, dinnerMoney(price)))
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if !other.isEmpty {
+                DisclosureGroup(kitchenPlanText("Other ingredients to check")) {
+                    ForEach(other) { item in
+                        DinnerAmountRow(item.name, value: dinnerQuantity(item.amount, named: item.name))
+                    }
+                }
+            }
+            if !balances.isEmpty {
+                Button(kitchenPlanText("Review what to buy")) {
+                    guard let review = try? currentChecklist() else { restartKitchen(); return }
+                    open(.reviewChecklist)
+                    checklist = review
+                }.buttonStyle(PrimaryAction()).disabled(!model.editable)
+                    .accessibilityIdentifier("weekPlans.checklist.review")
+            }
+        } header: {
+            DinnerSectionTitle(kitchenPlanText("Across four nights"), symbol: "basket")
+        } footer: {
+            Text(kitchenPlanText("The checklist subtracts food at home. Saving dinners separately keeps full recipe amounts and prices on your list."))
+        }
+        .accessibilityIdentifier("weekPlans.kitchenBalances")
+    }
+
+    private func currentChecklist() throws -> DinnerKitchenChecklist {
+        guard current, model.editable, !searching, let shop = model.shop, let kitchenBasis,
+              plans.indices.contains(active), !confirmedFoods.isEmpty,
+              confirmedFoods == Set(reviewedFoods.map(\.id)) else { throw DinnerPlanningError.stalePreview }
+        let plan = plans[active]
+        let meals = try model.currentMeals(pickup: pickup)
+        let nights = Set(week(shop).filter { isOpen($0, meals: meals) }.map(\.day))
+        guard Set(plan.days) == dates, dates.isSubset(of: nights) else { throw DinnerPlanningError.stalePreview }
+        return try DinnerKitchenChecklist.make(plan: plan, selected: recipes, confirmed: reviewedFoods,
+            supply: readKitchen(shop), basis: kitchenBasis, workspace: model.workspace,
+            access: model.access(for: shop.id), phase: model.phaseProvider(shop.id),
+            now: model.clock(), lunchName: dinnerPlanText("Reserved lunch"))
+    }
+
+    @ViewBuilder private func shoppingChecklist(_ review: DinnerKitchenChecklist) -> some View {
+        Section {
+            Text(verbatim: review.recipes.map(\.title).joined(separator: " · "))
+            Text(verbatim: review.priceLabel).font(.headline).monospacedDigit()
+            if review.missing > 0 {
+                Text(weekPlanFormat("Missing prices or quantities · %lld", Int64(review.missing)))
+                    .foregroundStyle(Theme.warning)
+            }
+            Text(kitchenPlanText("Excludes existing list items, fees and tax. Check unknown amounts and prices."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+        }
+        if step == .reviewChecklist {
+            Section {
+                ForEach(review.balances) { row in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: row.food.name).font(.headline)
+                        Text(kitchenPlanFormat("%@ needed · %@ available", dinnerQuantity(row.needed), dinnerQuantity(row.food.free)))
+                        Text(row.gap.amount == .zero ? kitchenPlanText("Enough for these dinners") :
+                            kitchenPlanFormat("Still needed · %@", dinnerQuantity(row.gap)))
+                    }.accessibilityElement(children: .combine)
+                }
+            } header: { DinnerSectionTitle(kitchenPlanText("Use food at home"), symbol: "refrigerator") }
+        }
+        Section {
+            if review.rows.isEmpty { Text(kitchenPlanText("Enough for these dinners")) }
+            ForEach(review.rows) { row in
+                if step == .reviewChecklist {
+                    Text(verbatim: row.text)
+                } else {
+                    Toggle(isOn: Binding(get: { checkedRows.contains(row.id) }, set: { checked in
+                        if checked { checkedRows.insert(row.id) } else { checkedRows.remove(row.id) }
+                        copied = false
+                    })) { Text(verbatim: row.text) }.toggleStyle(LabeledRowToggleStyle())
+                }
+            }
+        } header: {
+            DinnerSectionTitle(kitchenPlanText("Groceries to buy"), symbol: "basket")
+        } footer: {
+            Text(kitchenPlanText("Checkmarks last until you leave this checklist. Copy it before going back. No food is reserved and no dinners or list changes are saved."))
+        }
+        Section {
+            if step == .reviewChecklist {
+                Button(kitchenPlanText("Use this checklist")) {
+                    guard let fresh = try? currentChecklist(), fresh == review else { restartKitchen(); return }
+                    open(.checklist)
+                }.buttonStyle(PrimaryAction()).accessibilityIdentifier("weekPlans.checklist.confirm")
+            } else if !review.rows.isEmpty {
+                Button(kitchenPlanText("Copy checklist on this iPhone")) {
+                    guard let fresh = try? currentChecklist(), fresh == review else { restartKitchen(); return }
+                    UIPasteboard.general.setItems([["public.utf8-plain-text": fresh.text(checked: checkedRows)]],
+                        options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
+                    copied = true
+                }.buttonStyle(PrimaryAction()).accessibilityIdentifier("weekPlans.checklist.copy")
+                if copied {
+                    Label(kitchenPlanText("Copied on this iPhone for five minutes."), systemImage: "checkmark.circle")
+                        .accessibilityAddTraits(.updatesFrequently)
+                }
+            }
+            Button(kitchenPlanText("Back to dinner plans")) { open(.results) }
+                .accessibilityIdentifier("weekPlans.checklist.back")
+        }
+    }
+
     private func groceryRows(_ plan: WeekComparison.Plan) -> some View {
         Section {
             DinnerAmountRow(weekPlanText("Priced groceries"), value: dinnerMoney(plan.subtotal))
@@ -589,7 +830,9 @@ private struct WeekComparisonView: View {
         guard current, model.paid == paid, model.editable, !searching, let shop = model.shop else { return }
         field = nil
         message = nil
+        rejectedCap = nil
         do {
+            do { try verifyKitchen() } catch { restartKitchen(); return }
             let available = try model.currentMeals(pickup: pickup)
             let openDays = Set(week(shop).filter { isOpen($0, meals: available) }.map(\.day))
             guard dates.isSubset(of: openDays) else {
@@ -618,19 +861,38 @@ private struct WeekComparisonView: View {
             let portions = try Rational(Int64(lunch)), repeats = allowRepeats
             let workspace = model.workspace, access = try model.access(for: shop.id)
             let now = model.clock(), began = startedAt
+            let confirmed = reviewedFoods
             message = nil
             searching = true
             Task {
                 defer { searching = false }
                 do {
                     let choices = try await Task.detached(priority: .userInitiated) {
-                        try WeekComparison.compare(days: days, recipes: recipes, prep: times, lunch: portions,
-                            allowRepeats: repeats, locks: pins, foods: inputs, cap: cap, charges: extra,
-                            workspace: workspace, access: access, startedAt: began, now: now)
+                        func compareLocked(_ locked: [Int: UUID]) throws -> [WeekComparison.Plan] {
+                            try WeekComparison.compare(days: days, recipes: recipes, prep: times, lunch: portions,
+                                allowRepeats: repeats, locks: locked, foods: inputs, cap: cap, charges: extra,
+                                workspace: workspace, access: access, startedAt: began, now: now)
+                        }
+                        var defaults = try compareLocked(pins)
+                        guard !confirmed.isEmpty, !swapping, defaults.count == 2 else { return defaults }
+                        var candidates = defaults
+                        if let proposal = try DinnerKitchenWeek.propose(recipes: recipes, foods: confirmed,
+                            pins: pins, repeats: repeats, lunch: portions),
+                           let priced = try compareLocked(proposal).first { candidates.append(priced) }
+                        if let preferred = try DinnerKitchenWeek.preferred(candidates, foods: confirmed) {
+                            defaults[0] = preferred
+                        }
+                        return defaults
                     }.value
-                    guard current, model.paid == paid, model.editable else { return }
+                    guard current, model.paid == paid, model.editable, reviewedFoods == confirmed else { return }
+                    do { try verifyKitchen() } catch { restartKitchen(); return }
                     guard choices.count == 2 else {
-                        message = weekPlanText("No plan fits. Check your cap, selected recipes and lunch portions.")
+                        if paid && cap != nil && !confirmed.isEmpty && !swapping {
+                            rejectedCap = budget
+                            message = kitchenPlanText("No match with these settings. The cap uses full prices before pantry deductions. Try comparing without it to see what you still need.")
+                        } else {
+                            message = weekPlanText("No plan fits. Check your cap, selected recipes and lunch portions.")
+                        }
                         return
                     }
                     if swapping {

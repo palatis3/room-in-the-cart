@@ -19,6 +19,11 @@ struct GuestErrandView: View {
     @State private var link: URL?
     @State private var answers: [GuestErrandAnswer]?
     @State private var selected: Set<UUID> = []
+    @Environment(\.scenePhase) private var scene
+    @State private var visible = false
+    @State private var refresh = GuestErrandRefresh()
+    @State private var partials: [UUID: String] = [:]
+    @State private var noneFound: Set<UUID> = []
     @State private var busy = false
     @State private var status: String?
 
@@ -46,6 +51,13 @@ struct GuestErrandView: View {
         guard current, let shop = model.shop, shop.revisionID == revision else { return nil }
         let excluded = pantry.status(in: shop, ledger: model).excludedFromBuying
         return GuestErrandItem.preview(in: shop, ids: ids, excluding: excluded)
+    }
+
+    private var foreground: Bool { visible && scene == .active && current }
+    private var waitingRevision: UUID? {
+        guard foreground, let ticket, !refresh.paused, answers == nil,
+              ticket.revision == model.shop?.revisionID else { return nil }
+        return ticket.revision
     }
 
     var body: some View {
@@ -78,14 +90,38 @@ struct GuestErrandView: View {
         .privacySensitive()
         .navigationTitle(errandText("Helper link"))
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: waitingRevision) { await refreshWhileWaiting() }
+        .onDisappear { visible = false }
+        .onChange(of: current) { _, allowed in
+            if allowed { loadTicket() } else { resetReview() }
+        }
         .onAppear {
-            guard current else { return }
-            do {
-                let stored = try vault.current()
-                if stored != ticket { resetReview() }
-                ticket = stored
+            visible = true
+            loadTicket()
+        }
+    }
+
+    private func refreshWhileWaiting() async {
+        guard let ticket, waitingRevision != nil else { return }
+        while refresh.enabled && ticket.expires > Date() {
+            do { try await Task.sleep(for: .seconds(GuestErrandRefresh.interval)) }
+            catch { return }
+            guard !Task.isCancelled, self.ticket == ticket, waitingRevision == ticket.revision else { return }
+            if refresh.reserve(visible: foreground, waiting: answers == nil, busy: busy, expires: ticket.expires, now: Date()) {
+                await perform(.review, ticket)
             }
-            catch { status = errandText("Unlock this iPhone and try again.") }
+        }
+    }
+
+    private func loadTicket() {
+        guard current else { return }
+        do {
+            let stored = try vault.current()
+            if stored != ticket { resetReview() }
+            ticket = stored
+        } catch {
+            resetReview()
+            status = errandText("Unlock this iPhone and try again.")
         }
     }
 
@@ -96,25 +132,13 @@ struct GuestErrandView: View {
             Section {
                 Text(ticket.expires, style: .time)
             } header: { Text(errandText("Expires at")) }
-            if let answers {
-                Text(errandText("Confirm what the helper picked up. Only the Found items you select will be checked off. All other items stay open."))
-                ForEach(items.indices, id: \.self) { index in
-                    let id = ticket.ids[index]
-                    let label = items[index].label
-                    switch answers[index] {
-                    case .found:
-                        Toggle(isOn: Binding(get: { selected.contains(id) }, set: { on in
-                            if on { selected.insert(id) } else { selected.remove(id) }
-                        })) { Text(verbatim: label + " · " + errandText("Found")) }
-                        .disabled(busy)
-                    case .short: Text(verbatim: label + " · " + errandText("Short"))
-                    case .skipped: Text(verbatim: label + " · " + errandText("Skipped"))
-                    }
-                }
-                Button(errandText("Check selected items and close")) {
-                    Task { await perform(.accept, ticket) }
-                }.disabled(selected.isEmpty || !writable || busy)
+            if let answers, answers.count == items.count {
+                replyRows(answers, ticket: ticket, items: items)
             } else {
+                Text(errandText(refresh.enabled
+                    ? "Checking every 30 seconds while this screen is open, up to ten times."
+                    : "Automatic checks stopped. Check for a reply when you’re ready."))
+                    .font(.footnote)
                 ForEach(items.indices, id: \.self) { index in Text(verbatim: items[index].label) }
                 if let link {
                     ShareLink(item: link) { Label(errandText("Share helper link"), systemImage: "square.and.arrow.up") }
@@ -126,11 +150,92 @@ struct GuestErrandView: View {
         } else {
             Text(errandText("The list changed. Withdraw this link and review the groceries again."))
         }
-        Button(errandText("Check for a reply")) { Task { await perform(.review, ticket) } }.disabled(busy)
+        if answers == nil || ticket.expires <= now {
+            Button(errandText("Check for a reply")) { Task { await perform(.review, ticket) } }.disabled(busy)
+        }
+    }
+
+    @ViewBuilder private func replyRows(_ answers: [GuestErrandAnswer], ticket: GuestErrandTicket, items: [GuestErrandItem]) -> some View {
+        let packages = model.shop?.itemPackages ?? [:]
+        let valid = items.indices.allSatisfy { index in
+            let id = ticket.ids[index]
+            guard let input = partials[id] else { return true }
+            return GuestErrandPartial(items[index], packages: packages[id] ?? [])?.preview(input) != nil
+        }
+        Text(errandText("Select the items you want to check off. If your helper found less, ask how much. Enter that amount here only after you confirm it."))
+        ForEach(items.indices, id: \.self) { index in
+            let id = ticket.ids[index]
+            let item = items[index]
+            switch answers[index] {
+            case .found:
+                Toggle(isOn: Binding(get: { selected.contains(id) }, set: { on in
+                    if on { selected.insert(id) } else { selected.remove(id) }
+                })) { Text(verbatim: item.label + " · " + errandText("Found")) }
+            case .short:
+                shortRow(item, id: id, partial: GuestErrandPartial(item, packages: packages[id] ?? []))
+            case .skipped:
+                Text(verbatim: item.label + " · " + errandText("Skipped"))
+            }
+        }.disabled(!writable || busy)
+        if selected.isEmpty && partials.isEmpty {
+            Button(errandText("Close reply without changing the list")) {
+                Task { await perform(.accept, ticket, closeOnly: true) }
+            }.disabled(busy || model.hasPendingSave || model.saving)
+            .accessibilityIdentifier("guestErrand.closeUnchanged")
+        } else {
+            Button(errandText("Save picks and close reply")) {
+                Task { await perform(.accept, ticket) }
+            }.disabled(!valid || !writable || busy)
+            .accessibilityIdentifier("guestErrand.savePicks")
+        }
+    }
+
+    private enum ShortChoice { case open, none, part }
+
+    @ViewBuilder private func shortRow(_ item: GuestErrandItem, id: UUID, partial: GuestErrandPartial?) -> some View {
+        let choice = Binding<ShortChoice>(get: {
+            if partials[id] != nil { return .part }
+            return noneFound.contains(id) ? .none : .open
+        }, set: { value in
+            if value == .none { noneFound.insert(id) } else { noneFound.remove(id) }
+            if value == .part { partials[id] = partials[id] ?? "" } else { partials[id] = nil }
+        })
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: item.label + " · " + errandText("Short")).font(.headline)
+            Picker(errandText("You confirmed"), selection: choice) {
+                Text(errandText("Leave open")).tag(ShortChoice.open)
+                Text(errandText("None found")).tag(ShortChoice.none)
+                if partial != nil { Text(errandText("Part found")).tag(ShortChoice.part) }
+            }
+            .pickerStyle(.menu)
+            .accessibilityLabel(Text(verbatim: item.name + " · " + errandText("You confirmed")))
+            if let partial, let input = partials[id] {
+                let title = tripFormat("Amount picked (%@)", partial.unit)
+                if case .measured(let measure) = partial, let note = measure.packNote {
+                    Text(verbatim: note).font(.footnote)
+                }
+                WorkingField(title) {
+                    TextField(title, text: Binding(get: { partials[id] ?? "" }, set: { partials[id] = $0 }))
+                        .textFieldStyle(WorkingInputStyle()).keyboardType(.numbersAndPunctuation)
+                        .accessibilityLabel(Text(verbatim: item.name + " · " + title))
+                        .accessibilityIdentifier("guestErrand.partial." + id.uuidString)
+                }
+                if let review = partial.preview(input) {
+                    LabeledContent(errandText("Picked up"), value: review.picked)
+                    LabeledContent(errandText("Still needed"), value: review.remaining)
+                        .font(.body.weight(.semibold)).accessibilityIdentifier("guestErrand.remaining")
+                } else {
+                    Text(errandText("Enter less than the requested amount and more than zero. Count items and packs in whole numbers."))
+                        .font(.footnote).foregroundStyle(Theme.secondary)
+                }
+            } else if partial == nil {
+                Text(errandText("This item stays open. Review the quantity in your list.")).font(.footnote)
+            }
+        }
     }
 
     private func create(_ items: [GuestErrandItem]) async {
-        guard !busy, writable, preview(revision, ids) == items else { return }
+        guard !busy, foreground, writable, preview(revision, ids) == items else { return }
         busy = true
         defer { busy = false }
         status = nil
@@ -139,7 +244,7 @@ struct GuestErrandView: View {
             let owner = try GuestErrandClient.ownerKey()
             let reply = try await client.send(.create, .init(owner: owner, reviewed: true, items: items))
             guard let key = reply.guest, key.count == 64, key.allSatisfy({ $0.isHexDigit && $0.isASCII }),
-                  let expires = reply.expires, expires > Date().timeIntervalSince1970, writable,
+                  let expires = reply.expires, expires > Date().timeIntervalSince1970, foreground, writable,
                   preview(revision, ids) == items else {
                 _ = try? await client.send(.revoke, .init(owner: owner))
                 throw GuestErrandError.inaccessible
@@ -165,10 +270,14 @@ struct GuestErrandView: View {
         link = nil
         answers = nil
         selected = []
+        partials = [:]
+        noneFound = []
+        refresh = GuestErrandRefresh()
+        status = nil
     }
 
-    private func perform(_ action: GuestErrandClient.Action, _ ticket: GuestErrandTicket) async {
-        guard !busy, current, self.ticket == ticket else { return }
+    private func perform(_ action: GuestErrandClient.Action, _ ticket: GuestErrandTicket, closeOnly: Bool = false) async {
+        guard !busy, foreground, !Task.isCancelled, self.ticket == ticket else { return }
         busy = true
         defer { busy = false }
         status = nil
@@ -179,15 +288,17 @@ struct GuestErrandView: View {
                 return
             }
             if action == .accept {
-                try await accept(ticket)
+                if closeOnly { try await closeUnchanged(ticket) }
+                else { try await accept(ticket) }
                 return
             }
+            if action == .review && ticket.expires <= Date() { throw GuestErrandError.ended }
             let reply = try await client.send(action, .init(owner: ticket.owner))
-            guard current, try vault.current() == ticket else { return }
+            guard current, self.ticket == ticket, try vault.current() == ticket else { return }
             switch action {
             case .review:
-                if let values = reply.answers {
-                    guard values.count == ticket.ids.count else { throw GuestErrandError.inaccessible }
+                guard foreground, !Task.isCancelled else { return }
+                if let values = try ticket.review(reply) {
                     link = nil
                     answers = values
                 } else { status = errandText("No reply yet.") }
@@ -198,34 +309,54 @@ struct GuestErrandView: View {
             case .accept, .create: return
             }
         } catch GuestErrandError.ended {
-            guard current else { return }
+            guard current, self.ticket == ticket else { return }
             try? clear(ticket)
             status = errandText("This link has expired or closed. Your list is unchanged.")
-        } catch { status = errandText("Couldn’t confirm the link status. Check your connection and try again.") }
+        } catch {
+            guard foreground, !Task.isCancelled, self.ticket == ticket else { return }
+            refresh.pause()
+            status = errandText("Couldn’t confirm the link status. Check your connection and try again.")
+        }
+    }
+
+    /// The v1 accept operation compares the immutable answers atomically.
+    /// With no local changes, there is no ledger write to authorize or retry.
+    private func closeUnchanged(_ ticket: GuestErrandTicket) async throws {
+        guard let answers, selected.isEmpty, partials.isEmpty, ticket.expires > Date(),
+              !model.saving, !model.hasPendingSave, preview(ticket.revision, ticket.ids) != nil else { return }
+        let reply = try await client.send(.accept, ticket.closeCommand(answers))
+        guard current, self.ticket == ticket, reply.closed == true else { throw GuestErrandError.inaccessible }
+        try clear(ticket)
+        status = errandText("Reply closed. Your list is unchanged.")
     }
 
     private func accept(_ ticket: GuestErrandTicket) async throws {
-        guard let answers, !selected.isEmpty else { return }
+        guard let answers, !selected.isEmpty || !partials.isEmpty else { return }
         let chosen = selected
+        let amounts = partials
         // LedgerModel calls this again during its own save and on retries. Its
         // own saving/pending flags are expected to be true at that point.
         let authorized: @MainActor () -> Bool = {
             editable && ticket.expires > Date() && (try? vault.current()) == ticket
         }
+        let maySave: @MainActor () -> Bool = {
+            authorized() && preview(ticket.revision, ticket.ids) != nil
+        }
         let result = try await GuestErrandAcceptance.run(reviewed: answers, canApply: {
-            writable && authorized() && preview(ticket.revision, ticket.ids) != nil
+            foreground && writable && self.ticket == ticket && maySave()
         }, read: {
-            try await client.send(.review, .init(owner: ticket.owner)).answers
+            let reply = try await client.send(.review, .init(owner: ticket.owner))
+            return try ticket.review(reply)
         }, save: {
             await model.editShop(key: "guest-errand-" + ticket.revision.uuidString, shopID: vault.shop,
-                                 authorize: authorized) { shop in
+                                 authorize: maySave) { shop in
                 let excluded = pantry.status(in: shop, ledger: model).excludedFromBuying
-                try ticket.apply(answers, selected: chosen, in: &shop, excluding: excluded)
+                try ticket.apply(answers, selected: chosen, partials: amounts, in: &shop, excluding: excluded)
             }
         }, close: {
             guard writable, authorized() else { throw GuestErrandError.inaccessible }
             do {
-                let reply = try await client.send(.accept, .init(owner: ticket.owner, answers: answers))
+                let reply = try await client.send(.accept, ticket.closeCommand(answers))
                 guard reply.closed == true else { throw GuestErrandError.inaccessible }
             } catch GuestErrandError.ended {
                 // The local commit succeeded just as the link expired.
@@ -236,7 +367,7 @@ struct GuestErrandView: View {
         guard current else { return }
         switch result {
         case .unchanged: status = errandText("Couldn’t finish saving. Review the list and retry before the link expires.")
-        case .applied: status = errandText("Selected groceries checked off.")
+        case .applied: status = errandText("Picks saved. Any remaining amounts stay on the list.")
         case .appliedNeedsClose: status = errandText("Items saved. Withdraw the link to discard the reply.")
         }
     }

@@ -69,18 +69,24 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         tap(first)
         tap(shopName)
         shopName.typeText("Mercado")
-        tap(app.buttons["ledger.shopName.done"])
-        tap(app.buttons["ledgerCreateShop"])
+        let create = app.buttons["ledgerCreateShop"]
+        // Also exercise creating directly from the keyboard on screens where
+        // the button is already visible. At AX5 dismiss it to reach the button.
+        if spanish || !create.isHittable { tap(app.buttons["ledger.shopName.done"]) }
+        tap(create)
         let name = app.textFields["ledgerDinnerTitle"]
         let servings = app.textFields["ledgerDinnerServings"]
         let done = app.otherElements["dinnerFocusedKeyboardDoneBar"].buttons[spanish ? "Listo" : "Done"]
         let meal = spanish ? "Tacos de frijoles" : "Bean tacos"
         XCTAssertTrue(name.waitForExistence(timeout: 10))
-        tap(name)
-        name.typeText(meal)
-        tap(done)
-        tap(servings)
-        servings.typeText("2")
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        // Sending keys without tapping either field catches an editor that
+        // opens on servings, or a second presentation that drops the name.
+        app.typeText(meal)
+        XCTAssertEqual(name.value as? String, meal)
+        app.typeText(XCUIKeyboardKey.return.rawValue)
+        app.typeText("2")
+        XCTAssertEqual(servings.value as? String, "2")
         tap(done)
         let date = app.datePickers["dinner.manual.date"]
         reveal(date)
@@ -106,6 +112,7 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         XCTAssertEqual(emptyGroceries.label, spanish ? "No hay productos que añadir." : "No groceries to add.")
         tap(app.buttons["dinner.preview.cancel"])
         reveal(name, towardTop: true)
+        XCTAssertFalse(done.exists)
         XCTAssertEqual(name.value as? String, meal)
         reveal(servings)
         XCTAssertEqual(servings.value as? String, "2")
@@ -122,6 +129,8 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         reveal(savedDate)
         XCTAssertFalse(savedDate.label.isEmpty)
         tap(app.buttons["dinner.manual.done"])
+        XCTAssertTrue(name.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(create.exists)
         let planned = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dinner.tonight.meal.'")).firstMatch
         reveal(planned, towardTop: true)
         XCTAssertEqual(planned.label, meal + (spanish ? ", Porciones: 2" : ", Servings: 2"))

@@ -1,0 +1,380 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Saved combinations": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved combinations"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combinaciones guardadas"
+          }
+        }
+      }
+    },
+    "Couldn’t read your saved combinations. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t read your saved combinations. Try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron leer tus combinaciones guardadas. Vuelve a intentarlo."
+          }
+        }
+      }
+    },
+    "This combination has no cooking steps. Check ingredients, allergies and preparation.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This combination has no cooking steps. Check ingredients, allergies and preparation."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta combinación no incluye instrucciones de cocina. Revisa los ingredientes, las alergias y la preparación."
+          }
+        }
+      }
+    },
+    "Enter what you’d like to use or leave amounts blank. Saving won’t change your pantry, dinner plan or list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter what you’d like to use or leave amounts blank. Saving won’t change your pantry, dinner plan or list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anota cuánto quieres usar o deja las cantidades en blanco. Guardar la idea no cambia tu despensa, tu plan de cenas ni tu lista."
+          }
+        }
+      }
+    },
+    "Your foods or settings changed. Check this idea again before using it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your foods or settings changed. Check this idea again before using it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiaron tus alimentos o ajustes. Vuelve a revisar la idea antes de usarla."
+          }
+        }
+      }
+    },
+    "Saved privately in Saved combinations.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved privately in Saved combinations."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La idea se guardó de forma privada en Combinaciones guardadas."
+          }
+        }
+      }
+    },
+    "Remove saved idea": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove saved idea"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar idea guardada"
+          }
+        }
+      }
+    },
+    "Remove this idea?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this idea?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Quieres eliminar esta idea?"
+          }
+        }
+      }
+    },
+    "Couldn’t save this change. Reopen your combinations and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save this change. Reopen your combinations and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo guardar el cambio. Vuelve a abrir tus combinaciones e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Review idea": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review idea"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar idea"
+          }
+        }
+      }
+    },
+    "Save idea": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save idea"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar idea"
+          }
+        }
+      }
+    },
+    "Save changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save changes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar cambios"
+          }
+        }
+      }
+    },
+    "Available after holds": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available after holds"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disponible sin contar lo apartado"
+          }
+        }
+      }
+    },
+    "Amount to use": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amount to use"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cantidad que quieres usar"
+          }
+        }
+      }
+    },
+    "Check the available amount in the same unit.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the available amount in the same unit."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa la cantidad disponible en la misma unidad."
+          }
+        }
+      }
+    },
+    "Choose 2 to 200 names, up to 8 KB. Search only filters the view.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose 2 to 200 names, up to 8 KB. Search only filters the view."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige de 2 a 200 nombres, hasta 8 KB. La búsqueda solo filtra lo que ves."
+          }
+        }
+      }
+    },
+    "Search foods": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search foods"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar alimentos"
+          }
+        }
+      }
+    },
+    "Show selected only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show selected only"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar solo los seleccionados"
+          }
+        }
+      }
+    },
+    "No foods match this filter.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No foods match this filter."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay alimentos que coincidan con este filtro."
+          }
+        }
+      }
+    },
+    "Time to save": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time to save"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiempo para guardar"
+          }
+        }
+      }
+    },
+    "Save before leaving. Unsaved edits close for privacy.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save before leaving. Unsaved edits close for privacy."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda antes de salir. Por privacidad, se perderán los cambios sin guardar."
+          }
+        }
+      }
+    },
+    "Results close five minutes after you send or when you leave the app. Save any ideas you want to keep.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Results close five minutes after you send or when you leave the app. Save any ideas you want to keep."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los resultados se cierran cinco minutos después del envío o al salir de la app. Guarda las ideas que quieras conservar."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

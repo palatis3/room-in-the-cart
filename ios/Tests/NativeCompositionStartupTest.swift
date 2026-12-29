@@ -200,6 +200,34 @@ import SQLite3
         XCTAssertThrowsError(try file.read())
         XCTAssertFalse(cold.enabled(.useSoon, scope: scope))
     }
+    func testInStoreShortcutAndWidgetRequireCurrentScopeWithoutStartingActivity() async throws {
+        let requests = SurfaceCaptureRequests()
+        let f = try await coldURLFixture(captureRequests: requests)
+        let initial = f.ledger.workspace
+        requests.requestShopping(.inStore)
+        await waitForSurfaceDestination(f.composition)
+        guard case .shopping(let shortcut) = f.composition.destination, case .inStore = shortcut.request.action else {
+            return XCTFail("Shortcut must open in-store shopping directly")
+        }
+        XCTAssertTrue(f.composition.allows(shortcut))
+        f.composition.destination = nil
+        f.composition.handle(url: f.codec.inStoreURL.appending(queryItems: [.init(name: "list", value: "other")]))
+        guard case .unavailable = f.composition.destination else { return XCTFail("Reject URL parameters") }
+        f.composition.destination = nil
+        f.composition.handle(url: f.codec.inStoreURL)
+        await waitForSurfaceDestination(f.composition)
+        guard case .shopping(let widget) = f.composition.destination, case .inStore = widget.request.action else {
+            return XCTFail("Widget must use the same authorized destination")
+        }
+        XCTAssertTrue(f.composition.allows(widget))
+        XCTAssertEqual(widget.binding.shop, f.ledger.shop?.id)
+        XCTAssertEqual(initial, f.ledger.workspace)
+        XCTAssertFalse(f.composition.shoppingCount.showing)
+        f.access.protect()
+        XCTAssertFalse(f.composition.allows(widget))
+        XCTAssertFalse(f.composition.allows(shortcut))
+    }
+
     func testShoppingShortcutsOpenDistinctReviewedDestinationsWithoutWriting() async throws {
         let requests = SurfaceCaptureRequests()
         let f = try await coldURLFixture(captureRequests: requests)
@@ -244,6 +272,27 @@ import SQLite3
         guard case .unavailable = f.composition.destination else { return XCTFail("A shortcut must not carry food text to a different pickup") }
         XCTAssertTrue(f.ledger.shop?.lines.isEmpty == true)
     }
+    func testInStoreExpiryAppliesToEntryButDoesNotInterruptTheCurrentTrip() async throws {
+        var now = Date(timeIntervalSince1970: 1_793_664_000)
+        let requests = SurfaceCaptureRequests()
+        let f = try await coldURLFixture(surfaceClock: { now }, captureRequests: requests)
+        let before = f.ledger.workspace
+        requests.now = { now.addingTimeInterval(-601) }
+        requests.requestShopping(.inStore)
+        await waitForSurfaceDestination(f.composition)
+        guard case .unavailable = f.composition.destination else { return XCTFail("Expired entry must be rejected") }
+        f.composition.destination = nil
+        requests.now = { now }
+        requests.requestShopping(.inStore)
+        await waitForSurfaceDestination(f.composition)
+        guard case .shopping(let trip) = f.composition.destination else { return XCTFail("Expected an active trip") }
+        now = trip.request.expiresAt.addingTimeInterval(1)
+        XCTAssertTrue(f.composition.allows(trip))
+        f.composition.destination = nil
+        XCTAssertFalse(f.composition.allows(trip))
+        XCTAssertEqual(f.ledger.workspace, before)
+    }
+
     func testShoppingIntentRejectsExpiredWording() async throws {
         let requests = SurfaceCaptureRequests()
         let f = try await coldURLFixture(captureRequests: requests)

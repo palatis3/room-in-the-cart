@@ -52,6 +52,10 @@ struct DinnerSwapView: View {
                             return pickup.ready
                         }, makeSource: wordingChoices)
                     }
+                    if options.contains(where: { !$0.suggestions.isEmpty }) {
+                        Text(kitchenPlanText("Dinners with more possible pantry matches appear first. Check each food before using it."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
                     ForEach(options.filter(\.canChoose)) { optionRow($0) }
                     if options.allSatisfy({ !$0.canChoose }), meal.servingGroups.isEmpty || groupID != nil {
                         Text(dinnerText("Review a recipe for the selected servings in the dinner library. Free includes three favorites."))
@@ -67,6 +71,20 @@ struct DinnerSwapView: View {
                                 .font(.subheadline).foregroundStyle(Theme.secondary)
                         }
                         ForEach(option.template.ingredients) { ingredient in
+                            if let food = option.suggestions.first(where: { $0.amounts[.init(option.template.id, ingredient.id)] != nil }),
+                               let amount = ingredient.quantity, matches[ingredient.id] == nil {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(verbatim: ingredient.name).font(.headline)
+                                    Text(kitchenPlanFormat("%@ needed · %@ available", dinnerQuantity(amount), dinnerQuantity(food.free)))
+                                        .font(.subheadline)
+                                    Button(kitchenPlanFormat("Confirm this food · %@", food.name)) {
+                                        matches[ingredient.id] = food.id
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .frame(minHeight: 44)
+                                    .accessibilityIdentifier("swap.confirmFood." + ingredient.id.uuidString)
+                                }
+                            }
                             ingredientPicker(ingredient, for: option)
                         }
                     } header: {
@@ -103,6 +121,9 @@ struct DinnerSwapView: View {
                 reload()
             }
             .onChange(of: groupID) { _, _ in reload() }
+            .onChange(of: pickup.pantrySnapshot?.state) { _, _ in
+                if owner == model.editorIdentity { reload() }
+            }
             .onChange(of: model.paid) { _, _ in
                 if owner == model.editorIdentity { reload() }
             }
@@ -120,6 +141,10 @@ struct DinnerSwapView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(verbatim: option.title).font(Theme.editorialFont(.title3))
                         Text(dinnerFormat("Servings: %@", option.template.servings.description)).font(.subheadline)
+                        if !option.suggestions.isEmpty {
+                            Text(kitchenPlanFormat("Check at home · %@", dinnerGroceryNames(option.suggestions.map(\.name))))
+                                .font(.subheadline)
+                        }
                     }
                     .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
                 }

@@ -58,6 +58,29 @@ struct WholePantryMeals: Equatable {
     let omitted: Bool
     let recipes: [PantryIdeaRequest.Option]
     let ready: Set<UUID>
+    // Local-only identities prevent a similar label or a later replacement lot
+    // from inheriting a prior idea's amount comparison.
+    var identities: [String: UUID] = [:]
+    var balances: [UUID: Quantity] = [:]
+
+    func draft(_ idea: Idea, from result: Suggestions) -> PrivateMealIdea? {
+        guard result.ideas.contains(idea), result.names == names.filter(Set(result.names).contains) else { return nil }
+        var rows: [PrivateMealIdea.Food] = []
+        for index in idea.foods {
+            guard result.names.indices.contains(index), let id = identities[result.names[index]] else { return nil }
+            rows.append(.init(id: id, name: result.names[index], unit: balances[id]?.unit ?? .count))
+        }
+        let draft = PrivateMealIdea(id: UUID(), style: idea.style, foods: rows)
+        return draft.valid ? draft : nil
+    }
+
+    func visibleIndices(query: String, selectedOnly: Bool, excluded: Set<String>) -> [Int] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return names.indices.filter { index in
+            (!selectedOnly || !excluded.contains(names[index])) &&
+            (term.isEmpty || names[index].localizedStandardContains(term))
+        }
+    }
 
     // Reject controls, contact info, receipt codes, hidden characters and long
     // labels instead of silently transforming private text into a different food.
@@ -78,19 +101,38 @@ struct WholePantryMeals: Equatable {
         }.map(\.foodID))
         let candidates = measured.union(present).subtracting(input.confirmedZeroFoods)
         var found: [String: String] = [:]
+        var identities: [String: UUID] = [:]
+        var balances: [UUID: Quantity] = [:]
+        let lots = Dictionary(grouping: input.freeLots, by: \.foodID)
+        let sources = Dictionary(grouping: input.reviewLots, by: \.id)
+        let labels = Dictionary(grouping: input.foods, by: { TonightMealModel.Food.nameKey($0.name) })
         var omitted = false
         for food in input.foods where candidates.contains(food.id) {
             let name = food.name.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
-            guard food.nameKeys.count == 1, !input.unresolvedFoods.contains(food.id) || present.contains(food.id),
+            let key = TonightMealModel.Food.nameKey(name)
+            guard labels[key]?.count == 1, food.nameKeys.count == 1, !input.unresolvedFoods.contains(food.id) || present.contains(food.id),
                   validName(name), MealEligibilityPolicy.evaluateFood(
                     profile: input.workspace.dinnerPlanning.privateMealPreferences,
                     labels: [name], evidence: model.foodEvidence[food.id]).eligible
             else { omitted = true; continue }
-            found[TonightMealModel.Food.nameKey(name)] = name
+            found[key] = name
+            identities[name] = food.id
+            // Keep estimates, mixed lots, package counts and unsupported forms unknown.
+            if !input.partiallyUncountedFoods.contains(food.id), !input.unresolvedFoods.contains(food.id),
+               food.packIdentity.isEmpty, let rows = lots[food.id], rows.count == 1, let lot = rows.first,
+               lot.usable.amount > .zero, lot.usable.unit == food.productUnit,
+               let sourceRows = sources[lot.id], sourceRows.count == 1, let source = sourceRows.first, source.foodID == food.id,
+               case .exact(let total) = source.count, total.unit == lot.usable.unit, total.amount >= lot.usable.amount,
+               source.source.originID == input.basis.originID, source.name == food.name,
+               GroceryCountMeasure(quantity: total, literal: total.originalLiteral, name: name) == .plain,
+               GroceryCountMeasure(quantity: lot.usable, literal: lot.usable.originalLiteral, name: name) == .plain {
+                balances[food.id] = lot.usable
+            }
         }
         guard found.count >= 2 else { return nil }
         return .init(locale: locale, names: found.keys.sorted().compactMap { found[$0] }, omitted: omitted,
-                     recipes: recipes, ready: Set(model.pantryIdeas.filter { $0.readiness == .ready }.map(\.id)))
+                     recipes: recipes, ready: Set(model.pantryIdeas.filter { $0.readiness == .ready }.map(\.id)),
+                     identities: identities, balances: balances)
     }
 
     func payload(_ selected: Set<String>, consent: Bool, now: Date) throws -> Payload {
@@ -110,9 +152,19 @@ struct WholePantryMeals: Equatable {
         }
     }
 
+    @MainActor func requestIdeas(_ request: Payload, current: () -> Bool,
+                                  send: (Payload) async throws -> Reply) async throws -> Suggestions {
+        try Task.checkCancellation()
+        guard current() else { throw PantryIdeaRequest.Failure.expired }
+        let reply = try await send(request)
+        try Task.checkCancellation()
+        guard current() else { throw PantryIdeaRequest.Failure.expired }
+        return try resolve(reply, for: request, now: Date())
+    }
+
     func resolve(_ reply: Reply, for request: Payload, now: Date) throws -> Suggestions {
-        let elapsed = Int64(now.timeIntervalSince1970 * 1000) - request.issuedAt
-        guard (0...300_000).contains(elapsed) else { throw PantryIdeaRequest.Failure.expired }
+        let (elapsed, overflow) = Int64(now.timeIntervalSince1970 * 1000).subtractingReportingOverflow(request.issuedAt)
+        guard !overflow, (0...300_000).contains(elapsed) else { throw PantryIdeaRequest.Failure.expired }
         guard reply.version == 3, request.locale == locale, request.requestID == reply.requestID,
               request.foods == names.filter(Set(request.foods).contains),
               reply.dishes.count <= 3, Set(reply.dishes).count == reply.dishes.count,
@@ -133,11 +185,17 @@ struct WholePantryMeals: Equatable {
 @MainActor struct WholePantryReview: View {
     let snapshot: WholePantryMeals
     let preview: Bool
+    let access: PantryDigestAccess
     let authorized: () -> Bool
     let send: (WholePantryMeals.Payload) async throws -> WholePantryMeals.Reply
     let open: (PantryIdeaRequest.Option) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scene
+    @State private var query = ""
+    @State private var selectedOnly = false
+    @State private var draft: PrivateMealIdea?
+    @State private var requestID: UUID?
+    @State private var reviewWindow: ClosedRange<Date>?
     @State private var excluded = Set<String>()
     @State private var results: WholePantryMeals.Suggestions?
     @State private var sending: Task<Void, Never>?
@@ -166,6 +224,14 @@ struct WholePantryMeals: Equatable {
             }
             .privacySensitive()
         }
+        .sheet(item: $draft) { idea in
+            PrivateMealIdeaReview(idea: idea, snapshot: snapshot, access: access, authorized: { active }, reviewWindow: reviewWindow)
+        }
+        .task(id: requestID) {
+            guard let id = requestID else { return }
+            do { try await Task.sleep(for: .seconds(300)) } catch { return }
+            if requestID == id { close() }
+        }
         .onChange(of: scene) { _, next in if next != .active { close() } }
         .onDisappear { clear() }
     }
@@ -177,10 +243,21 @@ struct WholePantryMeals: Equatable {
             Text(pantryText(preview ? "This example stays on this iPhone. No request will be sent." :
                 "OpenAI can suggest new meals and rank recipes. Only the checked names and language go to OpenAI this time. Remove anything personal."))
             LabeledContent(pantryText("Language"), value: snapshot.locale == "es" ? "Español" : "English")
-            LabeledContent(pantryText("Foods selected"), value: "\(approved.count) / \(snapshot.names.count)")
+            Text(ideaText("Results close five minutes after you send or when you leave the app. Save any ideas you want to keep."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+            DisclosureGroup {
+                ForEach(snapshot.names.filter(approved.contains), id: \.self) { name in
+                    Text(verbatim: name)
+                }
+            } label: {
+                LabeledContent(pantryText("Foods selected"), value: "\(approved.count) / \(snapshot.names.count)")
+            }
+            .accessibilityIdentifier("wholePantry.selectedPreview")
             if snapshot.omitted {
                 Text(pantryText("Some foods need review or don’t match your food settings. We left them out."))
             }
+            Text(ideaText("Choose 2 to 200 names, up to 8 KB. Search only filters the view."))
+                .font(.footnote).foregroundStyle(Theme.secondary)
             if tooMany { Text(pantryText("Choose up to 200 foods. Long names may need a smaller selection.")) }
             if approved.count < 2 { Text(pantryText("Select at least two foods.")) }
             if sending != nil {
@@ -195,7 +272,14 @@ struct WholePantryMeals: Equatable {
             Button(pantryText(excluded.isEmpty ? "Clear selection" : "Select all foods")) {
                 excluded = excluded.isEmpty ? Set(snapshot.names) : []
             }
-            ForEach(Array(snapshot.names.enumerated()), id: \.offset) { index, name in
+            TextField(ideaText("Search foods"), text: $query)
+                .autocorrectionDisabled().textInputAutocapitalization(.never)
+                .accessibilityIdentifier("wholePantry.search")
+            Toggle(ideaText("Show selected only"), isOn: $selectedOnly)
+            let visible = snapshot.visibleIndices(query: query, selectedOnly: selectedOnly, excluded: excluded)
+            if visible.isEmpty { Text(ideaText("No foods match this filter.")) }
+            ForEach(visible, id: \.self) { index in
+                let name = snapshot.names[index]
                 Toggle(isOn: Binding(get: { !excluded.contains(name) }, set: { include in
                     if include { excluded.remove(name) } else { excluded.insert(name) }
                 })) { Text(verbatim: name) }
@@ -225,13 +309,19 @@ struct WholePantryMeals: Equatable {
                     Text(pantryText("Check amounts, allergies and preparation before you try a new combination."))
                         .foregroundStyle(Theme.secondary)
                     ForEach(Array(result.ideas.enumerated()), id: \.offset) { index, idea in
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(idea.style.title).font(.headline)
-                            Text(verbatim: idea.foods.map { result.names[$0] }.joined(separator: " · "))
-                                .foregroundStyle(Theme.secondary)
-                        }.fixedSize(horizontal: false, vertical: true)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("wholePantry.idea.\(index)")
+                        if let ideaDraft = snapshot.draft(idea, from: result) {
+                            Button {
+                                guard active else { return }
+                                draft = ideaDraft
+                            } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    WorkingRouteLabel(idea.style.title,
+                                        detail: ideaDraft.foods.map(\.name).joined(separator: " · "),
+                                        systemImage: "list.bullet")
+                                    Text(ideaText("Review idea")).font(.headline).foregroundStyle(Theme.action)
+                                }
+                            }.accessibilityIdentifier("wholePantry.idea.\(index)")
+                        }
                     }
                 }
             }
@@ -239,15 +329,20 @@ struct WholePantryMeals: Equatable {
     }
 
     private func submit(_ approved: Set<String>) {
-        guard active, sending == nil,
+        guard active, sending == nil, approved == Set(snapshot.names).subtracting(excluded),
               let request = try? snapshot.payload(approved, consent: true, now: Date()) else { return }
+        let start = Date()
+        reviewWindow = start...start.addingTimeInterval(300)
+        requestID = request.requestID
         sending = Task { @MainActor in
             defer { sending = nil }
             guard active, !Task.isCancelled else { return }
             do {
-                let reply = try await send(request)
-                guard active, !Task.isCancelled else { return }
-                results = try snapshot.resolve(reply, for: request, now: Date())
+                let response = try await snapshot.requestIdeas(request, current: {
+                    active && requestID == request.requestID
+                }, send: send)
+                guard !Task.isCancelled, active, requestID == request.requestID else { return }
+                results = response
             } catch {
                 if active, !Task.isCancelled { failed = true }
             }
@@ -257,6 +352,10 @@ struct WholePantryMeals: Equatable {
         closed = true
         sending?.cancel()
         sending = nil
+        requestID = nil
+        reviewWindow = nil
+        draft = nil
+        query = ""
         excluded.removeAll()
         results = nil
     }

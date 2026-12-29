@@ -1,0 +1,582 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Dinners with more possible pantry matches appear first. Check each food before using it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dinners with more possible pantry matches appear first. Check each food before using it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero aparecen las cenas con más coincidencias posibles en tu despensa. Revisa cada alimento antes de usarlo."
+          }
+        }
+      }
+    },
+    "%@ needed · %@ available": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ needed · %@ available"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Necesitas %@ · Tienes %@ disponibles"
+          }
+        }
+      }
+    },
+    "Check at home · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check at home · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa en casa · %@"
+          }
+        }
+      }
+    },
+    "Suggest four dinners using your pantry, prices and open nights.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggest four dinners using your pantry, prices and open nights."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planea cuatro cenas con lo que tienes en casa, tus precios y las noches libres."
+          }
+        }
+      }
+    },
+    "Reopen your pantry to check current amounts. You can still compare without them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen your pantry to check current amounts. You can still compare without them."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a abrir tu despensa para revisar las cantidades. También puedes comparar sin ellas."
+          }
+        }
+      }
+    },
+    "No measured matches outside your current list. You can still compare by cost and time.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No measured matches outside your current list. You can still compare by cost and time."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No encontramos alimentos con cantidades confirmadas fuera de tu lista. Puedes comparar por costo y tiempo."
+          }
+        }
+      }
+    },
+    "Confirm the form and available amount for each recipe. Leave anything uncertain off.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm the form and available amount for each recipe. Leave anything uncertain off."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirma la presentación y la cantidad disponible para cada receta. Si tienes dudas, deja la opción desactivada."
+          }
+        }
+      }
+    },
+    "Compare without pantry matches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare without pantry matches"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparar sin usar la despensa"
+          }
+        }
+      }
+    },
+    "Check my pantry for four dinners": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check my pantry for four dinners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar mi despensa para cuatro cenas"
+          }
+        }
+      }
+    },
+    "Use food at home": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use food at home"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aprovecha lo que tienes en casa"
+          }
+        }
+      }
+    },
+    "Only available amounts count. Your existing list and food set aside stay separate.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only available amounts count. Your existing list and food set aside stay separate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo cuentan las cantidades disponibles. Tu lista y los alimentos apartados se mantienen por separado."
+          }
+        }
+      }
+    },
+    "Suggest my week": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggest my week"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proponer cenas para la semana"
+          }
+        }
+      }
+    },
+    "Pantry suggestion": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pantry suggestion"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sugerencia con tu despensa"
+          }
+        }
+      }
+    },
+    "Your pantry changed. Check your matches again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your pantry changed. Check your matches again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu despensa cambió. Revisa otra vez los alimentos."
+          }
+        }
+      }
+    },
+    "These dinners use none of the foods you confirmed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These dinners use none of the foods you confirmed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estas cenas no usan los alimentos que confirmaste."
+          }
+        }
+      }
+    },
+    "Enough for these dinners": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enough for these dinners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alcanza para estas cenas"
+          }
+        }
+      }
+    },
+    "Still needed · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still needed · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falta comprar · %@"
+          }
+        }
+      }
+    },
+    "Across four nights": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Across four nights"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para las cuatro noches"
+          }
+        }
+      }
+    },
+    "Confirm this food · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm this food · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmar este alimento · %@"
+          }
+        }
+      }
+    },
+    "For the shortage · %lld packs · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For the shortage · %lld packs · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para cubrir lo que falta · %lld paquetes · %@"
+          }
+        }
+      }
+    },
+    "Other ingredients to check": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other ingredients to check"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otros ingredientes por revisar"
+          }
+        }
+      }
+    },
+    "Known grocery subtotal · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Known grocery subtotal · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtotal de productos con precio · %@"
+          }
+        }
+      }
+    },
+    "Four dinners · shopping checklist": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Four dinners · shopping checklist"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuatro cenas · lista para comprar"
+          }
+        }
+      }
+    },
+    "Excludes existing list items, fees and tax. Check unknown amounts and prices.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excludes existing list items, fees and tax. Check unknown amounts and prices."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No incluye los productos que ya están en tu lista, las tarifas ni los impuestos. Revisa las cantidades y los precios que falten."
+          }
+        }
+      }
+    },
+    "Review what to buy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review what to buy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar qué comprar"
+          }
+        }
+      }
+    },
+    "Review dinners with full recipe amounts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review dinners with full recipe amounts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar cenas con las cantidades completas de las recetas"
+          }
+        }
+      }
+    },
+    "The checklist subtracts food at home. Saving dinners separately keeps full recipe amounts and prices on your list.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The checklist subtracts food at home. Saving dinners separately keeps full recipe amounts and prices on your list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La lista para comprar descuenta lo que tienes en casa. Al guardar las cenas por separado, tu lista conserva las cantidades y los precios completos de las recetas."
+          }
+        }
+      }
+    },
+    "Groceries to buy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groceries to buy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Productos para comprar"
+          }
+        }
+      }
+    },
+    "Checkmarks last until you leave this checklist. Copy it before going back. No food is reserved and no dinners or list changes are saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkmarks last until you leave this checklist. Copy it before going back. No food is reserved and no dinners or list changes are saved."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las marcas se borran al salir. Copia esta lista antes de volver. No se apartan alimentos ni se guardan cenas o cambios en tu lista."
+          }
+        }
+      }
+    },
+    "Use this checklist": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use this checklist"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar esta lista para comprar"
+          }
+        }
+      }
+    },
+    "Copy checklist on this iPhone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy checklist on this iPhone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar la lista en este iPhone"
+          }
+        }
+      }
+    },
+    "Copied on this iPhone for five minutes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied on this iPhone for five minutes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se copió en este iPhone durante cinco minutos."
+          }
+        }
+      }
+    },
+    "Back to dinner plans": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to dinner plans"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a los planes de cena"
+          }
+        }
+      }
+    },
+    "Compare without this cap": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare without this cap"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparar sin este límite"
+          }
+        }
+      }
+    },
+    "The cap covers the full list before subtracting pantry food. Check what you still need after comparing.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cap covers the full list before subtracting pantry food. Check what you still need after comparing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El límite se aplica a toda la lista antes de descontar lo que tienes en la despensa. Después de comparar, revisa qué te falta."
+          }
+        }
+      }
+    },
+    "No match with these settings. The cap uses full prices before pantry deductions. Try comparing without it to see what you still need.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No match with these settings. The cap uses full prices before pantry deductions. Try comparing without it to see what you still need."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay planes con estos ajustes. El límite se aplica antes de descontar lo que ya tienes. Compara sin límite para ver qué te falta."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

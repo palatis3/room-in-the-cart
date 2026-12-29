@@ -167,6 +167,7 @@ private struct DeviceShortcutOptions: View {
                 JournalList {
                     Section {
                         SiriTipView(intent: OpenShoppingListIntent())
+                        SiriTipView(intent: ShopInStoreIntent())
                         VStack(alignment: .leading, spacing: 4) {
                             Text(SurfaceCopy.text("Add grocery item")).font(.headline)
                             Text(SurfaceCopy.text("Open an editable draft and confirm before adding anything."))
@@ -474,6 +475,13 @@ struct DeviceSurfacesDestination: View {
                 if composition.allows(review) {
                     switch review.request.action {
                     case .openList: LedgerHomeView(model: ledger)
+                    case .inStore:
+                        if let shop = review.binding.shop {
+                            InStoreShoppingView(model: ledger, shopID: shop) { _ in composition.destination = nil }
+                                .environment(\.shoppingListAuthorization, {
+                                    UIApplication.shared.applicationState == .active && composition.allows(review)
+                                })
+                        }
                     case .addItem(let wording):
                         if let shop = review.binding.shop {
                             LedgerImportView(model: ledger, shopID: shop, prefill: wording,

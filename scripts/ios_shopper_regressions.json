@@ -213,7 +213,7 @@
   "Recognize two ingredients or review photo suggestions before cooking": [
     "RoomInTheCartTests/DinnerDiscoveryCoverageTests/testEveryOriginalTrioFindsTheSameDinnerWithEitherLanguageBeforeAmounts",
     "RoomInTheCartTests/DinnerDiscoveryCoverageTests/testOrdinaryPeasNeverStandInForReadyToEatPeas",
-    "RoomInTheCartTests/ThreeFoodsTests/testAllFourPublishedPairsWorkWithTwoFoodsOrAnEmptyThirdRow",
+    "RoomInTheCartTests/ThreeFoodsTests/testAllLocalAndPublishedPairsWorkWithTwoFoodsOrAnEmptyThirdRow",
     "RoomInTheCartTests/ThreeFoodsTests/testTwoNamesGiveAPreviewBeforeCountsAndRespectHoldsEquipmentAndExclusions",
     "RoomInTheCartTests/ThreeFoodsTests/testOptionalThirdFoodNeverCountsAsSupplyOrSurplus",
     "RoomInTheCartTests/ThreeFoodsTests/testRegionalNamesMatchWithoutChangingRecipeEditions",
@@ -269,5 +269,71 @@
     "RoomInTheCartTests/FirstListTests/testPastedLineBreakAndAnInterruptedReturnLeaveTwoNamesForReview",
     "RoomInTheCartUITests/RoomInTheCartUITests/testLargestTextQuickGroceryFitsAndSubmitsWithReturn",
     "RoomInTheCartUITests/RoomInTheCartUITests/testLargestTextQuickGroceryDoneDismissesKeyboardAndKeepsDraft"
+  ],
+  "Plan a week and confirm substitutions": [
+    "RoomInTheCartTests/DinnerKitchenSuggestionTests/testFourNightsUseOnlyOneAlreadyUnreservedBalance",
+    "RoomInTheCartTests/DinnerKitchenSuggestionTests/testNoAutomaticCreditForAnExistingListAmbiguousFormCountOrHold",
+    "RoomInTheCartTests/DinnerKitchenSuggestionTests/testOnlyGroupedReviewedPackPricesCanEstimateTheRemainingAmount",
+    "RoomInTheCartTests/DinnerKitchenSuggestionTests/testProposedMenuKeepsLockedNightAndRespectsRepeatAndLunchLimits",
+    "RoomInTheCartTests/DinnerKitchenSuggestionTests/testReviewedChecklistRevalidatesEvidenceAndLeavesFullRepeatedDinnerDemandIntact"
+  ],
+  "Discover a dinner without changing the pantry": [
+    "RoomInTheCartTests/DinnerTasteTests/testBookmarksLessOftenAndResetLeaveRestrictionsAndOthersAlone",
+    "RoomInTheCartTests/DinnerTasteTests/testConfirmedSupplyWinsOverTasteAndFiltersRequireEvidence",
+    "RoomInTheCartTests/DinnerTasteTests/testProtectedChoicesReopenCompareAndEraseWithinBothOrigins",
+    "RoomInTheCartTests/LeftoverLabelTests/testMealChecksKeepPrintedDatesSeparateFromCheckDays",
+    "RoomInTheCartTests/LeftoverLabelTests/testNextMealUsesOnlyThisContainersReviewedFreePortion",
+    "RoomInTheCartTests/PrivateMealIdeaTests/testExplicitSaveReopenStaleEditIsolationAndErasure",
+    "RoomInTheCartTests/PrivateMealIdeaTests/testNoEligibleFoodsAndOnlyOneVerifiedBalanceAfterHolds",
+    "RoomInTheCartTests/PrivateMealIdeaTests/testRevokedOrCancelledVisitCannotPublishResults",
+    "RoomInTheCartTests/PrivateMealIdeaTests/testSearchDoesNotChangePayloadOrBindIndexesToUnselectedFoods",
+    "RoomInTheCartTests/ThreeFoodsRecoveryTests/testEquivalentFormsAndHintsNeverTriggerAnotherQuestionAboutTheSameFood",
+    "RoomInTheCartTests/ThreeFoodsRecoveryTests/testEveryOriginalTrioWithoutAPairHasAnEligibleFollowUpInBothLanguages",
+    "RoomInTheCartTests/ThreeFoodsRecoveryTests/testFirstVisitRanksEggsForTwoDishesAndKeepsAllThreeOriginalRows",
+    "RoomInTheCartTests/ThreeFoodsRecoveryTests/testStaleFormOrPreferencesAndUnconfirmedAmountsCannotBecomeSupply"
+  ],
+  "Review partial pickups before changing the list": [
+    "RoomInTheCartTests/GuestErrandTests/testChangedShortReplyCannotSaveOrClose",
+    "RoomInTheCartTests/GuestErrandTests/testPartialRequiresKnownUnitAndWholePackages",
+    "RoomInTheCartTests/GuestErrandTests/testRefreshIsBoundedAndStopsWhenReviewIsInactive",
+    "RoomInTheCartTests/GuestErrandTests/testShortAmountIsOwnerEnteredExactAndCannotBeReplayed",
+    "RoomInTheCartTests/GuestErrandTests/testUnchangedClosureOnlyEchoesTheReviewedLegacyAnswer"
+  ],
+  "Check recent purchases and compare matching prices": [
+    "RoomInTheCartTests/ListCostTests/testUnknownPricesDoNotLookLikeFreeGroceriesInPartialPesoEstimate",
+    "RoomInTheCartTests/MixedReceiptPutawayTests/testRecentStockRequiresFreshLineDecisionBeforeSavingAndReplaysOnlyOnce",
+    "RoomInTheCartTests/PantryPriceInsightsTests/testChangesApplyOnlyCurrentAllocatedCreditsAndExcludeShelfAndQuote",
+    "RoomInTheCartTests/PantryPriceInsightsTests/testCompletePriceWalkRejectsRevocationDuringRead",
+    "RoomInTheCartTests/PantryPriceInsightsTests/testDiscardWindowKeepsUnmeasuredEventsWithoutEstimatingAmounts",
+    "RoomInTheCartTests/PantryPriceInsightsTests/testPausedTargetsHaveDistinctRemovalLabelsWithoutPersistingDeletedNames",
+    "RoomInTheCartTests/PantryPriceInsightsTests/testProtectedTargetsSurviveRelaunchRejectStaleEditsAndEraseByOrigin",
+    "RoomInTheCartTests/PantryPriceInsightsTests/testReceiptUsesPurchasedQuantityAndRequiresKnownPurchaseDay",
+    "RoomInTheCartTests/PantryPriceInsightsTests/testReportAndWatchRequireSamePackProductCurrencyAndTerms",
+    "RoomInTheCartTests/PantryPriceInsightsTests/testTargetsRequireTodayAndAnActiveSourceAndIncludeExactThresholdOnce",
+    "RoomInTheCartTests/RecurringShopTests/testLedgerDeletionRemovesDatedChecks",
+    "RoomInTheCartTests/RecurringShopTests/testMixedReviewScopesSkipToOneShopperAndTripAndExcludesPreferencesFromExports",
+    "RoomInTheCartTests/RecurringShopTests/testOnlyDeferDoesNotCreateListAndReturnsOnLocalDayAfterReopening"
+  ],
+  "Open a current private list and choose Lock Screen progress": [
+    "RoomInTheCartTests/DeviceSurfacesCompositionStartupTests/testInStoreExpiryAppliesToEntryButDoesNotInterruptTheCurrentTrip",
+    "RoomInTheCartTests/DeviceSurfacesCompositionStartupTests/testInStoreShortcutAndWidgetRequireCurrentScopeWithoutStartingActivity",
+    "RoomInTheCartTests/ShoppingCountActivityTests/testCommittedChangesKeepOriginalDeadlineAndCompletionDoesNotRestart",
+    "RoomInTheCartTests/ShoppingCountActivityTests/testLaunchOnlyClearsOrphansAndDisabledOrUncommittedSourceDoesNotStart",
+    "RoomInTheCartTests/ShoppingCountActivityTests/testPayloadAndPublicHandoffHaveNoPrivateFields",
+    "RoomInTheCartTests/ShoppingCountActivityTests/testRevocationListChangeOwnerChangeAndAccessLossEndEvenDuringSave",
+    "RoomInTheCartTests/ShoppingCountActivityTests/testStopSystemDismissalRevokedSupportExpiryAndUpdateFailure"
+  ],
+  "Review today and manage named places": [
+    "RoomInTheCartTests/PantryTodayTests/testExactDrawerRenameClearAndUndoKeepDateAndPhysicalCounts",
+    "RoomInTheCartTests/PantryTodayTests/testPlaceLimitAndOtherWorkspaceNeverCausePartialRename",
+    "RoomInTheCartTests/PantryTodayTests/testTodayUsesOnlyRemainingLinesAndKeepsPendingReviewSeparate"
+  ],
+  "Find a dinner and add food on English and Spanish phones": [
+    "RoomInTheCartUITests/TonightUITests/testWholeKitchenReviewsAllNamesAndMakesNewIdeasWithoutNetwork",
+    "RoomInTheCartUITests/PlanHistoryJourneyUITests/testEnglishPlanFirstDinnerCarriesThroughListCreationAndRestoresManualValues",
+    "RoomInTheCartUITests/PlanHistoryJourneyUITests/testSpanishPlanFirstDinnerCarriesThroughListCreationAndRestoresManualValues",
+    "RoomInTheCartUITests/PantryVoiceUITests/testFirstFoodReviewWithKeyboardAndFreshConsecutiveAdd",
+    "RoomInTheCartUITests/PantryVoiceUITests/testSpanishFirstFoodReviewWithKeyboardAndFreshConsecutiveAdd",
+    "RoomInTheCartUITests/FreeJourneyUITests/testUnmatchedFoodsSuggestAnOptionalFourthFoodWithoutReplacingTheOriginals"
   ]
 }

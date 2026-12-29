@@ -1098,14 +1098,38 @@ import XCTest
         app.launch()
         tap(app.pantryTab)
         tap(app.buttons["pantry.setup.firstFood"])
+        let editorBar = app.navigationBars[spanish ? "Alimento" : "Add food"]
+        XCTAssertTrue(editorBar.waitForExistence(timeout: 8))
+        let requiredPlace = app.staticTexts["pantry.place.required"]
+        XCTAssertTrue(requiredPlace.waitForExistence(timeout: 5))
+        XCTAssertEqual(requiredPlace.label, spanish ? "Elige dónde guardarlo para continuar." : "Choose a storage place to continue.")
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(requiredPlace.frame.maxY, amount.frame.minY)
         tap(name)
         name.typeText(first)
         XCTAssertEqual(name.value as? String, first)
         XCTAssertTrue(app.keyboards.firstMatch.exists)
-        XCTAssertTrue(app.buttons["pantry.keyboardPlace"].waitForExistence(timeout: 5))
+        let quickPlace = app.buttons["pantry.keyboardPlace"]
+        XCTAssertTrue(quickPlace.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        let locationLabel = spanish ? "Lugar de almacenamiento" : "Storage place"
+        XCTAssertEqual(quickPlace.label, locationLabel)
         XCTAssertFalse(app.buttons["pantry.foodLocation"].exists)
         XCTAssertFalse(review.isEnabled)
+        // The short picker title should leave the full, spoken control name intact.
+        quickPlace.tap()
+        let pickerBar = app.navigationBars[spanish ? "Lugar" : "Place"]
+        XCTAssertTrue(pickerBar.waitForExistence(timeout: 8))
+        tap(pickerBar.buttons[cancel])
+        XCTAssertTrue(pickerBar.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(requiredPlace.waitForExistence(timeout: 5))
+        XCTAssertFalse(review.isEnabled)
+        XCTAssertEqual(name.value as? String, first)
+        let place = app.buttons["pantry.foodLocation"]
+        XCTAssertTrue(place.waitForExistence(timeout: 5))
+        XCTAssertEqual(place.label, locationLabel)
         app.choosePantryPlace()
+        XCTAssertTrue(requiredPlace.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(review.isEnabled)
         review.tap()
         XCTAssertTrue(confirm.wait(for: \.isHittable, toEqual: true, timeout: 10), app.debugDescription)
         XCTAssertTrue(edit.exists)
